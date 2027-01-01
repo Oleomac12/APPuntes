@@ -49,12 +49,12 @@ const nextArt = () => {
 let art1 = nextArt();
 const scene = () => { const i = art1; last = bag.pop(); setPref('avisos', { bag, last }); art1 = nextArt(); return i; };
 const WARN = /espacio|no se ha podido|no se ha guardado|todavía no se|está vacía|internet|no se puede|única página|ningún otro cuaderno|no se ha pegado|ninguna imagen ni texto/i;
-// Un guiño va siempre aparte, debajo del texto que informa. Se apagan en Ajustes.
+// Un guiño va siempre aparte, debajo del texto que informa. Se apagan en Ajustes, junto con las imágenes.
 const W = k => cfg.winks ? G.quip(k) : '', wink = t => t ? [el('small', { className: 'wink', textContent: t })] : [];
 const hey = (msg, k, ms) => toast(msg, ms, false, W(k));
 let toastT;
 function toast(msg, ms = 4500, bad = false, extra = '') {
-  const art = bad || WARN.test(msg);
+  const art = cfg.winks && (bad || WARN.test(msg));
   $('toast').replaceChildren(...(art ? [scene()] : []), el('span', {}, msg, ...wink(extra))); $('toast').classList.toggle('big', !!art); $('toast').hidden = false;
   clearTimeout(toastT); if (ms) toastT = setTimeout(() => { $('toast').hidden = true; }, ms);
 }
@@ -66,7 +66,7 @@ const safe = f => (...a) => Promise.resolve().then(() => f(...a)).catch(fail);
 function sheet({ title, text, wink: k, art, body = [], ok = 'Aceptar', danger, cancel = 'Cancelar' }) {
   return new Promise(done => {
     const d = $('sheet'), f = d.firstElementChild;
-    f.replaceChildren(...(art ? [el('div', { className: 'scene' }, scene())] : []), el('h2', { textContent: title }), ...(text ? [el('p', { textContent: text })] : []), ...(k ? wink(W(k)) : []), ...body);
+    f.replaceChildren(...(art && cfg.winks ? [el('div', { className: 'scene' }, scene())] : []), el('h2', { textContent: title }), ...(text ? [el('p', { textContent: text })] : []), ...(k ? wink(W(k)) : []), ...body);
     const no = el('button', { type: 'button', onclick: () => d.close('') }, ...lab(/^(Entendido|Seguir)$/.test(cancel) ? 'check' : 'x', cancel));
     f.append(el('div', { className: 'row' }, no, ...(ok ? [el('button', { value: 'ok', className: danger ? 'danger' : 'main' }, ...lab(OKS[ok] || 'check', ok))] : [])));
     d.returnValue = '';
@@ -86,9 +86,10 @@ const folderPick = v => {
   s.value = v || folders[0]?.id; return el('label', {}, 'Asignatura', s);
 };
 // `base`: icono de las opciones que son cosas de David (cuadernos, plantillas…), que no están en ICON.
+// Lo que borra va en rojizo.
 const menu = (title, items, k, base = 'page') => sheet({
   title, wink: k, ok: null, cancel: 'Cerrar',
-  body: [el('div', { className: 'list' }, ...items.map(([v, t, cls, now, sub]) => el('button', { value: v, className: cls || '', onclick: now || null }, ico(cls === 'danger' ? 'trash' : ICON[v] || (base.call ? base(v) : base)), el('span', {}, t, ...wink(sub)))))]
+  body: [el('div', { className: 'list' }, ...items.map(([v, t, cls, now, sub]) => el('button', { value: v, className: cls || (/^(del|clear)$/.test(v) ? 'danger' : ''), onclick: now || null }, ico(cls === 'danger' ? 'trash' : ICON[v] || (base.call ? base(v) : base)), el('span', {}, t, ...wink(sub)))))]
 });
 // El iPad solo deja guardar archivos justo después de un toque, por eso se prepara primero y se ofrece después.
 async function offer(files, text, wink) {
@@ -204,7 +205,7 @@ async function coverSheet(b) {
   const cols = pick('Color', 'color', [...COVERS, ...PASTELS.slice(0, 12)].map(c => [c, '', c]), b.color, v => { d.color = v; });
   const own = el('input', { type: 'color', value: b.color, ariaLabel: 'Otro color', oninput: e => { d.color = e.target.value; cols.querySelectorAll('[type=radio]').forEach(r => { r.checked = false; }); show(); } });
   cols.lastChild.append(el('label', { className: 'wheel' }, own, el('span')));
-  const photo = el('button', { type: 'button' }), word = () => { put(photo, d.cover.img ? 'trash' : 'img', d.cover.img ? 'Quitar la foto' : 'Poner una foto'); whole.hidden = !d.cover.img; for (const e of rest) e.hidden = !!(d.cover.img ? d.cover.full : d.cover.film); for (const e of reel.querySelectorAll('button')) e.setAttribute('aria-pressed', (d.cover.film || '') === e.dataset.film); };
+  const photo = el('button', { type: 'button' }), word = () => { put(photo, d.cover.img ? 'trash' : 'img', d.cover.img ? 'Quitar la foto' : 'Poner una foto'); photo.className = d.cover.img ? 'danger' : ''; whole.hidden = !d.cover.img; for (const e of rest) e.hidden = !!(d.cover.img ? d.cover.full : d.cover.film); for (const e of reel.querySelectorAll('button')) e.setAttribute('aria-pressed', (d.cover.film || '') === e.dataset.film); };
   // Carteles: guardados tras un desplegable. El título es el nombre del cuaderno.
   const reel = el('details', { open: !!d.cover.film }, el('summary', { textContent: 'Portadas de cine' }), el('div', { className: 'reel' }, ...[['', 'Ninguna'], ...FILMS].map(([id, name]) => {
     const e = el('button', { type: 'button', ariaLabel: name, textContent: id ? '' : name, onclick: () => { if (id) { d.cover.film = id; delete d.cover.img; delete d.cover.full; } else delete d.cover.film; word(); show(); } });
@@ -779,11 +780,12 @@ function commit(v, before) {
 }
 // Página nueva automática: al escribir en la parte de abajo de la última.
 function grow(v) {
-  if (!cfg.auto || tool === 'er' || nb.board || nb.isPdf || v !== views.at(-1) || D.itemBox(v.page.items.at(-1))[3] < v.page.h * .75) return;
+  if (!cfg.auto || tool === 'er' || nb.board || v !== views.at(-1) || D.itemBox(v.page.items.at(-1))[3] < v.page.h * .75) return;
   const n = mk({ ...next(v.page), auto: 1 }); views.push(n); addBtn.before(n.el); nb.pageIds = views.map(x => x.page.id); layout(); io.observe(n.el); save(n); counter();
 }
-// Una página en blanco como otra: mismo tamaño, papel y plantilla.
-const next = p => ({ ...blank(nb.id, p.pdf && !p.tpl ? 'liso' : p.paper, p.w, p.h), ...(p.tint ? { tint: p.tint } : {}), ...(p.tpl ? { tpl: p.tpl, ...(p.pdf ? { pdf: p.pdf } : {}), ...(p.under ? { under: p.under } : {}) } : {}) });
+// Una página en blanco como otra: mismo tamaño, papel y plantilla. Detrás de un PDF, el papel de la última página propia o el de los cuadernos nuevos.
+const ownPaper = () => { const o = views.findLast(v => !v.page.pdf && !v.page.under)?.page, k = pref('paper', 'rayado'); return o ? { paper: o.paper, tint: o.tint } : { paper: D.PAPERS.some(x => x[0] === k) ? k : 'rayado' }; };
+const next = (p, { paper, tint } = p.pdf && !p.tpl ? ownPaper() : p) => ({ ...blank(nb.id, paper, p.w, p.h), ...(tint ? { tint } : {}), ...(p.tpl ? { tpl: p.tpl, ...(p.pdf ? { pdf: p.pdf } : {}), ...(p.under ? { under: p.under } : {}) } : {}) });
 function hist() { if (FRAME) return parent.ap.hist(); const [p, f] = target().steps(); $('undo').disabled = !p; $('redo').disabled = !f; }
 function step(from, to, key) {
   if (draw) return; // a mitad de un trazo no se deshace nada
@@ -1285,7 +1287,7 @@ function startEdit(v, item, before) {
   unselect();
   const a = el('textarea', { value: item.text, spellcheck: true, ariaLabel: 'Texto' });
   const b = el('div', { className: 'sel edit' }), mv = el('button', { className: 'move', innerHTML: MOVE }), g = el('span', { className: 'grip' });
-  b.append(el('div', {}, mv, el('button', { onpointerdown: e => e.preventDefault(), onclick: () => { a.value = ''; a.oninput(); endEdit(); } }, ...lab('trash', 'Eliminar'))), g);
+  b.append(el('div', {}, mv, el('button', { className: 'danger', onpointerdown: e => e.preventDefault(), onclick: () => { a.value = ''; a.oninput(); endEdit(); } }, ...lab('trash', 'Eliminar'))), g);
   edit = { v, item, before, a, b, orig: item };
   grab(mv, edit, false); grab(g, edit, true);
   a.oninput = () => { change(edit, { text: a.value }); placeArea(); queueText(); };
@@ -1350,7 +1352,7 @@ function grab(handle, h, size) {
 }
 // ---- Selección con el lazo ----
 const chosen = () => sel.items || [sel.item];
-const selTools = () => [['copy', 'Copiar', copySel], ['dup', 'Duplicar', dupSel], ['trash', 'Eliminar', removeSel]].map(([i, t, onclick]) => el('button', { onclick }, ...lab(i, t)));
+const selTools = () => [['copy', 'Copiar', copySel], ['dup', 'Duplicar', dupSel], ['trash', 'Eliminar', removeSel]].map(([i, t, onclick]) => el('button', { className: i === 'trash' ? 'danger' : '', onclick }, ...lab(i, t)));
 function removeSel() { const v = sel.v, L = new Set(chosen()), was = v.page.items; unselect(); setItems(v, was.filter(i => !L.has(i))); commit(v, was); soon(v); }
 function copySel() { P.apClip = { items: CLONE(chosen()), page: sel.v.page.id, n: 0, away: false }; hey('Copiado. Toca «Pegar» en la página donde lo quieras.', 'copy', 3500); }
 function dupSel() { putItems(sel.v, CLONE(chosen()).map(i => D.place(i, 16, 16))); }
@@ -1604,7 +1606,7 @@ async function oldAudio() {
       const b = await db.get('blobs', a.blob); if (!b?.data.byteLength) return toast('Esa grabación está vacía.');
       const u = URL.createObjectURL(new Blob([b.data], { type: b.type })), au = el('audio', { controls: true, src: u }); open.push(u); play.replaceWith(au); au.play().catch(() => {});
     }) }, ...lab('play', 'Escuchar'));
-    box.append(el('b', { textContent: `Grabación ${i + 1}` }), el('small', { textContent: `${new Date(a.made).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${clock(a.dur)}` }), play, el('button', { value: 'x' + a.blob, className: 'icon', textContent: '×', ariaLabel: `Eliminar la grabación ${i + 1}` }));
+    box.append(el('b', { textContent: `Grabación ${i + 1}` }), el('small', { textContent: `${new Date(a.made).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${clock(a.dur)}` }), play, el('button', { value: 'x' + a.blob, className: 'icon danger', textContent: '×', ariaLabel: `Eliminar la grabación ${i + 1}` }));
     return box;
   });
   const r = await sheet({ title: 'Grabaciones antiguas', body: list, ok: null, cancel: 'Cerrar' });
@@ -1674,7 +1676,7 @@ let draft = null;
 window.apDraft = () => {
   if (draft) return closeDraft();
   const at0 = pref('draftbox', null), cv = el('canvas'), list = pref('draft', []); let cur = null, pen = false, k = 1;
-  const clean = el('button', { onclick: () => { list.length = 0; keep(); paint(); } }, ...lab('trash', 'Vaciar')), undo = el('button', { className: 'icon', ariaLabel: 'Deshacer en el borrador', innerHTML: '<svg><use href="#i-undo"/></svg>', onclick: () => { list.pop(); keep(); paint(); } });
+  const clean = el('button', { className: 'danger', onclick: () => { list.length = 0; keep(); paint(); } }, ...lab('trash', 'Vaciar')), undo = el('button', { className: 'icon', ariaLabel: 'Deshacer en el borrador', innerHTML: '<svg><use href="#i-undo"/></svg>', onclick: () => { list.pop(); keep(); paint(); } });
   const head = el('div', { className: 'bar' }, el('b', { textContent: 'Borrador' }), undo, clean, el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar el borrador', onclick: () => closeDraft() })), grip = el('i'), d = draft = el('div', { id: 'draft' }, head, cv, grip);
   const keep = () => setPref('draft', list), put = (w, h, x, y) => { w = Math.max(280, Math.min(innerWidth - 16, w)); h = Math.max(200, Math.min(innerHeight - 60, h)); x = Math.max(8, Math.min(innerWidth - w - 8, x)); y = Math.max(40, Math.min(innerHeight - h - 8, y)); Object.assign(d.style, { width: w + 'px', height: h + 'px', left: x + 'px', top: y + 'px' }); };
   const paint = () => { k = devicePixelRatio || 1; const w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } const c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h); c.setTransform(k, 0, 0, k, 0, 0); for (const s of list) D.drawStroke(c, s); if (cur) D.drawStroke(c, { ...cur, p: D.smoothStroke(cur.p, 3, 1.5), l: 1 }); };

@@ -25,7 +25,7 @@ export const GUIDE = [
     ['Imágenes', 'Desde la galería, o copiadas de otra app con «Pegar».'],
     ['Cambiar lo que ya está puesto', 'Toca el lazo de la barra y luego la imagen, la tabla o el texto.'],
     ['Escanear una hoja', 'En los tres puntos del cuaderno. Haz la foto, ajusta las esquinas y se añade como página, recta y sin sombras.'],
-    ['PDF', 'Con «Añadir PDF» se convierte en un cuaderno y puedes escribir encima.']]],
+    ['PDF', 'Con «Añadir PDF» se convierte en un cuaderno: puedes escribir encima y seguir con páginas nuevas al final o entre medias.']]],
   ['Cuadernos', [
     ['Pestañas', 'Los cuadernos que abres quedan arriba. Toca uno para cambiar, o el + para abrir otro.'],
     ['Dos cuadernos a la vez', 'El botón de la pantalla partida abre otro cuaderno al lado. La barra de la izquierda sirve para los dos y actúa en el que tocaste por última vez.'],
@@ -53,6 +53,7 @@ export const GUIDE = [
     ['Palabras secretas', 'El buscador entiende algunas que no son de ningún cuaderno. Habla, amigo, y entra.']]]
 ];
 export const VERSIONS = [
+  [19, '1 de enero de 2027', ['Un PDF se continúa como cualquier cuaderno, con tu papel y página nueva automática', 'Los botones que borran van en rojizo', '«Gilipolleces» apaga también las imágenes de los avisos'], 'La historia interminable'],
   [18, '1 de enero de 2027', ['Cientos de referencias nuevas de pelis, series, juegos y música', 'Más palabras secretas en el buscador', 'La información va en desplegables y tiene buscador', 'Se quita cambiar el icono de la app, que no funcionaba bien'], 'Boyhood: momentos de un cuaderno'],
   [17, '1 de enero de 2027', ['Iconos en los botones y los menús'], 'Un icono vale más que mil palabras'],
   [16, '1 de enero de 2027', ['Cada aviso lleva una imagen distinta, al azar'], 'Reparto coral'],
