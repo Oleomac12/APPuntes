@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>APPuntes</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="APPuntes">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-512.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1.2-4.6L16.4 4.2a1.7 1.7 0 012.4 0l1 1a1.7 1.7 0 010 2.4L8.6 18.8 4 20zM14.5 6.5l3 3"/></symbol>
+  <symbol id="i-hl" viewBox="0 0 24 24"><path d="M9 14l7.5-9.5 4 3.5L12 17H9v-3zM9 14l-3 4h5M4 21h16"/></symbol>
+  <symbol id="i-er" viewBox="0 0 24 24"><path d="M8.5 19.5L4 15a1.5 1.5 0 010-2l8.500-8.500a1.500 1.500 0 012 0l5 5a1.500 1.500 0 010 2l-8 8h-3zM8.500 9l6.500 6.500M8 20h12"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></symbol>
+  <symbol id="i-sel" viewBox="0 0 24 24"><path d="M5 3.500l13.500 7.500-5.700 1.600-2.700 5.400L5 3.500z"/></symbol>
+  <symbol id="i-img" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="2"/><path d="M4 17l5-5 4 4 3-2.500 4 3.500"/><circle cx="15.500" cy="9.500" r="1.300"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><path d="M8.500 5H6.500a1.500 1.500 0 00-1.500 1.500v12A1.500 1.500 0 006.500 20h11a1.500 1.500 0 001.500-1.500v-12A1.500 1.500 0 0017.500 5h-2"/><rect x="8.500" y="3.500" width="7" height="3.500" rx="1"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h10a5.500 5.500 0 010 11h-3"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M16 5l4 4-4 4M20 9H10a5.500 5.500 0 000 11h3"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.500"/></symbol>
+</svg>
+
+<main id="home">
+  <aside>
+    <h1>APPuntes</h1>
+    <nav id="folders" aria-label="Asignaturas"></nav>
+    <button id="new-folder" class="ghost">Nueva asignatura</button>
+    <div id="backup">
+      <p id="backup-info"></p>
+      <button id="do-backup" class="ghost">Hacer copia de seguridad</button>
+      <button id="do-restore" class="ghost">Recuperar una copia</button>
+    </div>
+  </aside>
+  <section>
+    <p id="install" hidden><b>Antes de escribir, instala la app.</b> En Safari toca Compartir y luego «Añadir a pantalla de inicio», y ábrela desde el icono. Lo que escribas aquí, en Safari, no aparecerá en la app instalada.</p>
+    <header>
+      <h2 id="folder-name"></h2>
+      <button id="folder-more" class="icon" aria-label="Opciones de la asignatura"><svg><use href="#i-more"/></svg></button>
+      <input id="search" type="search" placeholder="Buscar cuaderno" aria-label="Buscar cuaderno" autocomplete="off">
+      <button id="add-pdf">Añadir PDF</button>
+      <button id="new-nb" class="main">Nuevo cuaderno</button>
+    </header>
+    <div id="books"></div>
+  </section>
+</main>
+
+<main id="editor" hidden>
+  <header>
+    <button id="back" class="icon" aria-label="Volver"><svg><use href="#i-back"/></svg></button>
+    <h2 id="nb-name"></h2><span id="status" role="status"></span>
+    <button id="undo" class="icon" aria-label="Deshacer"><svg><use href="#i-undo"/></svg></button>
+    <button id="redo" class="icon" aria-label="Rehacer"><svg><use href="#i-redo"/></svg></button>
+    <button id="zoom-out" class="icon" aria-label="Alejar">−</button>
+    <button id="zoom-in" class="icon" aria-label="Acercar">+</button>
+    <button id="page-no" aria-label="Ir a una página"></button>
+    <button id="more" class="icon" aria-label="Más opciones"><svg><use href="#i-more"/></svg></button>
+  </header>
+  <div id="tools" role="toolbar" aria-label="Herramientas">
+    <span id="tool-list"></span><i></i>
+    <span id="sizes"></span><i></i>
+    <span id="colors"></span><i></i>
+    <button id="add-img" class="icon" aria-label="Añadir imagen"><svg><use href="#i-img"/></svg></button>
+    <button id="paste" class="icon" aria-label="Pegar"><svg><use href="#i-paste"/></svg></button>
+  </div>
+  <div id="scroll"><div id="pages"></div></div>
+</main>
+
+<dialog id="sheet"><form method="dialog"></form></dialog>
+<div id="toast" role="alert" hidden></div>
+<input type="file" id="f-pdf" accept="application/pdf,.pdf" multiple hidden>
+<input type="file" id="f-img" accept="image/*" multiple hidden>
+<input type="file" id="f-bak" hidden>
+<script type="module" src="app.js"></script>
+</body>
+</html>

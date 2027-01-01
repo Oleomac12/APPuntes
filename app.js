@@ -1,0 +1,585 @@
+import * as db from './db.js';
+import * as D from './draw.js';
+import * as F from './files.js';
+
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const COVERS = ['#3f63e0', '#e5484d', '#f2a516', '#1f9d8b', '#8a4fd0', '#e0569b', '#3a3f55'];
+const INKS = ['#1c2140', '#2447d8', '#d92d20', '#12805c', '#8a3fd1', '#e07a00'];
+const MARKS = ['#ffd60a', '#7ee04b', '#ff8fc0', '#62c8ff', '#ffa94d'];
+const pref = (k, d) => { try { return JSON.parse(localStorage.getItem('ap-' + k)) ?? d; } catch { return d; } };
+const setPref = (k, v) => { try { localStorage.setItem('ap-' + k, JSON.stringify(v)); } catch {} };
+
+let toastT;
+function toast(msg, ms = 4500) {
+  $('toast').textContent = msg; $('toast').hidden = false;
+  clearTimeout(toastT); if (ms) toastT = setTimeout(() => { $('toast').hidden = true; }, ms);
+}
+const fail = e => { console.error(e); toast(/quota/i.test(e?.name) ? 'No queda espacio en el iPad. Libera espacio y vuelve a intentarlo.' : e?.message || 'Algo ha fallado.', 8000); };
+const safe = f => (...a) => Promise.resolve().then(() => f(...a)).catch(fail);
+
+// ---- Ventanas ----
+// Devuelve los valores del formulario, o null si se cancela.
+function sheet({ title, text, body = [], ok = 'Aceptar', danger, cancel = 'Cancelar' }) {
+  return new Promise(done => {
+    const d = $('sheet'), f = d.firstElementChild;
+    f.replaceChildren(el('h2', { textContent: title }), ...(text ? [el('p', { textContent: text })] : []), ...body);
+    const no = el('button', { type: 'button', textContent: cancel, onclick: () => d.close('') });
+    f.append(el('div', { className: 'row' }, no, ...(ok ? [el('button', { textContent: ok, value: 'ok', className: danger ? 'danger' : 'main' })] : [])));
+    d.returnValue = '';
+    d.onclose = () => { const v = d.returnValue; done(v === 'ok' ? Object.fromEntries(new FormData(f)) : v || null); };
+    d.showModal();
+  });
+}
+const field = (label, name, value = '') => el('label', {}, label, el('input', { name, value, required: true, maxLength: 80, autocomplete: 'off' }));
+const choice = (label, name, opts, value) => el('div', {}, el('p', { textContent: label }), el('div', { className: 'chips' }, ...opts.map(([v, t, c]) => {
+  const s = el('span', { textContent: t }); if (c) s.style.setProperty('--c', c);
+  return el('label', { ariaLabel: t || 'Color ' + v }, el('input', { type: 'radio', name, value: v, checked: v === value }), s);
+})));
+const colors = v => choice('Color', 'color', COVERS.map(c => [c, '', c]), v);
+const folderPick = v => {
+  const s = el('select', { name: 'folderId' }, ...folders.map(f => el('option', { value: f.id, textContent: f.name })));
+  s.value = v || folders[0]?.id; return el('label', {}, 'Asignatura', s);
+};
+const menu = (title, items) => sheet({
+  title, ok: null, cancel: 'Cerrar',
+  body: [el('div', { className: 'list' }, ...items.map(([v, t, cls]) => el('button', { value: v, textContent: t, className: cls || '' })))]
+});
+// El iPad solo deja guardar archivos justo después de un toque, por eso se prepara primero y se ofrece después.
+async function offer(blob, name, text) {
+  const file = new File([blob], name, { type: blob.type });
+  const r = await sheet({ title: 'Archivo listo', text, body: [el('p', { textContent: `${name} (${(blob.size / 1e6).toFixed(1)} MB)` })], ok: 'Guardar o compartir', cancel: 'Ahora no' });
+  if (!r) return false;
+  if (navigator.maxTouchPoints > 0 && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; }
+    catch (e) { if (e.name === 'AbortError') return false; }
+  }
+  const url = URL.createObjectURL(file);
+  el('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return true;
+}
+const fileName = s => s.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'cuaderno';
+const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
+
+// ---- Inicio: asignaturas y cuadernos ----
+let folders = [], books = [], here = pref('folder', null);
+const cmp = (a, b) => a.name.localeCompare(b.name, 'es', { numeric: true });
+async function home() {
+  [folders, books] = await Promise.all([db.all('folders'), db.all('notebooks')]);
+  folders.sort(cmp); books.sort((a, b) => b.updated - a.updated);
+  if (!folders.some(f => f.id === here)) here = null;
+  drawHome();
+}
+function drawHome() {
+  const q = $('search').value.trim().toLocaleLowerCase('es'), f = folders.find(x => x.id === here);
+  const tab = (id, name, color, n) => {
+    const i = el('i'); i.style.background = color;
+    const b = el('button', { onclick: () => { here = id; setPref('folder', id); $('search').value = ''; drawHome(); } }, i, el('span', { textContent: name }), el('small', { textContent: n }));
+    b.setAttribute('aria-current', here === id); return b;
+  };
+  $('folders').replaceChildren(tab(null, 'Todos los cuadernos', '#fff', books.length), ...folders.map(x => tab(x.id, x.name, x.color, books.filter(b => b.folderId === x.id).length)));
+  $('folder-name').textContent = q ? 'Resultados' : f ? f.name : 'Todos los cuadernos';
+  $('folder-more').hidden = !f || !!q;
+  $('add-pdf').disabled = $('new-nb').disabled = !folders.length;
+  const show = books.filter(b => q ? b.name.toLocaleLowerCase('es').includes(q) : !here || b.folderId === here);
+  $('books').replaceChildren(...show.map(b => {
+    const o = el('button', { className: 'open', onclick: safe(() => openBook(b.id)) }, el('b', { textContent: b.name }), ...(b.isPdf ? [el('em', { textContent: 'PDF' })] : []));
+    o.style.setProperty('--c', b.color);
+    const n = b.pageIds.length;
+    return el('div', { className: 'book' }, o, el('p', {}, `${n} ${n === 1 ? 'página' : 'páginas'}`, el('button', { className: 'icon', ariaLabel: 'Opciones de ' + b.name, innerHTML: '<svg><use href="#i-more"/></svg>', onclick: safe(() => bookMenu(b)) })));
+  }));
+  if (!show.length) $('books').append(el('div', { className: 'empty' }, ...(q ? [el('b', { textContent: 'No hay ningún cuaderno con ese nombre' })]
+    : folders.length ? [el('b', { textContent: 'Aquí todavía no hay nada' }), 'Crea un cuaderno o añade un PDF.'] : [el('b', { textContent: 'Empieza por una asignatura' }), 'Crea la primera con «Nueva asignatura» y después añade cuadernos dentro.'])));
+  const last = pref('backup', 0), newest = Math.max(0, ...books.map(b => b.updated)), days = Math.floor((Date.now() - last) / 864e5);
+  const late = books.length && newest > last && (!last || days >= 7);
+  $('backup-info').className = late ? 'warn' : '';
+  $('backup-info').textContent = !last ? (late ? 'Aún no tienes copia de seguridad. Tus apuntes solo están en este dispositivo.' : '') : `Última copia: ${days < 1 ? 'hace menos de un día' : days === 1 ? 'hace 1 día' : `hace ${days} días`}`;
+}
+$('search').oninput = drawHome;
+$('new-folder').onclick = safe(async () => {
+  const r = await sheet({ title: 'Nueva asignatura', body: [field('Nombre', 'name'), colors(COVERS[folders.length % COVERS.length])], ok: 'Crear' });
+  if (!r?.name) return;
+  const f = { id: db.uid(), name: r.name.trim() || 'Asignatura', color: r.color, created: Date.now() };
+  await db.put('folders', f); here = f.id; setPref('folder', here); await home();
+});
+const wipe = async nbs => { const ops = []; for (const n of nbs) { ops.push(['del', 'notebooks', n.id]); for (const p of await db.pagesOf(n.id)) ops.push(['del', 'pages', p.id]); } return ops; };
+$('folder-more').onclick = safe(async () => {
+  const f = folders.find(x => x.id === here), m = await menu(f.name, [['edit', 'Cambiar nombre o color'], ['del', 'Eliminar asignatura']]);
+  if (m === 'edit') {
+    const r = await sheet({ title: 'Asignatura', body: [field('Nombre', 'name', f.name), colors(f.color)], ok: 'Guardar' });
+    if (r) await db.put('folders', { ...f, name: r.name.trim() || f.name, color: r.color });
+  } else if (m === 'del') {
+    const inside = books.filter(b => b.folderId === f.id);
+    const r = await sheet({ title: `¿Eliminar ${f.name}?`, text: inside.length ? `Se borrarán también sus cuadernos (${inside.length}) y todo lo escrito en ellos. No se puede deshacer.` : 'La carpeta está vacía.', ok: 'Eliminar', danger: true });
+    if (r) await db.write([['del', 'folders', f.id], ...await wipe(inside)]);
+  }
+  await home();
+});
+$('new-nb').onclick = safe(async () => {
+  const color = folders.find(f => f.id === here)?.color || COVERS[0];
+  const r = await sheet({ title: 'Nuevo cuaderno', body: [field('Nombre', 'name'), folderPick(here), choice('Papel', 'paper', D.PAPERS, pref('paper', 'rayado')), colors(color)], ok: 'Crear' });
+  if (!r) return;
+  setPref('paper', r.paper);
+  const now = Date.now(), id = db.uid(), p = blank(id, r.paper);
+  await db.write([['put', 'notebooks', { id, folderId: r.folderId, name: r.name.trim() || 'Cuaderno', color: r.color, paper: r.paper, pageIds: [p.id], created: now, updated: now }], ['put', 'pages', p]]);
+  await openBook(id);
+});
+const blank = (nb, paper, w = D.A4[0], h = D.A4[1]) => ({ id: db.uid(), nb, w, h, paper, items: [] });
+async function bookMenu(b) {
+  const m = await menu(b.name, [['edit', 'Cambiar nombre, asignatura o color'], ['pdf', 'Exportar a PDF'], ['del', 'Eliminar cuaderno']]);
+  if (m === 'pdf') return doExport(b);
+  if (m === 'edit') {
+    const r = await sheet({ title: 'Cuaderno', body: [field('Nombre', 'name', b.name), folderPick(b.folderId), colors(b.color)], ok: 'Guardar' });
+    if (r) await db.put('notebooks', { ...b, name: r.name.trim() || b.name, folderId: r.folderId, color: r.color, updated: Date.now() });
+  } else if (m === 'del' && await sheet({ title: `¿Eliminar ${b.name}?`, text: 'Se borrará todo lo escrito en él. No se puede deshacer.', ok: 'Eliminar', danger: true })) await db.write(await wipe([b]));
+  await home();
+}
+async function doExport(b) {
+  toast('Preparando el PDF…', 0);
+  const blob = await F.exportPdf(b, (i, n) => toast(`Preparando el PDF: página ${i} de ${n}`, 0));
+  $('toast').hidden = true;
+  await offer(blob, fileName(b.name) + '.pdf', 'Elige «Guardar en Archivos» para dejarlo en el iPad o en iCloud Drive.');
+}
+$('add-pdf').onclick = () => $('f-pdf').click();
+const take = inp => { const f = [...inp.files]; inp.value = ''; return f; };
+$('f-pdf').onchange = safe(async () => {
+  const files = take($('f-pdf')); if (!files.length) return;
+  let to = here;
+  if (!to) { const r = await sheet({ title: '¿En qué asignatura lo guardo?', body: [folderPick()], ok: 'Añadir' }); if (!r) return; to = r.folderId; }
+  const errs = [];
+  for (const f of files) {
+    toast(`Añadiendo ${f.name}…`, 0);
+    try { await F.importPdf(f, to, folders.find(x => x.id === to).color); } catch (e) { console.error(e); errs.push(`${f.name}: ${e.message}`); }
+  }
+  errs.length ? toast(errs.join(' '), 9000) : toast(files.length > 1 ? 'PDF añadidos' : 'PDF añadido');
+  await home();
+});
+$('do-backup').onclick = safe(async () => {
+  toast('Preparando la copia…', 0);
+  const at = Date.now(), blob = await F.makeBackup();
+  $('toast').hidden = true;
+  if (await offer(blob, `appuntes-${today()}.apuntes`, 'Guárdala fuera de la app, por ejemplo en iCloud Drive. Así podrás recuperarla si pierdes el iPad o borras la app.')) { setPref('backup', at); drawHome(); }
+});
+$('do-restore').onclick = () => $('f-bak').click();
+$('f-bak').onchange = safe(async () => {
+  const [f] = take($('f-bak')); if (!f) return;
+  const b = await F.readBackup(f), n = b.m.notebooks.length;
+  const r = await sheet({ title: 'Recuperar copia', text: `Es del ${new Date(b.m.made).toLocaleDateString('es-ES')} y tiene ${n} ${n === 1 ? 'cuaderno' : 'cuadernos'}. No se borrará nada de lo que tienes: si un cuaderno ha cambiado, la versión de la copia se añade aparte.`, ok: 'Recuperar' });
+  if (!r) return;
+  toast('Recuperando…', 0);
+  const x = await F.restoreBackup(b);
+  toast(`Recuperados: ${x.added}. Añadidos aparte: ${x.copies}. Sin cambios: ${x.same}.`, 8000);
+  await home();
+});
+
+// ---- Editor ----
+let nb = null, views = [], S = 1, past = [], future = [], sel = null, edit = null, draw = null, io = null;
+let tool = 'pen', fingers = pref('fingers', false), wholeErase = pref('whole', true);
+const size = pref('size', { pen: 1.6, hl: 14, er: 8, text: 16 }), color = pref('color', { pen: INKS[0], hl: MARKS[0], text: INKS[0] });
+const SIZES = { pen: [.9, 1.6, 2.8, 5], hl: [8, 14, 22], er: [4, 8, 18], text: [12, 16, 22, 32] };
+const TOOLS = [['pen', 'Bolígrafo'], ['hl', 'Subrayador'], ['er', 'Goma'], ['text', 'Texto con teclado'], ['sel', 'Mover imágenes y textos']];
+const inking = () => tool === 'pen' || tool === 'hl' || tool === 'er';
+const view = id => views.find(v => v.page.id === id);
+
+async function openBook(id) {
+  const b = await db.get('notebooks', id), by = new Map((await db.pagesOf(id)).map(p => [p.id, p]));
+  nb = { ...b, pageIds: b.pageIds.filter(i => by.has(i)) };
+  past = []; future = []; sel = edit = draw = null;
+  $('home').hidden = true; $('editor').hidden = false;
+  $('nb-name').textContent = nb.name; $('status').textContent = ''; $('status').className = '';
+  io?.disconnect();
+  io = new IntersectionObserver(es => { for (const e of es) { const v = views.find(x => x.el === e.target); if (!v) continue; v.on = e.isIntersecting; v.on ? paint(v) : unpaint(v); } }, { root: $('scroll'), rootMargin: '60% 0px' });
+  views = nb.pageIds.map(i => mk(by.get(i)));
+  $('pages').replaceChildren(...views.map(v => v.el), addBtn);
+  S = fit(); layout(); $('scroll').scrollTo(0, 0);
+  for (const v of views) io.observe(v.el);
+  drawTools(); counter();
+}
+const addBtn = el('button', { id: 'add-page', textContent: 'Añadir página', onclick: safe(() => addPage(views.length)) });
+const mk = page => ({ page, el: el('div', { className: 'page' }), on: false, tick: 0 });
+const fit = () => Math.min(1.7, ($('scroll').clientWidth - 32) / Math.max(...views.map(v => v.page.w), 100));
+function layout() { for (const v of views) { v.el.style.width = v.page.w * S + 'px'; v.el.style.height = v.page.h * S + 'px'; } }
+// Resolución del lienzo, con tope para no agotar la memoria del iPad.
+const res = p => Math.min(S * (devicePixelRatio || 1), Math.sqrt(8e6 / (p.w * p.h)));
+function unpaint(v) {
+  v.tick++; v.bgK = 0;
+  for (const c of [v.bg, v.ink]) if (c) { c.width = c.height = 0; c.remove(); }
+  v.bg = v.ink = null;
+}
+function paint(v) {
+  const k = res(v.page);
+  if (v.bgK !== k) { v.bgK = k; paintBg(v, k).catch(e => { v.bgK = 0; fail(e); }); }
+  return paintInk(v);
+}
+async function paintBg(v, k) {
+  const c = el('canvas', { width: Math.round(v.page.w * k), height: Math.round(v.page.h * k) }), t = ++v.tick;
+  if (v.page.pdf) await F.renderPdfPage(v.page.pdf, c, k);
+  else { const x = c.getContext('2d'); x.scale(k, k); D.drawPaper(x, v.page); }
+  if (t !== v.tick || !v.on) { c.width = 0; return; }
+  if (v.bg) { v.bg.replaceWith(c); v.bg.width = 0; } else v.el.prepend(c);
+  v.bg = c;
+}
+async function paintInk(v) {
+  const hasPics = v.page.items.some(i => i.t === 'i');
+  const pics = hasPics ? await D.loadImages(v.page.items) : new Map();
+  if (!v.on) return;
+  const k = res(v.page), w = Math.round(v.page.w * k), h = Math.round(v.page.h * k);
+  if (!v.ink) { v.ink = el('canvas'); v.bg ? v.bg.after(v.ink) : v.el.prepend(v.ink); }
+  if (v.ink.width !== w || v.ink.height !== h) { v.ink.width = w; v.ink.height = h; }
+  const c = v.ink.getContext('2d');
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h); c.scale(k, k);
+  D.drawItems(c, v.page.items, pics, edit?.v === v ? edit.item : null);
+}
+const queued = new Set();
+function soon(v) { if (!queued.has(v)) { queued.add(v); requestAnimationFrame(() => { queued.delete(v); paintInk(v).catch(fail); }); } }
+
+// Guardado: cada cambio va al disco enseguida; si falla, se reintenta y se avisa.
+const dirty = new Map(); let saving = null, retry;
+function save(v) { dirty.set('p' + v.page.id, ['put', 'pages', v.page]); saveNb(); }
+function saveNb() { nb = { ...nb, updated: Date.now() }; dirty.set('n' + nb.id, ['put', 'notebooks', nb]); flush(); }
+function flush() {
+  return saving ??= (async () => {
+    clearTimeout(retry);
+    while (dirty.size) {
+      const batch = new Map(dirty); dirty.clear();
+      $('status').textContent = 'Guardando…';
+      try { await db.write([...batch.values()]); $('status').textContent = 'Guardado'; $('status').className = ''; }
+      catch (e) {
+        for (const [k, op] of batch) if (!dirty.has(k)) dirty.set(k, op);
+        $('status').textContent = 'Sin guardar'; $('status').className = 'bad'; fail(e);
+        retry = setTimeout(flush, 3000); break;
+      }
+    }
+  })().finally(() => { saving = null; });
+}
+const setItems = (v, items) => { v.page = { ...v.page, items }; };
+function commit(v, before) {
+  if (before === v.page.items) return;
+  past.push({ id: v.page.id, a: before, b: v.page.items }); if (past.length > 200) past.shift();
+  future = []; save(v); hist();
+}
+function hist() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
+function step(from, to, key) {
+  endEdit(); unselect();
+  const h = from.pop(), v = h && view(h.id);
+  if (!v) return hist();
+  to.push(h); setItems(v, h[key]); soon(v); save(v); hist();
+  const r = v.el.getBoundingClientRect(), s = $('scroll').getBoundingClientRect();
+  if (r.bottom < s.top || r.top > s.bottom) v.el.scrollIntoView({ block: 'center' });
+}
+$('undo').onclick = () => step(past, future, 'a');
+$('redo').onclick = () => step(future, past, 'b');
+
+// ---- Barra de herramientas ----
+const kind = () => { const i = edit?.item || sel?.item; return i?.t === 't' ? 'text' : tool === 'sel' ? null : tool; };
+function drawTools() {
+  const press = (b, on) => { b.setAttribute('aria-pressed', on); b.onpointerdown = e => e.preventDefault(); return b; };
+  $('tool-list').replaceChildren(...TOOLS.map(([t, label]) => press(el('button', { className: 'icon', ariaLabel: label, title: label, innerHTML: `<svg><use href="#i-${t}"/></svg>`, onclick: () => pick(t) }), t === tool)));
+  const k = kind(), it = edit?.item || sel?.item;
+  $('sizes').replaceChildren(...(SIZES[k] || []).map((s, i) => {
+    const u = el(k === 'text' ? 'span' : 'u');
+    if (k === 'text') { u.textContent = 'A'; u.style.fontSize = 13 + i * 5 + 'px'; } else u.style.width = u.style.height = 5 + i * 5 + 'px';
+    return press(el('button', { ariaLabel: `Tamaño ${i + 1}`, onclick: () => { size[k] = s; setPref('size', size); restyle({ size: s }); drawTools(); } }, u), s === (it?.size || size[k]));
+  }));
+  if (k === 'er') $('sizes').append(press(el('button', { textContent: 'Trazo entero', style: 'width:auto;padding:0 12px', onclick: () => { wholeErase = !wholeErase; setPref('whole', wholeErase); drawTools(); } }), wholeErase));
+  const list = k === 'hl' ? MARKS : k === 'pen' || k === 'text' ? INKS : [], now = it?.c || color[k];
+  const setC = c => { color[k] = c; setPref('color', color); restyle({ c }); drawTools(); };
+  $('colors').replaceChildren(...list.map(c => { const b = press(el('button', { ariaLabel: 'Color ' + c, onclick: () => setC(c) }), c === now); b.style.setProperty('--c', c); return b; }));
+  if (list.length) { const l = el('label', { ariaLabel: 'Otro color' }, el('input', { type: 'color', value: now, onchange: e => setC(e.target.value) })); l.setAttribute('aria-pressed', !list.includes(now)); $('colors').append(l); }
+  hist();
+}
+function pick(t) { endEdit(); unselect(); tool = t; drawTools(); }
+function restyle(p) {
+  if (edit) { change(edit, p); placeArea(); queueText(); }
+  else if (sel?.item.t === 't') { const b = sel.v.page.items; change(sel, p); commit(sel.v, b); soon(sel.v); placeSel(); }
+}
+function change(h, p) { const n = { ...h.item, ...p }; setItems(h.v, h.v.page.items.map(i => i === h.item ? n : i)); h.item = n; }
+
+// ---- Lápiz, dedo y ratón ----
+const live = el('canvas'), sc = $('scroll');
+const at = (v, e) => { const r = v.el.getBoundingClientRect(); return [(e.clientX - r.left) / S, (e.clientY - r.top) / S]; };
+const r2 = n => Math.round(n * 100) / 100;
+let penAt = 0, pinch = null;
+sc.addEventListener('pointerdown', e => {
+  if (e.target.closest('.sel,textarea,#add-page')) return;
+  const pe = e.target.closest('.page'), v = pe && views.find(x => x.el === pe);
+  if (e.pointerType === 'pen') penAt = Date.now();
+  if (!v || !inking() || draw || pinch || e.button > 0) return;
+  if (e.pointerType === 'touch' && (!fingers || Date.now() - penAt < 800)) return;
+  e.preventDefault(); unselect();
+  try { sc.setPointerCapture(e.pointerId); } catch {}
+  const before = v.page.items;
+  draw = { id: e.pointerId, v, before, type: e.pointerType };
+  if (tool !== 'er') {
+    draw.s = { t: 's', c: color[tool], w: size[tool], p: [] }; if (tool === 'hl') draw.s.hl = 1;
+    const k = res(v.page), w = Math.round(v.page.w * k), h = Math.round(v.page.h * k);
+    live.width = w; live.height = h;
+    draw.ctx = live.getContext('2d'); draw.ctx.scale(k, k);
+    draw.ctx.lineCap = 'round'; draw.ctx.strokeStyle = draw.s.c; draw.k = k;
+    v.el.append(live);
+  }
+  feed(e);
+});
+function feed(e) {
+  const d = draw, [x, y] = at(d.v, e);
+  if (!d.s) {
+    const r = size.er / 2, [lx, ly] = d.last || [x, y], n = Math.max(1, Math.ceil(Math.hypot(x - lx, y - ly) / Math.max(1.5, r)));
+    let items = d.v.page.items;
+    for (let q = 1; q <= n; q++) {
+      const ex = lx + (x - lx) * q / n, ey = ly + (y - ly) * q / n;
+      if (items.some(i => i.t === 's' && D.touches(i, ex, ey, r))) items = items.flatMap(i => i.t === 's' && D.touches(i, ex, ey, r) ? (wholeErase ? [] : D.cut(i, ex, ey, r)) : [i]);
+    }
+    d.last = [x, y];
+    if (items !== d.v.page.items) { setItems(d.v, items); soon(d.v); }
+    return;
+  }
+  const p = d.s.p, n = p.length;
+  let pr = e.pointerType === 'mouse' ? .5 : e.pressure || .3;
+  if (n) { if (Math.hypot(x - p[n - 3], y - p[n - 2]) < .4) return; pr = p[n - 1] * .6 + pr * .4; }
+  p.push(r2(x), r2(y), r2(pr));
+  if (d.s.hl) { d.ctx.clearRect(0, 0, d.v.page.w, d.v.page.h); D.drawStroke(d.ctx, d.s); }
+  else if (!n) D.drawStroke(d.ctx, d.s);
+  else {
+    const mx = (p[n - 3] + p[n]) / 2, my = (p[n - 2] + p[n + 1]) / 2, [ax, ay] = d.mid || [p[0], p[1]];
+    D.drawSeg(d.ctx, [ax, ay, p[n - 3], p[n - 2], mx, my, D.width(d.s, (p[n - 1] + p[n + 2]) / 2)]);
+    d.mid = [mx, my];
+  }
+}
+sc.addEventListener('pointermove', e => {
+  if (e.pointerType === 'pen') penAt = Date.now();
+  if (draw?.id !== e.pointerId) return;
+  const all = e.getCoalescedEvents?.() || [];
+  for (const q of all.length ? all : [e]) feed(q);
+});
+function endDraw(cancel) {
+  const d = draw; if (!d) return; draw = null;
+  live.remove();
+  if (cancel) { setItems(d.v, d.before); soon(d.v); return; }
+  if (d.s) {
+    setItems(d.v, [...d.v.page.items, d.s]);
+    if (d.v.ink && d.v.ink.width === live.width) D.drawStroke(d.v.ink.getContext('2d'), d.s); else soon(d.v);
+  }
+  commit(d.v, d.before);
+}
+sc.addEventListener('pointerup', e => { if (draw?.id === e.pointerId) { feed(e); endDraw(); } });
+sc.addEventListener('pointercancel', e => { if (draw?.id === e.pointerId) endDraw(draw.type === 'touch'); });
+
+// Safari desplaza la página también con el lápiz: aquí se le impide solo al lápiz.
+// Mientras escribes, los toques de la palma tampoco mueven nada.
+const mid = t => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2, d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) });
+const stylus = e => [...e.changedTouches].some(t => t.touchType === 'stylus');
+sc.addEventListener('touchstart', e => {
+  if (e.target.closest('textarea,.sel')) return;
+  const pen = stylus(e);
+  if (inking() && (pen || draw?.type === 'pen' || (fingers && e.target.closest('.page') && !e.target.closest('button')))) e.preventDefault();
+  if (e.touches.length === 2 && !pen && draw?.type !== 'pen' && Date.now() - penAt > 300) {
+    e.preventDefault(); if (draw) endDraw(true);
+    const m = mid(e.touches); pinch = { ...m, k: 1, mx: m.x, my: m.y };
+    const r = $('pages').getBoundingClientRect(); pinch.ox = m.x - r.left; pinch.oy = m.y - r.top;
+  }
+}, { passive: false });
+sc.addEventListener('touchmove', e => {
+  if (draw && e.cancelable) e.preventDefault();
+  if (!pinch || e.touches.length < 2) return;
+  if (e.cancelable) e.preventDefault();
+  const m = mid(e.touches);
+  pinch.k = Math.max(.4 / S, Math.min(5 / S, m.d / pinch.d)); pinch.mx = m.x; pinch.my = m.y;
+  $('pages').style.transform = `translate(${m.x - pinch.x + pinch.ox * (1 - pinch.k)}px,${m.y - pinch.y + pinch.oy * (1 - pinch.k)}px) scale(${pinch.k})`;
+}, { passive: false });
+const unpinch = e => {
+  if (!pinch || e.touches.length > 1) return;
+  const p = pinch; pinch = null; $('pages').style.transform = '';
+  zoom(S * p.k, p.x, p.y, p.mx, p.my);
+};
+sc.addEventListener('touchend', unpinch); sc.addEventListener('touchcancel', unpinch);
+for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, e => e.preventDefault());
+
+// Cambia el zoom dejando bajo (tx,ty) el punto que estaba en (fx,fy).
+function zoom(ns, fx, fy, tx = fx, ty = fy) {
+  ns = Math.max(.4, Math.min(5, ns)); endEdit();
+  const near = views.map(v => [v, v.el.getBoundingClientRect()]).sort((a, b) => gap(a[1], fy) - gap(b[1], fy))[0];
+  const [v, r] = near, px = (fx - r.left) / S, py = (fy - r.top) / S;
+  S = ns; layout();
+  const q = v.el.getBoundingClientRect();
+  sc.scrollLeft += q.left + px * S - tx; sc.scrollTop += q.top + py * S - ty;
+  for (const x of views) if (x.on) paint(x);
+  placeSel(); counter();
+}
+const gap = (r, y) => y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+const center = k => { const r = sc.getBoundingClientRect(); zoom(S * k, r.left + r.width / 2, r.top + r.height / 2); };
+$('zoom-in').onclick = () => center(1.25); $('zoom-out').onclick = () => center(.8);
+let rsT; addEventListener('resize', () => { if (!nb || edit) return; clearTimeout(rsT); rsT = setTimeout(() => { if (nb && !edit && !draw) zoom(fit(), innerWidth / 2, sc.getBoundingClientRect().top); }, 150); });
+
+// ---- Textos e imágenes ----
+const box = i => i.t === 't' ? [i.x, i.y, i.w, D.textHeight(i)] : [i.x, i.y, i.w, i.h];
+const hit = (v, x, y) => { const f = t => v.page.items.findLast(i => { if (i.t !== t) return false; const [a, b, w, h] = box(i); return x > a - 6 && x < a + w + 6 && y > b - 6 && y < b + h + 6; }); return f('t') || f('i'); };
+sc.addEventListener('click', e => {
+  if (inking() || e.target.closest('.sel,textarea,#add-page')) return;
+  const was = !!(edit || sel); endEdit(); unselect();
+  const pe = e.target.closest('.page'), v = pe && views.find(x => x.el === pe); if (!v) return;
+  const [x, y] = at(v, e), i = hit(v, x, y);
+  if (tool === 'sel') { if (i) select(v, i); return; }
+  if (i?.t === 't') return startEdit(v, i, v.page.items);
+  if (was) return;
+  const before = v.page.items, sz = size.text, t = { t: 't', x: r2(Math.min(x, v.page.w - 80)), y: r2(Math.max(0, y - sz * .65)), w: 0, text: '', size: sz, c: color.text };
+  t.w = r2(Math.min(360, v.page.w - t.x - 16));
+  setItems(v, [...before, t]); startEdit(v, t, before);
+});
+function startEdit(v, item, before) {
+  unselect();
+  const a = el('textarea', { value: item.text, spellcheck: true, ariaLabel: 'Texto' });
+  edit = { v, item, before, a, orig: item };
+  a.oninput = () => { change(edit, { text: a.value }); placeArea(); queueText(); };
+  a.onblur = () => setTimeout(() => { if (edit?.a === a && document.activeElement !== a && document.hasFocus()) endEdit(); }, 250);
+  v.el.append(a); placeArea(); a.focus({ preventScroll: false }); soon(v); drawTools();
+}
+const queueText = () => { if (edit) save(edit.v); };
+function placeArea() {
+  const { a, item: i } = edit;
+  a.style.cssText = `left:${i.x * S}px;top:${i.y * S}px;width:${i.w * S + 2}px;font-size:${i.size * S}px;color:${i.c};height:0`;
+  a.style.height = Math.max(a.scrollHeight, i.size * S * D.LH) + 'px';
+}
+function endEdit() {
+  const e = edit; if (!e) return; edit = null;
+  e.a.onblur = null; e.a.remove();
+  if (!e.item.text.trim()) setItems(e.v, e.v.page.items.filter(i => i !== e.item));
+  if (!e.before.includes(e.orig) && !e.item.text.trim()) { setItems(e.v, e.before); save(e.v); }
+  else if (e.item !== e.orig) commit(e.v, e.before);
+  soon(e.v); drawTools();
+}
+function select(v, item) {
+  unselect();
+  const b = el('div', { className: 'sel' }), bar = el('div');
+  if (item.t === 't') bar.append(el('button', { textContent: 'Editar', onclick: () => startEdit(sel.v, sel.item, sel.v.page.items) }));
+  bar.append(el('button', { textContent: 'Eliminar', onclick: () => { const { v, item } = sel, was = v.page.items; unselect(); setItems(v, was.filter(i => i !== item)); commit(v, was); soon(v); } }));
+  const g = el('span', { className: 'grip' }); b.append(bar, g);
+  sel = { v, item, b }; v.el.append(b); placeSel(); drawTools();
+  b.onpointerdown = e => {
+    if (e.target.closest('button')) return;
+    e.preventDefault(); b.setPointerCapture(e.pointerId);
+    const s = sel, i0 = s.item, before = s.v.page.items, size = e.target === g, W = s.v.page.w, H = s.v.page.h;
+    b.onpointermove = m => {
+      if (m.pointerId !== e.pointerId) return;
+      const dx = (m.clientX - e.clientX) / S, dy = (m.clientY - e.clientY) / S;
+      if (!size) { const [, , w, h] = box(i0); change(s, { x: r2(Math.max(20 - w, Math.min(W - 20, i0.x + dx))), y: r2(Math.max(20 - h, Math.min(H - 20, i0.y + dy))) }); }
+      else if (i0.t === 't') change(s, { w: r2(Math.max(40, i0.w + dx)) });
+      else { const k = Math.max(24 / Math.min(i0.w, i0.h), (i0.w + dx) / i0.w, .02); change(s, { w: r2(i0.w * k), h: r2(i0.h * k) }); }
+      soon(s.v); placeSel();
+    };
+    b.onpointerup = b.onpointercancel = u => { if (u.pointerId === e.pointerId) { b.onpointermove = b.onpointerup = b.onpointercancel = null; commit(s.v, before); } };
+  };
+}
+function unselect() { if (!sel) return; sel.b.remove(); sel = null; drawTools(); }
+function placeSel() {
+  if (!sel) return;
+  const [x, y, w, h] = box(sel.item);
+  sel.b.style.cssText = `left:${x * S}px;top:${y * S}px;width:${w * S}px;height:${h * S}px`;
+  sel.b.classList.toggle('low', y * S < 60);
+}
+async function addImages(files) {
+  const v = here_(), before = v.page.items; let last, n = 0;
+  const r = v.el.getBoundingClientRect(), s = sc.getBoundingClientRect();
+  const cy = (Math.max(r.top, s.top) + Math.min(r.bottom, s.bottom)) / 2 - r.top;
+  const add = [];
+  for (const f of files) {
+    const m = await F.storeImage(f), k = Math.min(1, v.page.w * .6 / m.w, v.page.h * .5 / m.h), w = r2(m.w * k), h = r2(m.h * k), o = 14 * n++;
+    last = { t: 'i', blob: m.blob, x: r2((v.page.w - w) / 2 + o), y: r2(Math.max(0, Math.min(v.page.h - h, cy / S - h / 2 + o))), w, h };
+    add.push(last);
+  }
+  if (!last || !view(v.page.id)) return;
+  const was = v.page.items; setItems(v, [...was, ...add]); commit(v, was);
+  pick('sel'); await paintInk(v); select(v, last);
+}
+function addText(text) {
+  const v = here_(), was = v.page.items, r = v.el.getBoundingClientRect(), s = sc.getBoundingClientRect();
+  const t = { t: 't', x: 60, y: r2(Math.max(40, (s.top - r.top) / S + 60)), w: r2(v.page.w - 120), text: text.replace(/\r\n?/g, '\n').slice(0, 20000), size: size.text, c: color.text };
+  setItems(v, [...was, t]); commit(v, was); pick('sel'); soon(v); select(v, t);
+}
+$('add-img').onclick = () => { endEdit(); $('f-img').click(); };
+$('f-img').onchange = safe(async () => { const f = take($('f-img')); if (f.length && nb) await addImages(f); });
+$('paste').onclick = safe(async () => {
+  endEdit();
+  if (!navigator.clipboard?.read) throw new Error('Este navegador no deja pegar desde aquí.');
+  let items;
+  try { items = await navigator.clipboard.read(); } catch { return toast('No se ha pegado nada. Copia una imagen o un texto y acepta «Pegar» cuando el iPad lo pregunte.', 7000); }
+  for (const it of items) {
+    const type = it.types.find(t => t.startsWith('image/'));
+    if (type) return addImages([await it.getType(type)]);
+  }
+  for (const it of items) if (it.types.includes('text/plain')) { const t = await (await it.getType('text/plain')).text(); if (t.trim()) return addText(t); }
+  toast('No hay ninguna imagen ni texto copiado.');
+});
+document.addEventListener('paste', safe(async e => {
+  if (!nb || $('sheet').open) return;
+  const pics = [...e.clipboardData.files].filter(f => f.type.startsWith('image/'));
+  if (pics.length) { e.preventDefault(); endEdit(); return addImages(pics); }
+  if (!edit) { const t = e.clipboardData.getData('text/plain'); if (t.trim()) { e.preventDefault(); addText(t); } }
+}));
+document.addEventListener('keydown', e => {
+  if (!nb || $('sheet').open) return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !edit) { e.preventDefault(); e.shiftKey ? $('redo').click() : $('undo').click(); }
+  if (e.key === 'Escape') { endEdit(); unselect(); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !edit) { e.preventDefault(); sel.b.querySelector('button:last-child').click(); }
+});
+
+// ---- Páginas ----
+function here_() {
+  const r = sc.getBoundingClientRect(), y = r.top + r.height * .4;
+  return [...views].sort((a, b) => gap(a.el.getBoundingClientRect(), y) - gap(b.el.getBoundingClientRect(), y))[0];
+}
+function counter() { if (nb) $('page-no').textContent = `${views.indexOf(here_()) + 1} / ${views.length}`; }
+let cT; sc.addEventListener('scroll', () => { cT ??= setTimeout(() => { cT = null; counter(); }, 120); }, { passive: true });
+function addPage(i) {
+  endEdit(); unselect();
+  const ref = views[Math.max(0, i - 1)].page, p = blank(nb.id, ref.pdf ? 'liso' : ref.paper, ref.w, ref.h), v = mk(p);
+  views.splice(i, 0, v); i < views.length - 1 ? views[i + 1].el.before(v.el) : addBtn.before(v.el);
+  nb.pageIds = views.map(x => x.page.id); layout(); io.observe(v.el); save(v);
+  v.el.scrollIntoView({ block: 'start' }); counter();
+}
+$('page-no').onclick = safe(async () => {
+  const n = el('input', { name: 'n', type: 'number', min: 1, max: views.length, value: views.indexOf(here_()) + 1, inputMode: 'numeric', required: true });
+  const r = await sheet({ title: 'Ir a la página', body: [el('label', {}, `Número, de 1 a ${views.length}`, n)], ok: 'Ir' });
+  if (r) views[r.n - 1]?.el.scrollIntoView({ block: 'start' });
+});
+$('more').onclick = safe(async () => {
+  endEdit(); unselect();
+  const v = here_(), no = views.indexOf(v) + 1;
+  const m = await menu(nb.name, [['add', `Añadir página después de la ${no}`], ...(v.page.pdf ? [] : [['paper', 'Cambiar el papel']]), ['pdf', 'Exportar a PDF'], ['fit', 'Ajustar al ancho'],
+    ['fingers', fingers ? 'Dejar de escribir con el dedo' : 'Escribir también con el dedo'], ['del', `Eliminar la página ${no}`]]);
+  if (m === 'add') addPage(no);
+  if (m === 'pdf') { await flush(); await doExport(nb); }
+  if (m === 'fit') { const r = sc.getBoundingClientRect(); zoom(fit(), r.left + r.width / 2, r.top); }
+  if (m === 'fingers') { fingers = !fingers; setPref('fingers', fingers); toast(fingers ? 'Ahora el dedo también escribe. Usa dos dedos para hacer zoom.' : 'El dedo vuelve a mover la página.'); }
+  if (m === 'paper') {
+    const r = await sheet({ title: 'Papel', body: [choice('', 'paper', D.PAPERS, v.page.paper), choice('Aplicar a', 'to', [['one', 'Esta página'], ['all', 'Todo el cuaderno']], 'one')], ok: 'Cambiar' });
+    if (r) for (const x of r.to === 'all' ? views : [v]) if (!x.page.pdf) { x.page = { ...x.page, paper: r.paper }; x.bgK = 0; if (x.on) paint(x); save(x); }
+  }
+  if (m === 'del') {
+    if (views.length === 1) return toast('Es la única página. Puedes borrar el cuaderno desde la pantalla de inicio.');
+    if (!await sheet({ title: `¿Eliminar la página ${no}?`, text: 'Se borrará todo lo que tiene. No se puede deshacer.', ok: 'Eliminar', danger: true })) return;
+    io.unobserve(v.el); v.on = false; unpaint(v); v.el.remove(); views = views.filter(x => x !== v);
+    past = past.filter(h => h.id !== v.page.id); future = future.filter(h => h.id !== v.page.id);
+    nb.pageIds = views.map(x => x.page.id);
+    dirty.set('p' + v.page.id, ['del', 'pages', v.page.id]); saveNb(); hist(); counter();
+  }
+});
+$('back').onclick = safe(async () => {
+  endEdit(); unselect(); if (draw) endDraw();
+  await flush();
+  if (dirty.size) return toast('Todavía no se ha podido guardar. No cierres la app.', 8000);
+  io.disconnect(); for (const v of views) { v.on = false; unpaint(v); }
+  views = []; nb = null; $('pages').replaceChildren(); $('editor').hidden = true; $('home').hidden = false;
+  await home();
+});
+// Al salir de la app se guarda lo que estuviera a medias.
+const leave = () => { if (!nb) return; if (draw) endDraw(); if (edit) save(edit.v); flush(); };
+addEventListener('pagehide', leave);
+document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
+
+// ---- Arranque ----
+const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+$('install').hidden = installed || !(navigator.standalone === false && navigator.maxTouchPoints > 1);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.error(e));
+navigator.storage?.persist?.().catch(() => {});
+safe(async () => { await home(); await db.sweep(); })();
