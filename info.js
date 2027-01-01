@@ -49,11 +49,11 @@ export const GUIDE = [
     ['Papelera', 'Los cuadernos y las páginas que eliminas se guardan ahí 30 días.'],
     ['Copia de seguridad', 'Guárdala en iCloud Drive. Al recuperarla no se borra nada de lo que tengas.']]],
   ['Secretos', [
-    ['Guiños', 'Los avisos llevan una imagen al azar y frases de pelis, series y juegos, que van cambiando. Las frases se apagan en Ajustes.'],
     ['Logros secretos', 'Se consiguen usando la app. Se ven al final de Ajustes, con una pista de los que faltan.'],
     ['Palabras secretas', 'El buscador entiende algunas que no son de ningún cuaderno. Habla, amigo, y entra.']]]
 ];
 export const VERSIONS = [
+  [18, '1 de enero de 2027', ['Cientos de referencias nuevas de pelis, series, juegos y música', 'Más palabras secretas en el buscador', 'La información va en desplegables y tiene buscador', 'Se quita cambiar el icono de la app, que no funcionaba bien'], 'Boyhood: momentos de un cuaderno'],
   [17, '1 de enero de 2027', ['Iconos en los botones y los menús'], 'Un icono vale más que mil palabras'],
   [16, '1 de enero de 2027', ['Cada aviso lleva una imagen distinta, al azar'], 'Reparto coral'],
   [15, '1 de enero de 2027', ['El número de página va dentro de un margen de 2 cm, listo para imprimir'], 'Corten, se imprime'],

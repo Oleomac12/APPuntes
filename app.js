@@ -252,7 +252,7 @@ async function prefs(tab = 'ajustes') {
         list('Número de página', 'Dentro del margen de abajo, listo para imprimir.', [['', 'No'], ['der', 'Abajo a la derecha'], ['cen', 'Abajo en el centro']], cfg.num, v => setCfg('num', v)),
         list('Barra de herramientas', '', [['izq', 'A la izquierda'], ['der', 'A la derecha']], cfg.side, v => { setCfg('side', v); dockSide(); }),
         list('Ordenar los cuadernos', '', [['reciente', 'Último usado'], ['nombre', 'Nombre'], ['creado', 'Más nuevo']], cfg.order, v => { setCfg('order', v); home().catch(fail); })),
-      group('Interfaz', act('eye', 'Elegir qué botones se ven', safe(barSheet)), act('app', 'Icono de la app', safe(iconSheet))),
+      group('Interfaz', act('eye', 'Elegir qué botones se ven', safe(barSheet))),
       group('Tus apuntes', room,
         list('Recordar la copia de seguridad', '', [['7', 'Cada semana'], ['14', 'Cada dos semanas'], ['30', 'Cada mes'], ['0', 'Nunca']], String(cfg.remind), v => { setCfg('remind', +v); drawHome(); }),
         act('save', 'Hacer copia de seguridad', safe(backup)), act('load', 'Recuperar una copia', () => $('f-bak').click())),
@@ -261,13 +261,28 @@ async function prefs(tab = 'ajustes') {
         try { await r.update(); } catch { return toast('Necesitas internet para buscar una versión nueva.'); }
         toast(r.installing || r.waiting ? 'Hay una versión nueva. En unos segundos saldrá el botón para actualizar.' : $('update').hidden ? `Ya tienes la última versión, la ${VERSIONS[0][0]}.` : 'Ya puedes tocar el botón de actualizar.', 4500, false, r.installing || r.waiting ? '' : W('current'));
       }))),
-      group('Extras', sw('Guiños', 'Frases de pelis, series y juegos en los avisos.', cfg.winks, v => { setCfg('winks', v); still = {}; lateWink = ''; drawHome(); }), act('cup', 'Logros secretos', safe(awardSheet))));
-  } else if (tab === 'info') for (const [t, items] of GUIDE) body.append(group(t, el('dl', {}, ...items.flatMap(([a, b]) => [el('dt', { textContent: a }), el('dd', { textContent: b })]))));
+      group('Extras', sw('Gilipolleces', '', cfg.winks, v => { setCfg('winks', v); still = {}; lateWink = ''; drawHome(); }), act('cup', 'Logros secretos', safe(awardSheet))));
+  } else if (tab === 'info') body.append(...guideList());
   else for (const [n, date, what, name] of VERSIONS) body.append(group(`Versión ${n}`, el('small', { textContent: cfg.winks ? `${date} · Capítulo ${n}: ${name}` : date }), el('ul', {}, ...what.map(textContent => el('li', { textContent })))));
   const bar = el('div', { className: 'bar' }, ...[['ajustes', 'Ajustes', 'gear'], ['info', 'Información', 'info'], ['versiones', 'Versiones', 'clock']].map(([k, t, i]) => { const b = el('button', { onclick: () => prefs(k) }, ...lab(i, t)); b.setAttribute('aria-pressed', k === tab); return b; }), el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar', onclick: () => d.close() }));
   d.replaceChildren(bar, body);
   if (!d.open) d.showModal();
   bar.querySelector('[aria-pressed=true]').focus();
+}
+// Información: un desplegable por tema. Al buscar quedan abiertos solo los temas con resultados, sin distinguir tildes ni plurales.
+const bareWords = t => t.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function guideList() {
+  const none = el('p', { textContent: 'No hay nada con esas palabras. Prueba con otra.', hidden: true });
+  const all = GUIDE.map(([t, items]) => {
+    const rows = items.map(([a, b]) => ({ text: bareWords(`${t} ${a} ${b}`), row: el('div', {}, el('dt', { textContent: a }), el('dd', { textContent: b })) }));
+    return { rows, box: el('details', {}, el('summary', { textContent: t }), el('dl', {}, ...rows.map(r => r.row))) };
+  });
+  const find = el('input', { type: 'search', placeholder: 'Buscar en la información', ariaLabel: 'Buscar en la información', autocomplete: 'off', oninput: () => {
+    const q = bareWords(find.value).split(/\s+/).filter(Boolean).map(w => w.length > 4 ? w.replace(/(es|s)$/, '') : w); let any = false;
+    for (const { rows, box } of all) { let n = 0; for (const { text, row } of rows) if (!(row.hidden = !q.every(w => text.includes(w)))) n++; box.hidden = !n; box.open = !!q.length && !!n; any ||= !!n; }
+    none.hidden = any;
+  } });
+  return [el('div', { className: 'find' }, find), ...all.map(x => x.box), none];
 }
 $('settings').onclick = safe(() => prefs());
 // Botones que se pueden quitar de la vista. Los de la barra pasan a «Más»; los de arriba, a los tres puntos.
@@ -288,30 +303,6 @@ $('rest').onclick = () => {
   const row = ([id, name]) => { const t = TOOLS.some(x => x[0] === id), ic = t ? id : { 'add-table': 'table', 'add-img': 'img', paste: 'paste' }[id]; return el('button', { type: 'button', className: 'with', innerHTML: `<svg><use href="#i-${ic}"/></svg>`, onclick: t ? () => { $('sheet').close(''); pick(id); } : tap_(id) }, name); };
   sheet({ title: 'Más', ok: null, cancel: 'Cerrar', body: [el('div', { className: 'list' }, ...BAR().filter(x => cfg.off.includes(x[0])).map(row))] });
 };
-// ---- Icono de la app ----
-// El iPad fija el icono al instalar la app, y cada icono instalado tiene sus propios apuntes. Por eso se instala uno nuevo al lado,
-// se recupera ahí la copia y solo entonces se borra el antiguo. La elección viaja a Safari en la dirección (#icono=…); ver index.html.
-const LOOKS = [['clasico', 'Clásico'], ['noche', 'Noche'], ['papel', 'Papel'], ['menta', 'Menta'], ['rosa', 'Rosa'], ['lapiz', 'Lápiz'], ['cuadros', 'Cuadrícula'], ['letra', 'Letra']];
-const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-async function iconSheet() {
-  let r = null;
-  $('f-cover').onchange = safe(async () => { const [f] = take($('f-cover')); if (!f) return; const im = await F.openImage(f, 1600), k = Math.min(im.width, im.height), cv = el('canvas', { width: 180, height: 180 }); cv.getContext('2d').drawImage(im, (im.width - k) / 2, (im.height - k) / 2, k, k, 0, 0, 180, 180); r = cv.toDataURL('image/jpeg', .85); $('sheet').close('foto'); });
-  const v = await sheet({ title: 'Icono de la app', ok: null, cancel: 'Cerrar', body: [el('div', { className: 'icons' }, ...LOOKS.map(([id, name]) => el('button', { value: id, ariaLabel: name }, el('img', { src: `iconos/${id}.png`, alt: '' })))), el('button', { type: 'button', onclick: () => $('f-cover').click() }, ...lab('img', 'Elegir una foto'))] });
-  if (!v) return; const icon = v === 'foto' ? r : v; if (!icon) return;
-  const look = () => el('img', { className: 'icon-look', src: icon.startsWith('data:') ? icon : `iconos/${icon}.png`, alt: 'Icono elegido' }), steps = (...t) => el('ol', {}, ...t.map(textContent => el('li', { textContent })));
-  if (!installed) {
-    setPref('icon', icon); document.querySelector('link[rel=apple-touch-icon]').href = look().src; installNote();
-    return void await sheet({ title: 'Icono listo', body: [look(), steps('Toca Compartir y «Añadir a pantalla de inicio».', 'Mira que salga tu icono antes de aceptar.')], ok: null, cancel: 'Entendido' });
-  }
-  const url = new URL('./', location.href).href + '#icono=' + encodeURIComponent(icon);
-  for (;;) {
-    const copied = el('button', { type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(url); put(copied, 'check', 'Dirección copiada'); } catch { put(copied, 'x', 'No se ha podido copiar'); } } }, ...lab('link', 'Copiar la dirección'));
-    const go = await sheet({ art: true, title: 'No borres todavía el icono antiguo', text: 'Si lo borras, se borran sus apuntes. El iPad solo pone el icono al instalar la app, así que hay que instalarla otra vez, en este orden:', ok: null, cancel: 'Cerrar', body: [look(),
-      steps('Haz una copia de seguridad y guárdala en iCloud Drive.', 'Copia la dirección, pégala en Safari y ábrela.', 'En Safari, toca Compartir y «Añadir a pantalla de inicio». Mira que salga tu icono.', 'Abre la app nueva, que estará vacía. En Ajustes, toca «Recuperar una copia».', 'Cuando veas ahí todos tus cuadernos, ya puedes borrar el icono antiguo.'),
-      el('button', { value: 'bak', className: 'main' }, ...lab('save', 'Hacer copia de seguridad')), copied] });
-    if (go !== 'bak') return; await backup();
-  }
-}
 // ---- Plantillas: una página, una imagen o un PDF tuyos como papel ----
 let tpls = []; const loadTpls = async () => tpls = (await db.templates()).sort(cmp);
 const papersWith = list => [...list, ...tpls.map(t => ['tpl:' + t.id, t.name])];
@@ -322,7 +313,7 @@ async function templateSheet() {
   await loadTpls();
   const m = await menu('Tus plantillas de papel', [...tpls.map(t => [t.id, t.name]), ['new', 'Añadir una imagen o un PDF', 'main', () => $('f-tpl').click()]], 'tpls', 'tpl');
   const t = tpls.find(x => x.id === m); if (!t) return;
-  if (await sheet({ title: `¿Eliminar la plantilla ${t.name}?`, art: true, wink: 'bin', text: 'Las páginas que ya la usan no cambian.', ok: 'Eliminar', danger: true })) await db.delTemplate(t.id);
+  if (await sheet({ title: `¿Eliminar la plantilla ${t.name}?`, art: true, wink: 'gone', text: 'Las páginas que ya la usan no cambian.', ok: 'Eliminar', danger: true })) await db.delTemplate(t.id);
 }
 $('f-tpl').onchange = safe(async () => {
   const [f] = take($('f-tpl')); if (!f) return; let t;
@@ -1539,7 +1530,7 @@ function movePage(from, to) {
 // La página eliminada se guarda 30 días en la papelera.
 async function delPage(v) {
   const no = views.indexOf(v) + 1;
-  if (views.length === 1) { toast('Es la única página. Puedes eliminar el cuaderno desde la pantalla de inicio.'); return false; }
+  if (views.length === 1) { hey('Es la única página. Puedes eliminar el cuaderno desde la pantalla de inicio.', 'only'); return false; }
   if (!await sheet({ title: `¿Eliminar la página ${no}?`, art: true, wink: 'bin', text: 'Irá a la papelera. Podrás recuperarla durante 30 días.', ok: 'Eliminar', danger: true })) return false;
   io.unobserve(v.el); v.on = false; unpaint(v); v.el.remove(); views = views.filter(x => x !== v);
   past = past.filter(h => h.id !== v.page.id && h.more?.id !== v.page.id); future = future.filter(h => h.id !== v.page.id && h.more?.id !== v.page.id);
@@ -1710,11 +1701,11 @@ addEventListener('pagehide', leave);
 document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); stayAwake(); });
 
 // ---- Arranque ----
+const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 function installNote() {
   $('install').hidden = installed || !(navigator.standalone === false && navigator.maxTouchPoints > 1);
-  const icon = pref('icon', null), old = $('install').querySelector('img'); old?.remove(); if (icon) $('install').prepend(el('img', { className: 'icon-look', src: document.querySelector('link[rel=apple-touch-icon]').href, alt: 'Icono elegido' }));
 }
-installNote();
+installNote(); localStorage.removeItem('ap-icon'); // hasta la versión 17 se podía elegir el icono
 if ('serviceWorker' in navigator && !FRAME) {
   const sw = navigator.serviceWorker, had = !!sw.controller;
   sw.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(e => console.error(e));

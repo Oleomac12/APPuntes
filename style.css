@@ -148,7 +148,7 @@ dialog .list button{width:100%;text-align:left;margin-bottom:7px}
 .opt{display:flex!important;align-items:center;gap:16px;min-height:52px;font-weight:400}.opt span{flex:1}.opt b{display:block;font-weight:600}.opt small{color:var(--dim);font-size:14px}.opt select{width:auto;max-width:48%}
 .opt input{appearance:none;-webkit-appearance:none;flex:none;width:54px;height:32px;margin:0;border-radius:16px;background:#59606f;position:relative;cursor:pointer}.opt input::after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:translate .15s}
 .opt input:checked{background:var(--accent)}.opt input:checked::after{translate:22px 0}
-dt{font-weight:600}dd{margin:0 0 10px;color:var(--dim)}dl{margin:0}#prefs ul{font-weight:400;margin:2px 0}
+dt{font-weight:600}dd{margin:0 0 10px;color:var(--dim)}dl{margin:0}#prefs details{border-bottom:1px solid var(--up)}#prefs summary{font-size:18px;min-height:52px}#prefs .find{position:sticky;top:0;z-index:1;background:var(--panel);padding:4px 0 8px}#prefs .find+details~p{margin-top:14px}#prefs ul{font-weight:400;margin:2px 0}
 @media(prefers-reduced-motion:reduce){.opt input::after{transition:none}}
 #over{width:min(1100px,calc(100vw - 32px));max-width:none;height:88vh;max-height:none;padding:0}
 .bar h2{flex:1;margin:0!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#over .bar{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;padding:14px 14px 14px 22px;background:var(--panel)}
@@ -173,8 +173,6 @@ dialog button.danger{background:none;color:#ff9a8c}dialog .row button.danger{bac
 .book p strong{display:block;color:var(--text);overflow-wrap:anywhere}
 .list .with{display:flex;align-items:center;gap:14px}.list .main{text-align:center}
 dialog h3{font-size:16px;margin:8px 0 0}dialog ol{margin:0;padding-left:22px;display:grid;gap:6px}
-.icons{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:6px}.icons button{padding:0;background:none;height:auto}.icons img{display:block;width:100%;border-radius:22%;box-shadow:0 0 0 1px #ffffff2b}
-.icon-look{width:72px;height:72px;border-radius:16px;display:block;box-shadow:0 0 0 1px #ffffff2b}#install .icon-look{float:left;margin-right:14px}
 .pens button{display:flex;align-items:center;justify-content:space-between;height:52px}.pens canvas{width:120px;height:30px}.pens [aria-current]{box-shadow:inset 0 0 0 2.5px var(--accent)}
 .doubt{padding:0 0 8px;overflow:hidden;background:var(--up);text-align:left}.doubt canvas{display:block;width:100%;margin-bottom:8px;background:#fff}.doubt span{padding:0 14px}
 .scan{position:relative;margin:4px auto;touch-action:none}.scan canvas,.scan svg{position:absolute;inset:0;width:100%;height:100%}.scan polygon{fill:#6ea8f52e;stroke:#6ea8f5;stroke-width:2.5px;vector-effect:non-scaling-stroke}
