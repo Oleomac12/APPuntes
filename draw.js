@@ -303,6 +303,7 @@ export function crop(page) {
 // ¿Está dentro del lazo? Un trazo cuenta si lo está más de la mitad; lo demás, si lo está su centro.
 export function inLasso(i, loop) {
   const inside = (x, y) => { let c = false; for (let a = 0, b = loop.length - 2; a < loop.length; b = a, a += 2) if (loop[a + 1] > y !== loop[b + 1] > y && x < (loop[b] - loop[a]) * (y - loop[a + 1]) / (loop[b + 1] - loop[a + 1]) + loop[a]) c = !c; return c; };
+  if (i.t === 'n') return [[.2, .2], [.8, .2], [.8, .8], [.2, .8]].every(([a, b]) => inside(i.x + i.w * a, i.y + i.h * b)); // un pósit, solo si se rodea casi entero
   if (i.t !== 's') { const [a, b, c, d] = itemBox(i); return inside((a + c) / 2, (b + d) / 2); }
   let n = 0, yes = 0; const p = i.p, add = (x, y) => { n++; if (inside(x, y)) yes++; };
   add(p[0], p[1]);
@@ -350,7 +351,33 @@ export async function loadImages(items) {
   for (const i of items) if (i.t === 'i') m.set(i.blob, await image(i.blob));
   return m;
 }
-export function drawItems(c, items, pics, skip, area) {
+// Pósit: {t:'n', x, y, w, h, c}. Es opaco: tapa lo que va antes en la lista y lo que va después queda escrito encima.
+export const NOTES = [['#fff09a', 'Amarillo'], ['#ffc4d3', 'Rosa'], ['#c2e4ff', 'Azul'], ['#cff2b6', 'Verde'], ['#ffd6a6', 'Naranja'], ['#e2d0ff', 'Lila']];
+const STRIP = 14; // la franja pegada, algo más oscura
+// Rectángulos del pósit, comunes a la pantalla y al PDF: [color, x, y, w, h].
+export const noteRects = ({ x, y, w, h, c }) => [[c, x, y, w, h], ['#' + [1, 3, 5].map(k => Math.round(parseInt(c.slice(k, k + 2), 16) * .94).toString(16).padStart(2, '0')).join(''), x, y, w, Math.min(STRIP, h)]];
+function drawNote(c, n) {
+  c.fillStyle = '#00000024'; c.fillRect(n.x + 1, n.y + 1.5, n.w + .6, n.h + .8);
+  for (const [f, ...r] of noteRects(n)) { c.fillStyle = f; c.fillRect(...r); }
+}
+export const onNote = (n, x, y) => x > n.x && x < n.x + n.w && y > n.y && y < n.y + n.h;
+// Un pósit y lo que lleva escrito encima, en su orden.
+export function noteGroup(items, n) {
+  const { x, y, w, h } = n, edge = [x, y, x + w, y, x + w, y + h, x, y + h], k = items.indexOf(n);
+  return items.filter((i, j) => i === n || j > k && inLasso(i, edge));
+}
+// Función que dice si algo de la lista queda tapado en (x, y) por un pósit puesto después.
+export function covers(items) {
+  const N = items.flatMap((n, j) => n.t === 'n' ? [[n, j]] : []); if (!N.length) return () => false;
+  return (i, x, y) => { const k = items.indexOf(i); return N.some(([n, j]) => j > k && onNote(n, x, y)); };
+}
+// Capas de la página: lo de antes del primer pósit, y luego cada pósit con lo que va después de él.
+export function layers(items) {
+  if (!items.some(i => i.t === 'n')) return [items];
+  const out = [[]]; for (const i of items) { if (i.t === 'n') out.push([]); out.at(-1).push(i); } return out;
+}
+export function drawItems(c, all, pics, skip, area) { for (const items of layers(all)) {
+  if (items[0]?.t === 'n' && !skip?.has(items[0])) drawNote(c, items[0]);
   for (const i of items) if (i.t === 'i' && !skip?.has(i)) {
     const im = pics.get(i.blob);
     if (im) c.drawImage(im, i.x, i.y, i.w, i.h);
@@ -361,7 +388,7 @@ export function drawItems(c, items, pics, skip, area) {
   for (const i of items) if (i.t === 't' && !skip?.has(i)) drawText(c, i);
   for (const i of items) if (i.t === 'k' && !skip?.has(i)) drawTape(c, i);
   for (const i of items) if (i.t === 'q' && !skip?.has(i)) drawDoubt(c, i);
-}
+} }
 
 // ---- Goma ----
 const d2seg = (px, py, ax, ay, bx, by) => {

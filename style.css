@@ -244,3 +244,5 @@ button:active:not(:disabled){filter:brightness(.82)}#sheet.near .list button:act
 dialog[open]{animation:in .15s ease-out}@keyframes in{from{opacity:0;transform:scale(.97)}}@media(prefers-reduced-motion:reduce){dialog[open]{animation:none}}
 /* Arriba solo se dice algo del guardado si tarda o si falla. */
 #status:not(.bad){opacity:0}#status.busy{animation:late .2s 1.5s forwards}@keyframes late{to{opacity:1}}
+/* Versión 21: pósits */
+.swatches.six{grid-template-columns:repeat(6,44px);gap:10px;margin:4px 0 2px}#sheet.near:has(.six){width:auto}

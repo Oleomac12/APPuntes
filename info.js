@@ -24,6 +24,7 @@ export const GUIDE = [
     ['Dudas', 'En los tres puntos, «Marcar una duda» y rodea lo que no entiendas. En los tres puntos de la asignatura las ves todas juntas. Toca la interrogación con el dedo para quitarla.']]],
   ['Añadir', [
     ['Tablas', 'Arrastra sobre la cuadrícula para elegir filas y columnas. Las líneas salen con el color y el grosor del bolígrafo. El punto azul cambia el ancho y el alto.'],
+    ['Pósits', 'En los tres puntos del cuaderno, «Poner un pósit». Escribe encima con el lápiz o con el teclado. Para moverlo con todo lo que lleva, tócalo con el dedo, o con el lazo. Tapa lo que hay debajo, sin borrarlo.'],
     ['Imágenes', 'Desde la galería, o copiadas de otra app con «Pegar».'],
     ['Cambiar lo que ya está puesto', 'Toca el lazo de la barra y luego la imagen, la tabla o el texto.'],
     ['Escanear una hoja', 'En los tres puntos del cuaderno. Haz la foto, ajusta las esquinas y se añade como página, recta y sin sombras.'],
@@ -58,6 +59,7 @@ export const GUIDE = [
     ['Palabras secretas', 'El buscador entiende algunas que no son de ningún cuaderno. Habla, amigo, y entra.']]]
 ];
 export const VERSIONS = [
+  [21, '2 de enero de 2027', ['Pósits de seis colores: se escribe encima y se mueven con lo que llevan'], 'Salvar al pósit Ryan'],
   [20, '1 de enero de 2027', ['Ocho colores para la interfaz', 'Ajustes en desplegables y con buscador', 'Botón para dejar todo por defecto', 'Los menús salen junto al botón que tocas y se cierran tocando fuera', 'Mantener el dedo en un cuaderno o una asignatura abre sus opciones', 'Inicio y cabecera más limpios: la copia de seguridad solo sale cuando toca'], 'Veinte mil leguas de viaje en cuaderno'],
   [19, '1 de enero de 2027', ['Un PDF se continúa como cualquier cuaderno, con tu papel y página nueva automática', 'Los botones que borran van en rojizo', '«Gilipolleces» apaga también las imágenes de los avisos'], 'La historia interminable'],
   [18, '1 de enero de 2027', ['Cientos de referencias nuevas de pelis, series, juegos y música', 'Más palabras secretas en el buscador', 'La información va en desplegables y tiene buscador', 'Se quita cambiar el icono de la app, que no funcionaba bien'], 'Boyhood: momentos de un cuaderno'],

@@ -149,7 +149,9 @@ export async function exportPdf(nb, onStep = () => {}, number = () => '', where 
     op(P.pushGraphicsState());
     if (ctm) op(P.concatTransformationMatrix(...ctm));
     // El papel rayado, cuadriculado o con puntos es solo una guía para escribir: no se exporta.
-    for (const i of pg.items) if (i.t === 'i') {
+    for (const layer of D.layers(pg.items)) {
+    if (layer[0]?.t === 'n') for (const [f, x, y, w, h] of D.noteRects(layer[0])) op(P.setFillingRgbColor(...hex(f)), P.moveTo(x, H - y), P.lineTo(x + w, H - y), P.lineTo(x + w, H - y - h), P.lineTo(x, H - y - h), P.closePath(), P.fill());
+    for (const i of layer) if (i.t === 'i') {
       if (!pics.has(i.blob)) {
         const b = await db.get('blobs', i.blob);
         pics.set(i.blob, b && await (b.type === 'image/png' ? out.embedPng(b.data) : out.embedJpg(b.data)));
@@ -157,12 +159,12 @@ export async function exportPdf(nb, onStep = () => {}, number = () => '', where 
       const im = pics.get(i.blob);
       if (im) page.drawImage(im, { x: i.x, y: H - i.y - i.h, width: i.w, height: i.h });
     }
-    for (const t of pg.items) if (t.t === 'g') {
+    for (const t of layer) if (t.t === 'g') {
       op(P.setStrokingRgbColor(...hex(t.c)), P.setLineCap(2), P.setLineWidth(t.size));
       for (const [a, b, x, y] of D.tableLines(t)) op(P.moveTo(a, H - b), P.lineTo(x, H - y));
       op(P.stroke());
     }
-    for (const s of pg.items) if (s.t === 's') {
+    for (const s of layer) if (s.t === 's') {
       const col = hex(s.c);
       if (s.hl) {
         // Grupo transparente: dentro todo es opaco y se mezcla con la página una sola vez.
@@ -180,7 +182,7 @@ export async function exportPdf(nb, onStep = () => {}, number = () => '', where 
         for (const o of ops) op(o);
       }
     }
-    for (const t of pg.items) if (t.t === 't') {
+    for (const t of layer) if (t.t === 't') {
       const lines = D.textLines(t).map(l => l.trimEnd().replace(/\t/g, '    '));
       let ok = !t.f; // las demás letras van como imagen: el PDF no las tiene
       try { lines.forEach(l => font.encodeText(l)); } catch { ok = false; }
@@ -192,6 +194,7 @@ export async function exportPdf(nb, onStep = () => {}, number = () => '', where 
         c.scale(k, k); c.translate(pad - t.x, pad - t.y); D.drawText(c, t);
         page.drawImage(await out.embedPng(cv.toDataURL('image/png')), { x: t.x - pad, y: H - t.y - h + pad, width: w, height: h });
       }
+    }
     }
     const no = String(number(own) || '');
     if (no) { const w = font.widthOfTextAtSize(no, 9); page.drawText(no, { x: where === 'cen' ? (pg.w - w) / 2 : pg.w - D.NUM_X - w, y: D.NUM_Y, size: 9, font, color: P.rgb(.54, .565, .64) }); }

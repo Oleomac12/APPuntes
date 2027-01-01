@@ -14,7 +14,7 @@ const ico = id => el('template', { innerHTML: `<svg class="i"><use href="#i-${id
 const lab = (id, ...text) => [ico(id), ...text], put = (b, id, text) => b.replaceChildren(...lab(id, text));
 // Por la clave de cada opción de `menu`, por el texto del botón de aceptar y por «grupo:valor» en las casillas de `choice`.
 const ICON = { edit: 'pen', cover: 'color', star: 'star', dup: 'dup', copy: 'copy', pdf: 'share', old: 'clock', del: 'trash', arch: 'box', qs: 'help', ask: 'help', draft: 'note', scan: 'scan', split: 'split', two: 'two', audio: 'play',
-  fit: 'fit', paper: 'p-rayado', clear: 'er', all: 'grid', page: 'page', fingers: 'hand', add: 'plus', new: 'plus', move: 'move', png: 'img', tpl: 'tpl', back: 'undo', ok: 'check', in: 'lasso', out: 'paste' };
+  posit: 'posit', fit: 'fit', paper: 'p-rayado', clear: 'er', all: 'grid', page: 'page', fingers: 'hand', add: 'plus', new: 'plus', move: 'move', png: 'img', tpl: 'tpl', back: 'undo', ok: 'check', in: 'lasso', out: 'paste' };
 const OKS = { Eliminar: 'trash', 'Eliminar todo': 'trash', Vaciar: 'trash', Crear: 'plus', 'Añadir': 'plus', 'Añadir hoja': 'plus', 'Guardar o compartir': 'share', Recuperar: 'undo', Restablecer: 'undo', Seguir: 'next', Mover: 'move' };
 const CHIP = { 'icon:': 'x', 'pat:': 'p-liso', 'pat:rayas': 'p-rayado', 'pat:diagonal': 'p-diagonal', 'pat:puntos': 'p-puntos', 'pat:cuadros': 'p-cuadricula', 'pat:ondas': 'p-ondas', 'pat:degradado': 'p-degradado', 'label:claro': 'tag', 'label:oscuro': 'tag-o', 'label:texto': 'text', 'band:si': 'book', 'band:no': 'vert',
   'turn:v': 'vert', 'turn:h': 'land', 'turn:inf': 'inf', 'as:pdf': 'pdf', 'as:img': 'img', 'which:all': 'grid', 'which:now': 'page', 'which:star': 'star', 'which:some': 'check', 'to:one': 'page', 'to:all': 'book', 'look:limpia': 'page', 'look:foto': 'img',
@@ -891,7 +891,7 @@ function activate(on) {
   document.body.classList.toggle('at-side', on); if (active === on) return;
   (active ? other() : mine)?.clean(); active = on; drawTools();
 }
-const kind = () => { const i = edit?.item || sel?.item; return i?.t === 't' ? 'text' : i?.t === 'g' && tool === 'lasso' ? 'tab' : tool === 'lasso' ? sel?.items ? 'mix' : null : tool === 'laser' ? null : tool; };
+const kind = () => { const i = edit?.item || sel?.item; return i?.t === 't' ? 'text' : i?.t === 'g' && tool === 'lasso' ? 'tab' : tool === 'lasso' ? sel?.items && !noteOf(sel.items) ? 'mix' : null : tool === 'laser' ? null : tool; };
 function drawTools() {
   barLook();
   if (FRAME) return parent.ap.draw();
@@ -968,7 +968,7 @@ function restyle(p) {
   if (edit) { change(edit, p); placeArea(); queueText(); }
   else if (sel?.items) {
     if (!p.c) return;
-    const was = sel.v.page.items, map = new Map(sel.items.map(i => [i, i.t === 'i' || i.t === 'q' ? i : { ...i, c: p.c }]));
+    const was = sel.v.page.items, map = new Map(sel.items.map(i => [i, ['i', 'q', 'n'].includes(i.t) ? i : { ...i, c: p.c }]));
     setItems(sel.v, was.map(i => map.get(i) || i)); sel.items = [...map.values()]; commit(sel.v, was); soon(sel.v);
   }
   else if (sel && (sel.item.t === 't' || kind() === 'tab')) { const b = sel.v.page.items; change(sel, p); commit(sel.v, b); soon(sel.v); placeSel(); }
@@ -1008,7 +1008,7 @@ sc.addEventListener('pointerdown', e => {
 function copyStyle(d) {
   const [x, y] = d.raw, v = d.v; if (draw !== d) return;
   for (let i = 3; i < d.raw.length; i += 3) if (Math.hypot(d.raw[i] - x, d.raw[i + 1] - y) * S > 6) return;
-  const i = v.page.items.findLast(i => i.t === 's' && D.touches(i, x, y, 3 / S)); if (i) { endDraw(true); P.ap.adopt(i); }
+  const hid = D.covers(v.page.items), i = v.page.items.findLast(i => i.t === 's' && D.touches(i, x, y, 3 / S) && !hid(i, x, y)); if (i) { endDraw(true); P.ap.adopt(i); }
 }
 // Coloca el lienzo de escritura sobre una página. (ox, oy): dónde empieza esa página respecto a la del trazo.
 function lay(cv, v, hl, ox = 0, oy = 0) {
@@ -1031,7 +1031,8 @@ function feed(e) {
     let items = d.v.page.items, area = null; const was = items;
     for (let q = 1; q <= n; q++) {
       const ex = lx + (x - lx) * q / n, ey = ly + (y - ly) * q / n;
-      if (items.some(i => can(i) && D.touches(i, ex, ey, r))) items = items.flatMap(i => can(i) && D.touches(i, ex, ey, r) ? (wholeErase ? [] : D.cut(i, ex, ey, r)) : [i]);
+      const hid = D.covers(items), on = i => can(i) && D.touches(i, ex, ey, r) && !hid(i, ex, ey); // lo tapado por un pósit no se borra
+      if (items.some(on)) items = items.flatMap(i => on(i) ? (wholeErase ? [] : D.cut(i, ex, ey, r)) : [i]);
     }
     d.last = [x, y];
     if (items !== was) {
@@ -1068,17 +1069,21 @@ function endGuide(d, cancel) {
     return hey('Duda marcada. Las verás juntas en los tres puntos de la asignatura.', 'doubt', 4000);
   }
   if (r * S < 9) return tapAtPage(v, p[0], p[1]); // ha sido un toque
-  const L = v.page.items.filter(i => D.inLasso(i, p)); if (L.length) selectAny(v, L);
+  const all = v.page.items, hid = D.covers(all), mid = i => { const [a, b, c, e] = D.itemBox(i); return [(a + c) / 2, (b + e) / 2]; }, in_ = new Set(all.filter(i => D.inLasso(i, p) && !hid(i, ...mid(i))));
+  for (const n of all) if (n.t === 'n' && in_.has(n)) for (const i of D.noteGroup(all, n)) in_.add(i);
+  const L = all.filter(i => in_.has(i)); if (L.length) selectAny(v, L);
 }
 // Un toque: levanta o baja una cinta (las de antes de la versión 14); con el lazo, selecciona lo que hay debajo.
 function tapAtPage(v, x, y) {
   const k = v.page.items.findLast(i => i.t === 'k' && x > i.x && x < i.x + i.w && y > i.y && y < i.y + i.h);
   if (k && tool !== 'lasso') { setItems(v, v.page.items.map(i => i === k ? { ...k, o: k.o ? 0 : 1 } : i)); save(v); soon(v); return true; }
   if (tool !== 'lasso') {
-    const q = v.page.items.findLast(i => i.t === 'q' && Math.hypot(x - i.x - i.w, y - i.y) < Math.max(14, 20 / S)); if (!q) return false; // la interrogación
+    const q = v.page.items.findLast(i => i.t === 'q' && Math.hypot(x - i.x - i.w, y - i.y) < Math.max(14, 20 / S)); // la interrogación
+    const n = !q && inking() && !fingers && Date.now() - penAt > 800 && noteAt(v, x, y); if (n) { selectAny(v, D.noteGroup(v.page.items, n)); return true; } // con el dedo, un pósit
+    if (!q) return false;
     from = null; menu('Duda', [['ok', 'Ya lo entiendo: quitar la marca']]).then(m => { if (m && view(v.page.id) === v) { const was = v.page.items; setItems(v, was.filter(i => i !== q)); commit(v, was); soon(v); } }); return true;
   }
-  const i = k || v.page.items.findLast(i => i.t === 'q' && Math.hypot(x - i.x - i.w, y - i.y) < Math.max(14, 20 / S)) || hit(v, x, y) || v.page.items.findLast(i => i.t === 's' && D.touches(i, x, y, 6 / S)); if (i) selectAny(v, [i]);
+  const i = k || v.page.items.findLast(i => i.t === 'q' && Math.hypot(x - i.x - i.w, y - i.y) < Math.max(14, 20 / S)) || hit(v, x, y) || noteAt(v, x, y) || v.page.items.findLast(i => i.t === 's' && D.touches(i, x, y, 6 / S)); if (i) selectAny(v, i.t === 'n' ? D.noteGroup(v.page.items, i) : [i]);
   return true;
 }
 // La suavidad es 50, 70 o 100; el alcance se mide en pantalla, así que con zoom se alisa igual lo que ves.
@@ -1334,7 +1339,8 @@ let rsT; addEventListener('resize', () => { if (!nb || edit) return; clearTimeou
 
 // ---- Textos e imágenes ----
 const box = i => i.t === 't' ? [i.x, i.y, i.w, D.textHeight(i)] : [i.x, i.y, i.w, i.h];
-const hit = (v, x, y) => { const f = t => v.page.items.findLast(i => { if (i.t !== t) return false; const [a, b, w, h] = box(i); return x > a - 6 && x < a + w + 6 && y > b - 6 && y < b + h + 6; }); return f('t') || f('i') || f('g'); };
+const noteAt = (v, x, y) => v.page.items.findLast(i => i.t === 'n' && D.onNote(i, x, y));
+const hit = (v, x, y) => { const hid = D.covers(v.page.items), f = t => v.page.items.findLast(i => { if (i.t !== t || hid(i, x, y)) return false; const [a, b, w, h] = box(i); return x > a - 6 && x < a + w + 6 && y > b - 6 && y < b + h + 6; }); return f('t') || f('i') || f('g'); };
 const CLONE = x => P.structuredClone(x), P = FRAME ? parent : window;
 sc.addEventListener('click', e => {
   if (e.target.closest('.sel,textarea,#add-page') || Date.now() - guideAt < 600) return;
@@ -1346,7 +1352,8 @@ sc.addEventListener('click', e => {
   if (was) return;
   const before = v.page.items, sz = size.text, t = { t: 't', x: r2(Math.min(x, v.page.w - 80)), y: r2(Math.max(0, y - sz * .65)), w: 0, text: '', size: sz, c: color.text, ...(bold ? { b: 1 } : {}), ...(cfg.textFont ? { f: cfg.textFont } : {}) };
   t.w = r2(Math.min(360, v.page.w - t.x - 16));
-  const g = before.findLast(i => i.t === 'g' && x > i.x && x < i.x + i.w && y > i.y && y < i.y + i.h);
+  const o = noteAt(v, x, y); if (o) { t.x = r2(Math.max(o.x + 6, Math.min(t.x, o.x + o.w - 40))); t.w = r2(Math.max(30, o.x + o.w - t.x - 6)); } // dentro del pósit
+  const hid = D.covers(before), g = before.findLast(i => i.t === 'g' && x > i.x && x < i.x + i.w && y > i.y && y < i.y + i.h && !hid(i, x, y));
   if (g) { const cw = g.w / g.cols, right = g.x + cw * (Math.floor((x - g.x) / cw) + 1) - 4; t.x = r2(Math.max(g.x + 4, Math.min(t.x, right - Math.min(40, cw - 8)))); t.w = r2(right - t.x); } // dentro de su casilla
   setItems(v, [...before, t]); startEdit(v, t, before);
 });
@@ -1433,16 +1440,47 @@ function pasteClip() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && window.apClip) window.apClip.away = true; });
 function selectAny(v, L) {
-  if (L.length === 1 && !['s', 'k', 'q'].includes(L[0].t)) return select(v, L[0]);
+  if (L.length === 1 && !['s', 'k', 'q', 'n'].includes(L[0].t)) return select(v, L[0]);
   unselect();
-  const b = el('div', { className: 'sel' }), g = el('span', { className: 'grip' }); b.append(el('div', {}, ...selTools()), g);
+  // Un pósit se mueve con lo que lleva encima. Con el lápiz en la mano se puede escribir dentro sin más, como en las tablas.
+  const note = noteOf(L), free = note && inking(), mv = free && el('button', { className: 'move', innerHTML: MOVE });
+  const b = el('div', { className: free ? 'sel edit' : 'sel' }), g = el('span', { className: 'grip' }); b.append(el('div', {}, ...(mv ? [mv] : []), ...(note ? [el('button', { onclick: safe(noteColor) }, ...lab('color', 'Color'))] : []), ...selTools()), g);
   sel = { v, items: L, b }; v.el.append(b); placeSel(); drawTools();
-  haul(b, sel, false); haul(g, sel, true);
+  haul(mv || b, sel, false); note ? stretch(g, sel) : haul(g, sel, true);
+}
+// ---- Pósits ----
+// Si lo elegido es un pósit con lo suyo, devuelve el pósit.
+const noteOf = L => L?.[0]?.t === 'n' && D.noteGroup(L, L[0]).length === L.length ? L[0] : null;
+function addNote() {
+  if (draw) return; endEdit(); unselect();
+  const v = here_(), was = v.page.items, { w: W, h: H } = v.page, r = v.el.getBoundingClientRect(), s = sc.getBoundingClientRect(), cy = ((Math.max(r.top, s.top) + Math.min(r.bottom, s.bottom)) / 2 - r.top) / S;
+  const a = Math.min(150, W * .6, H * .6); let x = midX(v) - a / 2, y = Math.max(8, Math.min(H - a - 8, cy - a / 2));
+  while (was.some(i => i.t === 'n' && Math.hypot(i.x - x, i.y - y) < 8) && x + a + 18 < W && y + a + 18 < H) { x += 18; y += 18; } // no justo encima de otro
+  const c = pref('note', D.NOTES[0][0]), n = { t: 'n', x: r2(x), y: r2(y), w: r2(a), h: r2(a), c };
+  setItems(v, [...was, n]); commit(v, was); soon(v); if (!inking()) pick('lasso'); selectAny(v, [v.page.items.at(-1)]);
+}
+async function noteColor() {
+  const h = sel, n = noteOf(h.items), c = await sheet({ title: 'Color del pósit', ok: null, cancel: 'Cerrar', near: true, body: [el('div', { className: 'swatches six' }, ...D.NOTES.map(([c, name]) => { const b = el('button', { value: c, ariaLabel: name }); b.style.setProperty('--c', c); if (c === n.c) b.setAttribute('aria-current', 'true'); return b; }))] });
+  if (!D.NOTES.some(x => x[0] === c) || sel !== h) return; setPref('note', c);
+  const was = h.v.page.items, m = { ...noteOf(h.items), c }; setItems(h.v, was.map(i => i === h.items[0] ? m : i)); h.items = [m, ...h.items.slice(1)]; commit(h.v, was); soon(h.v);
+}
+// El punto azul cambia el tamaño del papel; lo escrito se queda como está y no puede quedar fuera.
+function stretch(handle, h) {
+  handle.onpointerdown = e => {
+    e.preventDefault(); e.stopPropagation(); handle.setPointerCapture(e.pointerId);
+    const v = h.v, was = v.page.items, n0 = h.items[0], ink = h.items.length > 1 ? D.boxOf(h.items.slice(1)) : [0, 0, 0, 0], lim = (d, size, pos, far, max) => r2(Math.max(40, Math.min(far - pos, size), Math.min(Math.max(max - pos, size), size + d)));
+    handle.onpointermove = m => {
+      if (m.pointerId !== e.pointerId) return;
+      const a = h.items[0], n = { ...a, w: lim((m.clientX - e.clientX) / S, n0.w, n0.x, ink[2] + 4, v.page.w), h: lim((m.clientY - e.clientY) / S, n0.h, n0.y, ink[3] + 4, v.page.h) };
+      setItems(v, v.page.items.map(i => i === a ? n : i)); h.items = [n, ...h.items.slice(1)]; soon(v); placeSel();
+    };
+    handle.onpointerup = handle.onpointercancel = u => { if (u.pointerId !== e.pointerId) return; handle.onpointermove = handle.onpointerup = handle.onpointercancel = null; commit(v, was); };
+  };
 }
 // Mover o agrandar lo seleccionado. Mientras se arrastra se mueve una sola imagen de ello; al soltar se cambia de verdad.
 function haul(handle, h, size) {
   handle.onpointerdown = async e => {
-    if (e.target.closest('button') || h.held) return;
+    if (!handle.matches('button') && e.target.closest('button') || h.held) return;
     e.preventDefault(); e.stopPropagation(); handle.setPointerCapture(e.pointerId); h.held = true;
     const v = h.v, [x0, y0, x1, y1] = D.boxOf(h.items), w = x1 - x0, H = y1 - y0, W = v.page.w, M = v.page.h, lift = el('canvas', { className: 'lift' });
     let dx = 0, dy = 0, k = 1, done = false;
@@ -1458,7 +1496,8 @@ function haul(handle, h, size) {
       if (u.pointerId !== e.pointerId) return;
       handle.onpointermove = handle.onpointerup = handle.onpointercancel = null; done = true;
       const was = v.page.items, moved = Math.hypot(dx, dy) * S > 2 || Math.abs(k - 1) > .005, map = new Map(h.items.map(i => [i, D.place(i, dx, dy, k, x0, y0)])); v.hide = null;
-      if (moved) { setItems(v, was.map(i => map.get(i) || i)); h.items = [...map.values()]; commit(v, was); }
+      // Un pósit movido queda encima de todo lo que ya hubiera en el sitio nuevo.
+      if (moved) { setItems(v, h.items.some(i => i.t === 'n') ? [...was.filter(i => !map.has(i)), ...was.filter(i => map.has(i)).map(i => map.get(i))] : was.map(i => map.get(i) || i)); h.items = [...map.values()]; commit(v, was); }
       h.held = false; await paintInk(v); lift.remove(); lift.width = 0; if (sel === h) placeSel();
     };
     const pics = await picsOf(v), q = Math.min(full(), Math.sqrt(5e6 / Math.max(1, w * H))); if (done) return;
@@ -1685,13 +1724,14 @@ $('more').onclick = safe(async () => {
   endEdit(); unselect();
   const v = here_(), no = views.indexOf(v) + 1, lastTool = tool;
   const hand = ['fingers', fingers ? 'Dejar de escribir con el dedo' : 'Escribir también con el dedo'], off = HEAD.filter(([id]) => cfg.off.includes(id) && id !== 'zoom' && !(FRAME && id === 'split') && !(nb.board && id === 'two')).map(([id, t]) => [id, id === 'two' && two ? 'Ver una sola página' : t, '', tap_(id)]);
-  const extra = [['ask', 'Marcar una duda'], ['draft', 'Hoja de borrador'], ['scan', 'Escanear una hoja', '', () => $('f-scan').click()]];
+  const extra = [['posit', 'Poner un pósit'], ['ask', 'Marcar una duda'], ['draft', 'Hoja de borrador'], ['scan', 'Escanear una hoja', '', () => $('f-scan').click()]];
   if (nb.audio?.length) off.push(['audio', 'Grabaciones antiguas']);
   let m = await menu(nb.name, [...extra, ...off, ...(nb.board ? [['fit', 'Ver toda la pizarra'], ['paper', 'Cambiar el papel'], ['pdf', 'Exportar'], hand, ['clear', 'Borrar toda la pizarra']]
     : [['all', 'Ver todas las páginas'], ['page', `Opciones de la página ${no}`], ['pdf', 'Exportar'], ['fit', 'Ajustar al ancho'], hand])]);
   if (m === 'page') m = await menu(`Página ${no}`, [['add', 'Añadir página después'], ['star', v.page.star ? 'Quitar la marca' : 'Marcar esta página'], ...((v.page.pdf || v.page.under) && !v.page.tpl ? [] : [['paper', 'Cambiar el papel']]), ['tpl', 'Usar como plantilla'], ['clear', 'Borrar todo lo escrito'], ['del', 'Eliminar la página']]);
   if (!nb) return;
   if (m === 'ask') { pick('lasso'); P.apAsk = lastTool; hey('Rodea con el lápiz lo que no entiendas.', 'ask', 3500); }
+  if (m === 'posit') addNote();
   if (m === 'draft') P.apDraft();
   if (m === 'audio') await oldAudio();
   if (m === 'tpl') await asTemplate(v.page);
