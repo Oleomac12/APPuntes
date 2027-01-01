@@ -11,6 +11,19 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
+<script>
+// Icono elegido: tiene que estar puesto antes de «Añadir a pantalla de inicio». Llega en la dirección (#icono=…) desde la app instalada.
+(function () {
+  var ok = /^([a-z]{1,20}|data:image\/jpeg;base64,[A-Za-z0-9+\/=]+)$/, h = location.hash.match(/^#icono=(.+)$/), v;
+  try {
+    if (h && ok.test(v = decodeURIComponent(h[1]))) localStorage.setItem('ap-icon', JSON.stringify(v));
+    if (h) history.replaceState(null, '', location.pathname);
+    v = JSON.parse(localStorage.getItem('ap-icon') || 'null');
+    if (v && ok.test(v)) document.querySelector('link[rel=apple-touch-icon]').href = v.slice(0, 5) === 'data:' ? v : 'iconos/' + v + '.png';
+  } catch (e) {}
+  addEventListener('hashchange', function () { if (/^#icono=/.test(location.hash)) location.reload(); });
+})();
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -34,6 +47,9 @@
   <symbol id="i-pluma" viewBox="0 0 24 24"><path d="M3 14.500C8 8 10 17 14 12.500S19 9 21 9.500c-2 .5-3.500 1.500-5.800 4.200C11 19 9 10.500 3 14.500z" fill="currentColor" stroke-width="1"/></symbol>
   <symbol id="i-boli" viewBox="0 0 24 24"><path d="M3.500 14.500C8 8 10 17 14 12.500s5-4 6.500-3"/></symbol>
   <symbol id="i-raya" viewBox="0 0 24 24"><path d="M3.500 12h3.500M10.300 12h3.500M17 12h3.500"/></symbol>
+  <symbol id="i-fuente" viewBox="0 0 24 24"><path d="M12 3l5 9.500-3 6.500h-4l-3-6.500L12 3zM12 3v9M10 21.500h4"/><circle cx="12" cy="13.200" r="1.300"/></symbol>
+  <symbol id="i-grafito" viewBox="0 0 24 24"><path d="M12 21L8 14V4.500h8V14l-4 7zM8 14c1.300-1 2.700 1 4 0s2.700 1 4 0M12 4.500V13"/></symbol>
+  <symbol id="i-pincel" viewBox="0 0 24 24"><path d="M20.500 3.500L11.500 13M8.500 12.500c-2.500 0-3.500 1.800-3.500 4 0 1.500-.7 2.500-1.700 3 4.200 1 8.200-.2 8.200-4 0-1.700-1.300-3-3-3zM8.500 12.500c1-1.300 11-9.800 12-9 1 .9-7.700 10.500-9 11.500"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h10a5.500 5.500 0 010 11h-3"/></symbol>
   <symbol id="i-redo" viewBox="0 0 24 24"><path d="M16 5l4 4-4 4M20 9H10a5.500 5.500 0 000 11h3"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.500"/></symbol>
@@ -44,8 +60,10 @@
   <aside>
     <div id="top"><h1>APPuntes</h1><button id="settings" class="icon" aria-label="Ajustes"><svg><use href="#i-gear"/></svg></button></div>
     <input id="search" type="search" placeholder="Buscar cuaderno" aria-label="Buscar cuaderno" autocomplete="off">
+    <button id="resume" hidden></button>
     <nav id="folders" aria-label="Asignaturas"></nav>
     <button id="new-folder" class="ghost">Nueva asignatura</button>
+    <button id="shelf" class="plain" hidden></button>
     <button id="trash" class="plain" hidden></button>
     <button id="update" hidden>Hay una versión nueva: actualizar</button>
     <div id="backup">
@@ -84,7 +102,8 @@
         <span id="tool-list"></span><i></i>
         <button id="add-table" class="icon" aria-label="Añadir tabla"><svg><use href="#i-table"/></svg></button>
         <button id="add-img" class="icon" aria-label="Añadir imagen"><svg><use href="#i-img"/></svg></button>
-        <button id="paste" class="icon" aria-label="Pegar"><svg><use href="#i-paste"/></svg></button><i></i>
+        <button id="paste" class="icon" aria-label="Pegar"><svg><use href="#i-paste"/></svg></button>
+        <button id="rest" class="icon" aria-label="Más herramientas" hidden><svg><use href="#i-more"/></svg></button><i></i>
         <button id="undo" class="icon" aria-label="Deshacer"><svg><use href="#i-undo"/></svg></button>
         <button id="redo" class="icon" aria-label="Rehacer"><svg><use href="#i-redo"/></svg></button>
       </div>
@@ -106,6 +125,8 @@
 <input type="file" id="f-pdf" accept="application/pdf,.pdf" multiple hidden>
 <input type="file" id="f-img" accept="image/*" multiple hidden>
 <input type="file" id="f-cover" accept="image/*" hidden>
+<input type="file" id="f-scan" accept="image/*" hidden>
+<input type="file" id="f-tpl" accept="image/*,application/pdf,.pdf" hidden>
 <input type="file" id="f-bak" hidden>
 <script type="module" src="app.js"></script>
 </body>

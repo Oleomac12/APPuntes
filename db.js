@@ -1,6 +1,6 @@
 // Guardado local en el dispositivo (IndexedDB).
 // folders {id,name,color,created} · notebooks {id,folderId,name,color,paper,pageIds,pdf?,created,updated}
-// pages {id,nb,w,h,paper,pdf?:{blob,n},items[]} · blobs {id,type,data:ArrayBuffer}
+// pages {id,nb,w,h,paper,pdf?:{blob,n},under?:[] (debajo de lo escrito: hoja escaneada o plantilla; la goma no lo toca),tpl?,items[]} · blobs {id,type,data:ArrayBuffer}
 const STORES = ['folders', 'notebooks', 'pages', 'blobs'];
 let dbp;
 
@@ -49,15 +49,49 @@ export async function purge(before = Date.now() - 30 * 864e5) {
   if (ops.length) await write(ops);
 }
 
+// ---- Versiones anteriores y plantillas ----
+// Van en una base de datos aparte: la de los apuntes no cambia de formato.
+// versions {id:[cuaderno, momento, nº de páginas], nb, pages} · refs {id, blobs: archivos que usa esa versión} · templates {id,name,w,h,paper,tint,pdf,under}
+let xp;
+const extra = () => xp ??= new Promise((ok, ko) => {
+  const r = indexedDB.open('apuntes-mas', 1);
+  r.onupgradeneeded = () => { for (const s of ['versions', 'refs', 'templates']) r.result.createObjectStore(s, { keyPath: 'id' }); };
+  r.onsuccess = () => { r.result.onclose = () => { xp = null; }; r.result.onversionchange = () => { r.result.close(); xp = null; }; ok(r.result); };
+  r.onerror = () => { xp = null; ko(r.error); };
+});
+const xtx = async (stores, f) => { const t = (await extra()).transaction(stores, 'readwrite'); return new Promise((ok, ko) => { t.oncomplete = () => ok(); t.onerror = t.onabort = () => ko(t.error || new Error('No se pudo guardar')); f(t); }); };
+const xall = async (s, range) => wrap((await extra()).transaction(s).objectStore(s).getAll(range));
+export const templates = () => xall('templates');
+export const putTemplate = t => xtx(['templates'], x => x.objectStore('templates').put(t));
+export const delTemplate = id => xtx(['templates'], x => x.objectStore('templates').delete(id));
+const ofBook = nb => IDBKeyRange.bound([nb], [nb, []]);
+// Momentos guardados de un cuaderno, del más nuevo al más antiguo.
+export const versionsOf = async nb => (await wrap((await extra()).transaction('versions').objectStore('versions').getAllKeys(ofBook(nb)))).sort((a, b) => b[1] - a[1]);
+export const version = async id => wrap((await extra()).transaction('versions').objectStore('versions').get(id));
+export const pageBlobs = p => [...(p.pdf ? [p.pdf.blob] : []), ...[...p.items, ...p.under || []].flatMap(i => i.blob ? [i.blob] : [])];
+// Se guardan las 4 últimas y, de antes, una por día, hasta 12 por cuaderno.
+export async function keepVersion(nb, pages) {
+  if (!pages.some(p => p.items.length)) return;
+  const id = [nb.id, nb.updated, pages.length], old = await versionsOf(nb.id); if (old.some(k => k[1] === nb.updated)) return;
+  const days = new Set(), all = [id, ...old].sort((a, b) => b[1] - a[1]), stay = all.filter((k, i) => { const d = new Date(k[1]).toDateString(), first = !days.has(d); days.add(d); return i < 4 || first; }).slice(0, 12);
+  await xtx(['versions', 'refs'], t => {
+    t.objectStore('versions').put({ id, nb, pages }); t.objectStore('refs').put({ id, blobs: [...new Set(pages.flatMap(pageBlobs))] });
+    for (const k of all) if (!stay.includes(k)) for (const s of ['versions', 'refs']) t.objectStore(s).delete(k);
+  });
+}
+
 // Borra imágenes y PDF que ya no usa ninguna página. Solo se llama al arrancar,
 // cuando todavía no hay historial de deshacer que pueda necesitarlos.
 export async function sweep() {
   const used = new Set();
   for (const p of await all('pages')) {
-    if (p.pdf) used.add(p.pdf.blob);
-    for (const i of p.items) if (i.blob) used.add(i.blob);
+    for (const b of pageBlobs(p)) used.add(b);
   }
-  for (const n of await all('notebooks')) { if (n.cover?.img) used.add(n.cover.img); for (const a of n.audio || []) used.add(a.blob); }
+  const nbs = await all('notebooks'), ids = new Set(nbs.map(n => n.id)), refs = await xall('refs'), lost = refs.filter(r => !ids.has(r.id[0]));
+  if (lost.length) await xtx(['versions', 'refs'], t => { for (const r of lost) for (const s of ['versions', 'refs']) t.objectStore(s).delete(r.id); });
+  for (const r of refs) if (ids.has(r.id[0])) for (const b of r.blobs) used.add(b);
+  for (const t of await templates()) for (const b of pageBlobs({ items: [], ...t })) used.add(b);
+  for (const n of nbs) { if (n.cover?.img) used.add(n.cover.img); for (const a of n.audio || []) used.add(a.blob); }
   const dead = (await keys('blobs')).filter(k => !used.has(k));
   if (dead.length) await write(dead.map(k => ['del', 'blobs', k]));
 }

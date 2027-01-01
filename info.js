@@ -7,7 +7,9 @@ export const GUIDE = [
     ['Un dedo', 'Mueve la página. En Ajustes puedes hacer que también escriba.']]],
   ['Escribir', [
     ['Bolígrafo y subrayador', 'Cada uno recuerda su color y su grosor. Los porcentajes de la barra son la suavidad del trazo.'],
-    ['Tipo de trazo', 'El último botón de la barra cambia entre trazo con presión, uniforme y discontinuo.'],
+    ['Tipo de lápiz', 'El último botón de la barra: con presión, uniforme, discontinuo, pluma, lápiz o pincel.'],
+    ['Copiar el estilo', 'Deja el lápiz quieto un momento sobre un trazo y coges su color, su grosor y su tipo.'],
+    ['Hoja de borrador', 'En los tres puntos del cuaderno: una ventana para hacer cuentas. Se mueve por arriba y no se mezcla con tus apuntes.'],
     ['Colores', 'Salen los últimos que has usado. El círculo de colores abre los pastel, los vivos y cualquier otro.'],
     ['Goma', 'Su último botón cambia entre borrar el trazo entero, solo la parte que tocas o solo el subrayado.'],
     ['Goma rápida', 'Mantén el dedo en la goma mientras borras. Al soltarla vuelve lo que estuvieras usando.'],
@@ -18,29 +20,37 @@ export const GUIDE = [
     ['Copiar y pegar', 'Lo que copias con el lazo se puede pegar en otra página o en otro cuaderno.']]],
   ['Estudiar', [
     ['Cinta', 'Tapa una respuesta. Tócala con el dedo para verla y vuelve a tocarla para taparla. No sale en los PDF.'],
+    ['Dudas', 'En los tres puntos, «Marcar una duda» y rodea lo que no entiendas. En los tres puntos de la asignatura las ves todas juntas. Toca la interrogación con el dedo para quitarla.'],
     ['Grabaciones', 'El micrófono de arriba graba la clase y la guarda en el cuaderno. Mantén la app abierta mientras grabas.']]],
   ['Añadir', [
     ['Tablas', 'Arrastra sobre la cuadrícula para elegir filas y columnas. Las líneas salen con el color y el grosor del bolígrafo. El punto azul cambia el ancho y el alto.'],
     ['Imágenes', 'Desde la galería, o copiadas de otra app con «Pegar».'],
     ['Cambiar lo que ya está puesto', 'Toca el lazo de la barra y luego la imagen, la tabla o el texto.'],
+    ['Escanear una hoja', 'En los tres puntos del cuaderno. Haz la foto, ajusta las esquinas y se añade como página, recta y sin sombras.'],
     ['PDF', 'Con «Añadir PDF» se convierte en un cuaderno y puedes escribir encima.']]],
   ['Cuadernos', [
     ['Pestañas', 'Los cuadernos que abres quedan arriba. Toca uno para cambiar, o el + para abrir otro.'],
     ['Dos cuadernos a la vez', 'El botón de la pantalla partida abre otro cuaderno al lado. La barra de la izquierda sirve para los dos y actúa en el que tocaste por última vez.'],
     ['Dos páginas', 'El botón del libro abierto muestra dos páginas juntas. Un trazo puede pasar de una a otra.'],
-    ['Portadas', 'En los tres puntos de un cuaderno, «Personalizar portada»: color, dibujo, foto, icono y título.'],
+    ['Portadas', 'En los tres puntos de un cuaderno, «Personalizar portada»: color, dibujo, icono y título, o una foto que sea toda la portada.'],
     ['Páginas', 'Toca el número para verlas todas en pequeño. Ahí puedes marcarlas, moverlas, duplicarlas o eliminarlas.'],
     ['Pizarra sin límite', 'Al crear un cuaderno, elígela en «Hoja». Crece sola hacia donde vayas. En los tres puntos, «Ver toda la pizarra» te enseña todo.'],
     ['Papel', 'Rayado, cuadriculado, puntos, Cornell, pentagrama, milimetrado o isométrico, en cuatro colores.'],
+    ['Plantillas', 'Usa de papel una página tuya, una imagen o la primera página de un PDF. Se añaden en Ajustes o en las opciones de una página, y salen con los demás papeles.'],
+    ['Página automática', 'Al escribir al final de la última página se añade otra. Se puede apagar en Ajustes.'],
+    ['Botones a la vista', 'En Ajustes eliges cuáles se ven. El resto queda en «Más» o en los tres puntos.'],
+    ['Archivar', 'En los tres puntos de una asignatura. Deja de verse, pero no se borra nada.'],
     ['Buscar', 'El buscador encuentra cuadernos por su nombre y por los textos escritos con el teclado. No lee la letra a mano.'],
     ['Favoritos y copias', 'En los tres puntos de un cuaderno puedes ponerlo el primero o duplicarlo.']]],
   ['Guardar', [
     ['Guardado', 'Todo se guarda solo, en este dispositivo, y funciona sin internet.'],
     ['Exportar', 'En los tres puntos del cuaderno: en PDF o como imagen, todas las páginas, la que ves, las marcadas o las que elijas. Sale siempre con el fondo liso.'],
+    ['Versiones anteriores', 'En los tres puntos de un cuaderno, en el inicio. Se guardan solas al escribir: las 4 últimas y una por día, hasta 12.'],
     ['Papelera', 'Los cuadernos y las páginas que eliminas se guardan ahí 30 días.'],
     ['Copia de seguridad', 'Guárdala en iCloud Drive. Al recuperarla no se borra nada de lo que tengas.']]]
 ];
 export const VERSIONS = [
+  [12, '1 de enero de 2027', ['Una foto puede ser toda la portada', 'Elegir el icono de la app', 'Hoja de borrador', 'Pluma, lápiz y pincel', 'Copiar el estilo de un trazo', 'Escanear hojas', 'Marcar dudas y verlas por asignatura', 'Plantillas de papel propias', 'Elegir qué botones se ven', 'Página nueva automática', 'Continuar con el último cuaderno', 'Archivar asignaturas', 'Recuperar versiones anteriores de un cuaderno']],
   [11, '1 de enero de 2027', ['Pizarra sin límite', 'La goma puede borrar solo el subrayador', 'Exportar solo las páginas que elijas, en PDF o como imágenes']],
   [10, '1 de enero de 2027', ['El zoom ya no salta a otro sitio', 'Al girar el iPad se respeta el zoom que tuvieras', 'Se quitan las formas perfectas; las que ya habías dibujado se conservan']],
   [9, '1 de enero de 2027', ['Una sola barra para los dos cuadernos', 'Tablas con el color y el grosor del bolígrafo', 'Colores pastel', 'Lazo para seleccionar, mover, copiar y pegar', 'Formas perfectas', 'Trazo uniforme y discontinuo', 'Cinta para estudiar y puntero láser', 'Vista de todas las páginas, con marcas', 'Papelera de 30 días', 'Grabar la clase', 'Papel Cornell, pentagrama, milimetrado e isométrico, y papel de color', 'Hojas horizontales', 'Buscar también en los textos', 'Favoritos y duplicar cuadernos', 'Exportar una página como imagen', 'Negrita', 'Todos los avisos llevan una imagen']],

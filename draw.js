@@ -49,6 +49,33 @@ export function drawPaper(c, page) {
 // Trazo: p = [x, y, presión, x, y, presión, ...]
 // u:1 = grosor uniforme, sin presión. d:1 = discontinuo.
 export const width = (s, pr) => s.hl || s.u ? s.w : s.w * (.45 + 1.1 * pr);
+// Pluma y pincel: el grosor de cada punto se calcula al escribir y se guarda donde va la presión.
+// Así el trazo guardado es uno normal y lo demás (goma, lazo, PDF) no cambia.
+export const NIB = { fuente: 1.2, grafito: 1.15, pincel: 2 };
+export function nib(s, p) {
+  const n = p.length / 3, q = w => (w - .45) / 1.1; if (s.k !== 'fuente' && s.k !== 'pincel') return p;
+  const o = [...p];
+  if (s.k === 'fuente') for (let i = 0; i < n; i++) { // plumín plano a 45°: fino hacia arriba a la derecha, grueso hacia abajo
+    const a = Math.max(0, i - 3) * 3, b = Math.min(n - 1, i + 3) * 3, x = p[b] - p[a], y = p[b + 1] - p[a + 1], l = Math.hypot(x, y);
+    o[i * 3 + 2] = q(.28 + .95 * (l ? Math.abs(x + y) / l * .707 : .6) + .3 * (p[i * 3 + 2] - .5));
+  } else {
+    const d = [0]; for (let i = 1; i < n; i++) d.push(d[i - 1] + Math.hypot(p[i * 3] - p[i * 3 - 3], p[i * 3 + 1] - p[i * 3 - 2]));
+    const all = d[n - 1], T = Math.max(.01, Math.min(s.w * 2.5, all / 3));
+    for (let i = 0; i < n; i++) o[i * 3 + 2] = q((.14 + 1.3 * Math.max(0, p[i * 3 + 2]) ** 1.4) * (n < 2 ? 1 : .15 + .85 * Math.sqrt(Math.min(1, d[i] / T, (all - d[i]) / T))));
+  }
+  return o;
+}
+// Grano del lápiz: un azulejo que se repite, sujeto al papel.
+const grains = new Map();
+function grain(c, color) {
+  let t = grains.get(color);
+  if (!t) {
+    const N = 128; t = document.createElement('canvas'); t.width = t.height = N; const g = t.getContext('2d'), d = g.createImageData(N, N), rgb = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16)); let r = 7;
+    for (let i = 0; i < N * N; i++) { r = r * 16807 % 2147483647; const v = r / 2147483647; d.data.set([...rgb, v < .16 ? 40 : 130 + 110 * v], i * 4); }
+    g.putImageData(d, 0, 0); if (grains.size > 30) grains.clear(); grains.set(color, t);
+  }
+  const f = c.createPattern(t, 'repeat'); f.setTransform(new DOMMatrix().scale(.45)); return f;
+}
 export function* segments(s) {
   const p = s.p, n = p.length / 3;
   let ax = p[0], ay = p[1], w0 = width(s, p[2]);
@@ -159,7 +186,7 @@ export const meet = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] 
 let pad;
 // solid: el marcador se pinta opaco (la capa en la que se escribe ya es transparente). area: pinta solo lo que cae dentro.
 export function drawStroke(c, s, solid, area) {
-  c.save(); c.fillStyle = s.c;
+  c.save(); c.fillStyle = s.k === 'grafito' ? grain(c, s.c) : s.c;
   if (!s.hl || solid) fillStroke(c, s, area);
   else {
     // El marcador se pinta opaco en un lienzo aparte y se pasa transparente de una vez: color uniforme.
@@ -295,6 +322,16 @@ function drawTape(c, i) {
   c.restore();
 }
 
+// Duda: {t:'q', x, y, w, h}. Un marco con una interrogación; no sale al exportar.
+function drawDoubt(c, i) {
+  c.save(); c.beginPath(); c.roundRect ? c.roundRect(i.x, i.y, i.w, i.h, 6) : c.rect(i.x, i.y, i.w, i.h);
+  c.fillStyle = '#ff8a0014'; c.fill(); c.strokeStyle = '#f07800'; c.lineWidth = 1.4; c.setLineDash([5, 4]); c.stroke();
+  const x = i.x + i.w, y = i.y; c.beginPath(); c.arc(x, y, 9, 0, 7); c.fillStyle = '#f07800'; c.fill();
+  c.fillStyle = '#fff'; c.font = `bold 13px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', x, y + .5); c.restore();
+}
+// Lo que se exporta de una página: sin cintas ni dudas, y con lo que va debajo.
+export const printed = p => [...p.under || [], ...p.items].filter(i => i.t !== 'k' && i.t !== 'q');
+
 // Imágenes ya abiertas, para no leerlas otra vez en cada redibujado.
 const imgs = new Map();
 export function image(id) {
@@ -327,6 +364,7 @@ export function drawItems(c, items, pics, skip, area) {
   for (const i of items) if (i.t === 's' && !skip?.has(i) && (!area || meet(bounds(i), area))) drawStroke(c, i, false, area);
   for (const i of items) if (i.t === 't' && !skip?.has(i)) drawText(c, i);
   for (const i of items) if (i.t === 'k' && !skip?.has(i)) drawTape(c, i);
+  for (const i of items) if (i.t === 'q' && !skip?.has(i)) drawDoubt(c, i);
 }
 
 // ---- Goma ----

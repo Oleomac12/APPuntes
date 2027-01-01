@@ -45,6 +45,14 @@ export async function renderPdfPage(ref, canvas, k, x = 0, y = 0, onTask) {
   return true;
 }
 
+// Primera página de un PDF, para usarla de papel.
+export async function pdfSheet(file) {
+  const data = await file.arrayBuffer(); let doc;
+  try { doc = await openPdf(data); } catch { throw new Error('No se ha podido abrir ese PDF.'); }
+  const v = (await doc.getPage(1)).getViewport({ scale: 1 }), blob = db.uid(); doc.destroy();
+  await db.put('blobs', { id: blob, type: 'application/pdf', data });
+  return { w: v.width, h: v.height, paper: 'liso', pdf: { blob, n: 1 } };
+}
 export async function importPdf(file, folderId, color) {
   const data = await file.arrayBuffer();
   let doc;
@@ -65,13 +73,19 @@ export async function importPdf(file, folderId, color) {
 
 // Reduce la imagen a un tamaño razonable y la pasa a JPG o PNG.
 export async function storeImage(file, max = 3200) {
+  const cv = await openImage(file, max);
+  return storeCanvas(cv, file.type === 'image/png' ? 'image/png' : 'image/jpeg');
+}
+export async function openImage(file, max) {
   const url = URL.createObjectURL(file), im = new Image();
   im.src = url;
   try { await im.decode(); } catch { throw new Error('No se ha podido abrir esa imagen.'); } finally { URL.revokeObjectURL(url); }
   const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement('canvas');
   cv.width = Math.max(1, Math.round(im.naturalWidth * k)); cv.height = Math.max(1, Math.round(im.naturalHeight * k));
   cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
-  const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+  return cv;
+}
+export async function storeCanvas(cv, type = 'image/jpeg') {
   const out = await new Promise(r => cv.toBlob(r, type, .92));
   if (!out) throw new Error('No se ha podido preparar esa imagen.');
   const id = db.uid();
@@ -107,7 +121,7 @@ export async function exportPdf(nb, onStep = () => {}) {
   let done = 0;
   for (const pid of nb.pageIds) {
     const own = pages.get(pid); if (!own) continue;
-    const pg = own.inf ? D.crop(own) : own;
+    const cut = own.inf ? D.crop(own) : own, pg = { ...cut, items: D.printed(cut) };
     let page, ctm = null;
     if (pg.pdf) {
       if (!srcs.has(pg.pdf.blob)) {
@@ -158,6 +172,10 @@ export async function exportPdf(nb, onStep = () => {}) {
         op(P.pushGraphicsState(), P.setGraphicsState(gs), P.drawObject(page.node.newXObject('HL', form)), P.popGraphicsState());
       } else {
         const ops = [P.setFillingRgbColor(...col)]; fillOps(P, s, H, ops);
+        if (s.k === 'grafito') { // el PDF no lleva el grano: un solo tono, algo más claro
+          const gs = page.node.newExtGState('GS', out.context.obj({ Type: 'ExtGState', ca: .78 }));
+          op(P.pushGraphicsState(), P.setGraphicsState(gs)); ops.push(P.popGraphicsState());
+        }
         for (const o of ops) op(o);
       }
     }
@@ -185,14 +203,15 @@ export async function exportPdf(nb, onStep = () => {}) {
 // Formato: "APUNTES1" + longitud del índice (uint32) + índice JSON + archivos uno detrás de otro.
 const MAGIC = 'APUNTES1';
 export async function makeBackup() {
-  const [folders, notebooks, pages, ids] = await Promise.all([db.all('folders'), db.all('notebooks'), db.all('pages'), db.keys('blobs')]);
+  const [folders, notebooks, pages, ids, templates] = await Promise.all([db.all('folders'), db.all('notebooks'), db.all('pages'), db.keys('blobs'), db.templates()]);
+  const prefs = Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('ap-') && k !== 'ap-icon')); // gustos: colores, barra, ajustes
   const blobs = [], parts = [];
   for (const id of ids) {
     const b = await db.get('blobs', id);
     blobs.push({ id, type: b.type, size: b.data.byteLength });
     parts.push(new Blob([b.data]));
   }
-  const head = new TextEncoder().encode(JSON.stringify({ made: Date.now(), folders, notebooks, pages, blobs }));
+  const head = new TextEncoder().encode(JSON.stringify({ made: Date.now(), folders, notebooks, pages, blobs, templates, prefs }));
   return new Blob([MAGIC, new Uint32Array([head.length]), head, ...parts], { type: 'application/octet-stream' });
 }
 export async function readBackup(file) {
@@ -230,12 +249,16 @@ export async function restoreBackup({ m, file }) {
     for (const a of n.audio || []) need.add(a.blob);
     for (const p of pages) {
       ops.push(['put', 'pages', p]);
-      if (p.pdf) need.add(p.pdf.blob);
-      for (const i of p.items) if (i.blob) need.add(i.blob);
+      for (const b of db.pageBlobs(p)) need.add(b);
     }
   }
+  const mine = new Set((await db.templates()).map(t => t.id)), tpls = (m.templates || []).filter(t => !mine.has(t.id));
+  for (const t of tpls) for (const b of db.pageBlobs({ items: [], ...t })) need.add(b);
   for (const b of m.blobs) if (need.has(b.id) && !blobs.has(b.id))
     await db.put('blobs', { id: b.id, type: b.type, data: await file.slice(b.at, b.at + b.size).arrayBuffer() });
   await db.write(ops);
-  return { added, copies, same };
+  for (const t of tpls) await db.putTemplate(t);
+  const fresh = !have.size && !!m.prefs; // app recién instalada: vuelven también los ajustes
+  if (fresh) for (const [k, v] of Object.entries(m.prefs)) if (/^ap-/.test(k) && typeof v === 'string') localStorage.setItem(k, v);
+  return { added, copies, same, fresh };
 }
