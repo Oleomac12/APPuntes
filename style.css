@@ -217,3 +217,11 @@ div.fx{display:grid;place-items:center;text-align:center;animation:fx var(--ms) 
 /* Versión 14: número de página */
 #pages:is([data-num=der],[data-num=cen]) .page::before{content:attr(data-n);position:absolute;z-index:3;bottom:calc(34px*var(--s));right:calc(43px*var(--s));font:calc(9px*var(--s))/1.2 Helvetica,Arial,sans-serif;color:#8a90a3;pointer-events:none}
 #pages[data-num=cen] .page::before{right:0;left:0;text-align:center}
+/* Versión 17: icono delante del texto en los botones */
+button:has(>.i){display:inline-flex;align-items:center;justify-content:center;gap:9px}
+.i{width:21px;height:21px;flex:none}
+.list button:has(>.i),.plain:has(>.i),#resume:has(>.i){display:flex;justify-content:flex-start;gap:12px}.list .main:has(>.i){justify-content:center}
+#resume span{overflow:hidden;text-overflow:ellipsis}
+.chips span:has(>.i){display:flex;align-items:center;gap:8px}
+.sel button:has(>.i){gap:7px;padding:0 12px}.sel .i{width:19px;height:19px}
+.dot{border-radius:50%;width:18px;height:18px}

@@ -9,6 +9,16 @@ import './avisos.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+// Icono delante del texto de un botón: `lab` da las dos piezas y `put` las cambia en uno que ya existe. Los dibujos están en index.html.
+const ico = id => el('template', { innerHTML: `<svg class="i"><use href="#i-${id}"/></svg>` }).content.firstChild;
+const lab = (id, ...text) => [ico(id), ...text], put = (b, id, text) => b.replaceChildren(...lab(id, text));
+// Por la clave de cada opción de `menu`, por el texto del botón de aceptar y por «grupo:valor» en las casillas de `choice`.
+const ICON = { edit: 'pen', cover: 'color', star: 'star', dup: 'dup', copy: 'copy', pdf: 'share', old: 'clock', del: 'trash', arch: 'box', qs: 'help', ask: 'help', draft: 'note', scan: 'scan', split: 'split', two: 'two', audio: 'play',
+  fit: 'fit', paper: 'p-rayado', clear: 'er', all: 'grid', page: 'page', fingers: 'hand', add: 'plus', new: 'plus', move: 'move', png: 'img', tpl: 'tpl', back: 'undo', ok: 'check', in: 'lasso', out: 'paste' };
+const OKS = { Eliminar: 'trash', 'Eliminar todo': 'trash', Vaciar: 'trash', Crear: 'plus', 'Añadir': 'plus', 'Añadir hoja': 'plus', 'Guardar o compartir': 'share', Recuperar: 'undo', Seguir: 'next', Mover: 'move' };
+const CHIP = { 'icon:': 'x', 'pat:': 'p-liso', 'pat:rayas': 'p-rayado', 'pat:diagonal': 'p-diagonal', 'pat:puntos': 'p-puntos', 'pat:cuadros': 'p-cuadricula', 'pat:ondas': 'p-ondas', 'pat:degradado': 'p-degradado', 'label:claro': 'tag', 'label:oscuro': 'tag-o', 'label:texto': 'text', 'band:si': 'book', 'band:no': 'vert',
+  'turn:v': 'vert', 'turn:h': 'land', 'turn:inf': 'inf', 'as:pdf': 'pdf', 'as:img': 'img', 'which:all': 'grid', 'which:now': 'page', 'which:star': 'star', 'which:some': 'check', 'to:one': 'page', 'to:all': 'book', 'look:limpia': 'page', 'look:foto': 'img',
+  ...Object.fromEntries(D.PAPERS.map(([k]) => ['paper:' + k, 'p-' + k])) };
 const COVERS = ['#3f63e0', '#e5484d', '#f2a516', '#1f9d8b', '#8a4fd0', '#e0569b', '#3a3f55'];
 const PASTELS = ['#f7a8b8', '#f9b9a4', '#fbcf9d', '#fbe59a', '#dcec9f', '#b5e3a8', '#a3e0c4', '#9fdfe0', '#a5d4f5', '#aebff5', '#c6b3f2', '#e3b0ea',
   '#fbd3dc', '#fcdccf', '#fde7cd', '#fdf2cc', '#edf6cf', '#daf1d3', '#d0f0e2', '#cfeff0', '#d2e9fa', '#d6dffa', '#e2d9f9', '#f1d7f4'];
@@ -57,8 +67,8 @@ function sheet({ title, text, wink: k, art, body = [], ok = 'Aceptar', danger, c
   return new Promise(done => {
     const d = $('sheet'), f = d.firstElementChild;
     f.replaceChildren(...(art ? [el('div', { className: 'scene' }, scene())] : []), el('h2', { textContent: title }), ...(text ? [el('p', { textContent: text })] : []), ...(k ? wink(W(k)) : []), ...body);
-    const no = el('button', { type: 'button', textContent: cancel, onclick: () => d.close('') });
-    f.append(el('div', { className: 'row' }, no, ...(ok ? [el('button', { textContent: ok, value: 'ok', className: danger ? 'danger' : 'main' })] : [])));
+    const no = el('button', { type: 'button', onclick: () => d.close('') }, ...lab(/^(Entendido|Seguir)$/.test(cancel) ? 'check' : 'x', cancel));
+    f.append(el('div', { className: 'row' }, no, ...(ok ? [el('button', { value: 'ok', className: danger ? 'danger' : 'main' }, ...lab(OKS[ok] || 'check', ok))] : [])));
     d.returnValue = '';
     d.onclose = () => { const v = d.returnValue; done(v === 'ok' ? Object.fromEntries(new FormData(f)) : v || null); };
     d.showModal();
@@ -66,7 +76,7 @@ function sheet({ title, text, wink: k, art, body = [], ok = 'Aceptar', danger, c
 }
 const field = (label, name, value = '', k) => el('label', {}, label, el('input', { name, value, placeholder: k && cfg.winks ? 'Por ejemplo: ' + G.quip(k) : '', required: true, maxLength: 80, autocomplete: 'off' }));
 const choice = (label, name, opts, value) => el('div', {}, el('p', { textContent: label }), el('div', { className: 'chips' }, ...opts.map(([v, t, c]) => {
-  const s = el('span', { textContent: t }); if (c) s.style.setProperty('--c', c);
+  const k = t && (CHIP[name + ':' + v] || (/^tpl:/.test(v) ? 'tpl' : '')), s = el('span', {}, ...(k ? lab(k, t) : name === 'tint' ? [el('i', { className: 'i dot', style: `background:${v || '#fff'}` }), t] : [t])); if (c) s.style.setProperty('--c', c);
   return el('label', { ariaLabel: t || 'Color ' + v }, el('input', { type: 'radio', name, value: v, checked: v === value }), s);
 })));
 const swap = (label, help, on, set, name) => el('label', { className: 'opt' }, el('span', {}, el('b', { textContent: label }), ...(help ? [el('small', { textContent: help })] : [])), el('input', { type: 'checkbox', checked: on, ...(name ? { name } : {}), onchange: e => set?.(e.target.checked) }));
@@ -75,9 +85,10 @@ const folderPick = v => {
   const own = shelf.find(f => f.id === v), s = el('select', { name: 'folderId' }, ...[...folders, ...(own ? [own] : [])].map(f => el('option', { value: f.id, textContent: f.name })));
   s.value = v || folders[0]?.id; return el('label', {}, 'Asignatura', s);
 };
-const menu = (title, items, k) => sheet({
+// `base`: icono de las opciones que son cosas de David (cuadernos, plantillas…), que no están en ICON.
+const menu = (title, items, k, base = 'page') => sheet({
   title, wink: k, ok: null, cancel: 'Cerrar',
-  body: [el('div', { className: 'list' }, ...items.map(([v, t, cls, now, sub]) => el('button', { value: v, className: cls || '', onclick: now || null }, t, ...wink(sub))))]
+  body: [el('div', { className: 'list' }, ...items.map(([v, t, cls, now, sub]) => el('button', { value: v, className: cls || '', onclick: now || null }, ico(cls === 'danger' ? 'trash' : ICON[v] || (base.call ? base(v) : base)), el('span', {}, t, ...wink(sub)))))]
 });
 // El iPad solo deja guardar archivos justo después de un toque, por eso se prepara primero y se ofrece después.
 async function offer(files, text, wink) {
@@ -106,13 +117,13 @@ const subject = id => [...folders, ...shelf].find(f => f.id === id), kept = b =>
 async function home() {
   const [fs, ns] = await Promise.all([db.all('folders'), db.all('notebooks')]), live = new Set(ns.filter(n => !n.trash).map(n => n.id));
   folders = fs.filter(f => !f.trash && !f.arch); shelf = fs.filter(f => !f.trash && f.arch).sort(cmp); books = ns.filter(n => !n.trash);
-  $('shelf').hidden = !shelf.length; $('shelf').textContent = `Archivadas (${shelf.length})`;
+  $('shelf').hidden = !shelf.length; put($('shelf'), 'box', `Archivadas (${shelf.length})`);
   folders.sort(cmp); books.sort(cfg.order === 'nombre' ? cmp : cfg.order === 'creado' ? (a, b) => b.created - a.created : (a, b) => b.updated - a.updated);
   books.sort((a, b) => !!b.star - !!a.star);
   if (!subject(here)) here = null;
   if (!db.indexed()) drawHome(); // los cuadernos salen ya; lo que depende de mirar dentro, en cuanto se pueda
   const ps = [...(await db.pageIndex()).values()], gone = ns.length - ns.filter(n => live.has(n.id)).length + ps.filter(p => p.trash && live.has(p.nb)).length;
-  $('trash').hidden = !gone; $('trash').textContent = `Papelera (${gone})`;
+  $('trash').hidden = !gone; put($('trash'), 'trash', `Papelera (${gone})`);
   // Textos escritos con el teclado, para encontrarlos con el buscador, y dudas.
   const no = new Map(ns.filter(n => live.has(n.id)).flatMap(b => b.pageIds.map((id, i) => [id, [b.id, i]]))), seen = ps.filter(p => !p.trash && no.has(p.id));
   texts = seen.flatMap(p => p.texts.map(text => ({ nb: no.get(p.id)[0], n: no.get(p.id)[1], text })));
@@ -154,7 +165,7 @@ function drawHome() {
   const found = new Map(); if (q) for (const t of texts) if (!found.has(t.nb) && t.text.toLocaleLowerCase('es').includes(q)) found.set(t.nb, t);
   const show = books.filter(b => q ? b.name.toLocaleLowerCase('es').includes(q) || found.has(b.id) : here ? b.folderId === here : !kept(b));
   const go = now.find(b => b.id === pref('last', null)) || [...now].sort((a, b) => b.updated - a.updated)[0];
-  $('resume').hidden = !go; if (go) { $('resume').replaceChildren('Continuar con ', el('b', { textContent: go.name })); $('resume').onclick = once(() => openBook(go.id)); }
+  $('resume').hidden = !go; if (go) { $('resume').replaceChildren(ico('next'), el('span', {}, 'Continuar con ', el('b', { textContent: go.name }))); $('resume').onclick = once(() => openBook(go.id)); }
   $('books').replaceChildren(...show.map(b => {
     const o = el('button', { className: 'open', onclick: once(() => openBook(b.id, found.get(b.id)?.n)) }, ...(b.star ? [el('i', { className: 'star', textContent: '★', ariaLabel: 'Favorito' })] : []), ...(b.isPdf ? [el('em', { textContent: 'PDF' })] : []));
     dress(o, b);
@@ -193,7 +204,7 @@ async function coverSheet(b) {
   const cols = pick('Color', 'color', [...COVERS, ...PASTELS.slice(0, 12)].map(c => [c, '', c]), b.color, v => { d.color = v; });
   const own = el('input', { type: 'color', value: b.color, ariaLabel: 'Otro color', oninput: e => { d.color = e.target.value; cols.querySelectorAll('[type=radio]').forEach(r => { r.checked = false; }); show(); } });
   cols.lastChild.append(el('label', { className: 'wheel' }, own, el('span')));
-  const photo = el('button', { type: 'button' }), word = () => { photo.textContent = d.cover.img ? 'Quitar la foto' : 'Poner una foto'; whole.hidden = !d.cover.img; for (const e of rest) e.hidden = !!(d.cover.img ? d.cover.full : d.cover.film); for (const e of reel.querySelectorAll('button')) e.setAttribute('aria-pressed', (d.cover.film || '') === e.dataset.film); };
+  const photo = el('button', { type: 'button' }), word = () => { put(photo, d.cover.img ? 'trash' : 'img', d.cover.img ? 'Quitar la foto' : 'Poner una foto'); whole.hidden = !d.cover.img; for (const e of rest) e.hidden = !!(d.cover.img ? d.cover.full : d.cover.film); for (const e of reel.querySelectorAll('button')) e.setAttribute('aria-pressed', (d.cover.film || '') === e.dataset.film); };
   // Carteles: guardados tras un desplegable. El título es el nombre del cuaderno.
   const reel = el('details', { open: !!d.cover.film }, el('summary', { textContent: 'Portadas de cine' }), el('div', { className: 'reel' }, ...[['', 'Ninguna'], ...FILMS].map(([id, name]) => {
     const e = el('button', { type: 'button', ariaLabel: name, textContent: id ? '' : name, onclick: () => { if (id) { d.cover.film = id; delete d.cover.img; delete d.cover.full; } else delete d.cover.film; word(); show(); } });
@@ -216,7 +227,7 @@ const setCfg = (k, v) => { cfg[k] = v; setPref('cfg', cfg); };
 async function prefs(tab = 'ajustes') {
   const d = $('prefs'), sw = swap;
   const list = (label, help, opts, v, set) => { const s = el('select', { ariaLabel: label, onchange: e => set(e.target.value) }, ...opts.map(([value, textContent]) => el('option', { value, textContent }))); s.value = v; return el('label', { className: 'opt' }, el('span', {}, el('b', { textContent: label }), ...(help ? [el('small', { textContent: help })] : [])), s); };
-  const act = (label, f) => el('button', { textContent: label, onclick: () => { d.close(); f(); } });
+  const act = (icon, label, f) => el('button', { onclick: () => { d.close(); f(); } }, ...lab(icon, label));
   const group = (t, ...k) => el('section', {}, el('h3', { textContent: t }), ...k), body = el('div', { className: 'body' });
   if (tab === 'ajustes') {
     const room = el('p', { textContent: '' });
@@ -226,7 +237,7 @@ async function prefs(tab = 'ajustes') {
         sw('Escribir también con el dedo', 'Si está apagado, el dedo mueve la página.', fingers, v => { fingers = v; setPref('fingers', v); }),
         sw('La goma borra trazos enteros', 'Si está apagado, borra solo lo que toca.', wholeErase, v => { wholeErase = v; onlyHl = false; setPref('whole', v); setPref('onlyhl', false); }),
         list('Papel de los cuadernos nuevos', '', D.PAPERS, pref('paper', 'rayado'), v => setPref('paper', v)),
-        act('Tus plantillas de papel', safe(templateSheet))),
+        act('tpl', 'Tus plantillas de papel', safe(templateSheet))),
       group('Letra',
         list('Letra de la app', '', [['', 'Redondeada'], ...D.FONTS.slice(1).map(f => f.slice(0, 2))], cfg.font, v => { setCfg('font', v); lookFont(); }),
         list('Letra de los textos', 'Para lo que escribas con el teclado desde ahora.', D.FONTS.map(f => f.slice(0, 2)), cfg.textFont, v => setCfg('textFont', v))),
@@ -241,19 +252,19 @@ async function prefs(tab = 'ajustes') {
         list('Número de página', 'Dentro del margen de abajo, listo para imprimir.', [['', 'No'], ['der', 'Abajo a la derecha'], ['cen', 'Abajo en el centro']], cfg.num, v => setCfg('num', v)),
         list('Barra de herramientas', '', [['izq', 'A la izquierda'], ['der', 'A la derecha']], cfg.side, v => { setCfg('side', v); dockSide(); }),
         list('Ordenar los cuadernos', '', [['reciente', 'Último usado'], ['nombre', 'Nombre'], ['creado', 'Más nuevo']], cfg.order, v => { setCfg('order', v); home().catch(fail); })),
-      group('Interfaz', act('Elegir qué botones se ven', safe(barSheet)), act('Icono de la app', safe(iconSheet))),
+      group('Interfaz', act('eye', 'Elegir qué botones se ven', safe(barSheet)), act('app', 'Icono de la app', safe(iconSheet))),
       group('Tus apuntes', room,
         list('Recordar la copia de seguridad', '', [['7', 'Cada semana'], ['14', 'Cada dos semanas'], ['30', 'Cada mes'], ['0', 'Nunca']], String(cfg.remind), v => { setCfg('remind', +v); drawHome(); }),
-        act('Hacer copia de seguridad', safe(backup)), act('Recuperar una copia', () => $('f-bak').click())),
-      group('Aplicación', act('Buscar una versión nueva', safe(async () => {
+        act('save', 'Hacer copia de seguridad', safe(backup)), act('load', 'Recuperar una copia', () => $('f-bak').click())),
+      group('Aplicación', act('sync', 'Buscar una versión nueva', safe(async () => {
         const r = await navigator.serviceWorker?.getRegistration(); if (!r) return toast('No se puede comprobar ahora.');
         try { await r.update(); } catch { return toast('Necesitas internet para buscar una versión nueva.'); }
         toast(r.installing || r.waiting ? 'Hay una versión nueva. En unos segundos saldrá el botón para actualizar.' : $('update').hidden ? `Ya tienes la última versión, la ${VERSIONS[0][0]}.` : 'Ya puedes tocar el botón de actualizar.', 4500, false, r.installing || r.waiting ? '' : W('current'));
       }))),
-      group('Extras', sw('Guiños', 'Frases de pelis, series y juegos en los avisos.', cfg.winks, v => { setCfg('winks', v); still = {}; lateWink = ''; drawHome(); }), act('Logros secretos', safe(awardSheet))));
+      group('Extras', sw('Guiños', 'Frases de pelis, series y juegos en los avisos.', cfg.winks, v => { setCfg('winks', v); still = {}; lateWink = ''; drawHome(); }), act('cup', 'Logros secretos', safe(awardSheet))));
   } else if (tab === 'info') for (const [t, items] of GUIDE) body.append(group(t, el('dl', {}, ...items.flatMap(([a, b]) => [el('dt', { textContent: a }), el('dd', { textContent: b })]))));
   else for (const [n, date, what, name] of VERSIONS) body.append(group(`Versión ${n}`, el('small', { textContent: cfg.winks ? `${date} · Capítulo ${n}: ${name}` : date }), el('ul', {}, ...what.map(textContent => el('li', { textContent })))));
-  const bar = el('div', { className: 'bar' }, ...[['ajustes', 'Ajustes'], ['info', 'Información'], ['versiones', 'Versiones']].map(([k, textContent]) => { const b = el('button', { textContent, onclick: () => prefs(k) }); b.setAttribute('aria-pressed', k === tab); return b; }), el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar', onclick: () => d.close() }));
+  const bar = el('div', { className: 'bar' }, ...[['ajustes', 'Ajustes', 'gear'], ['info', 'Información', 'info'], ['versiones', 'Versiones', 'clock']].map(([k, t, i]) => { const b = el('button', { onclick: () => prefs(k) }, ...lab(i, t)); b.setAttribute('aria-pressed', k === tab); return b; }), el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar', onclick: () => d.close() }));
   d.replaceChildren(bar, body);
   if (!d.open) d.showModal();
   bar.querySelector('[aria-pressed=true]').focus();
@@ -285,7 +296,7 @@ const installed = matchMedia('(display-mode: standalone)').matches || navigator.
 async function iconSheet() {
   let r = null;
   $('f-cover').onchange = safe(async () => { const [f] = take($('f-cover')); if (!f) return; const im = await F.openImage(f, 1600), k = Math.min(im.width, im.height), cv = el('canvas', { width: 180, height: 180 }); cv.getContext('2d').drawImage(im, (im.width - k) / 2, (im.height - k) / 2, k, k, 0, 0, 180, 180); r = cv.toDataURL('image/jpeg', .85); $('sheet').close('foto'); });
-  const v = await sheet({ title: 'Icono de la app', ok: null, cancel: 'Cerrar', body: [el('div', { className: 'icons' }, ...LOOKS.map(([id, name]) => el('button', { value: id, ariaLabel: name }, el('img', { src: `iconos/${id}.png`, alt: '' })))), el('button', { type: 'button', textContent: 'Elegir una foto', onclick: () => $('f-cover').click() })] });
+  const v = await sheet({ title: 'Icono de la app', ok: null, cancel: 'Cerrar', body: [el('div', { className: 'icons' }, ...LOOKS.map(([id, name]) => el('button', { value: id, ariaLabel: name }, el('img', { src: `iconos/${id}.png`, alt: '' })))), el('button', { type: 'button', onclick: () => $('f-cover').click() }, ...lab('img', 'Elegir una foto'))] });
   if (!v) return; const icon = v === 'foto' ? r : v; if (!icon) return;
   const look = () => el('img', { className: 'icon-look', src: icon.startsWith('data:') ? icon : `iconos/${icon}.png`, alt: 'Icono elegido' }), steps = (...t) => el('ol', {}, ...t.map(textContent => el('li', { textContent })));
   if (!installed) {
@@ -294,10 +305,10 @@ async function iconSheet() {
   }
   const url = new URL('./', location.href).href + '#icono=' + encodeURIComponent(icon);
   for (;;) {
-    const copied = el('button', { type: 'button', textContent: 'Copiar la dirección', onclick: async () => { try { await navigator.clipboard.writeText(url); copied.textContent = 'Dirección copiada'; } catch { copied.textContent = 'No se ha podido copiar'; } } });
+    const copied = el('button', { type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(url); put(copied, 'check', 'Dirección copiada'); } catch { put(copied, 'x', 'No se ha podido copiar'); } } }, ...lab('link', 'Copiar la dirección'));
     const go = await sheet({ art: true, title: 'No borres todavía el icono antiguo', text: 'Si lo borras, se borran sus apuntes. El iPad solo pone el icono al instalar la app, así que hay que instalarla otra vez, en este orden:', ok: null, cancel: 'Cerrar', body: [look(),
       steps('Haz una copia de seguridad y guárdala en iCloud Drive.', 'Copia la dirección, pégala en Safari y ábrela.', 'En Safari, toca Compartir y «Añadir a pantalla de inicio». Mira que salga tu icono.', 'Abre la app nueva, que estará vacía. En Ajustes, toca «Recuperar una copia».', 'Cuando veas ahí todos tus cuadernos, ya puedes borrar el icono antiguo.'),
-      el('button', { value: 'bak', className: 'main', textContent: 'Hacer copia de seguridad' }), copied] });
+      el('button', { value: 'bak', className: 'main' }, ...lab('save', 'Hacer copia de seguridad')), copied] });
     if (go !== 'bak') return; await backup();
   }
 }
@@ -309,7 +320,7 @@ const fromTpl = t => ({ w: t.w, h: t.h, paper: t.paper, tint: t.tint || '', ...(
 async function addTemplate(t, name) { const r = await sheet({ title: 'Guardar como plantilla', text: 'Saldrá con los demás papeles al crear un cuaderno o cambiar el papel.', body: [field('Nombre', 'name', name)], ok: 'Guardar' }); if (!r) return; await db.putTemplate({ id: db.uid(), name: r.name.trim() || 'Plantilla', ...t }); hey('Plantilla guardada.', 'tpl'); }
 async function templateSheet() {
   await loadTpls();
-  const m = await menu('Tus plantillas de papel', [...tpls.map(t => [t.id, t.name]), ['new', 'Añadir una imagen o un PDF', 'main', () => $('f-tpl').click()]], 'tpls');
+  const m = await menu('Tus plantillas de papel', [...tpls.map(t => [t.id, t.name]), ['new', 'Añadir una imagen o un PDF', 'main', () => $('f-tpl').click()]], 'tpls', 'tpl');
   const t = tpls.find(x => x.id === m); if (!t) return;
   if (await sheet({ title: `¿Eliminar la plantilla ${t.name}?`, art: true, wink: 'bin', text: 'Las páginas que ya la usan no cambian.', ok: 'Eliminar', danger: true })) await db.delTemplate(t.id);
 }
@@ -345,7 +356,7 @@ const bin = nbs => { const trash = Date.now(); return nbs.map(n => ['put', 'note
 $('trash').onclick = safe(async () => {
   const [fs, ns, ix] = await Promise.all([db.all('folders'), db.all('notebooks'), db.pageIndex()]), ps = [...ix.values()], by = new Map(ns.map(n => [n.id, n])), days = t => plural(Math.max(1, 30 - Math.floor((Date.now() - t) / 864e5)), 'día', 'días');
   const m = await menu('Papelera', [...ns.filter(n => n.trash).sort((a, b) => b.trash - a.trash).map(n => ['n' + n.id, `${n.name} · quedan ${days(n.trash)}`]),
-    ...ps.filter(p => p.trash && by.get(p.nb) && !by.get(p.nb).trash).sort((a, b) => b.trash - a.trash).map(p => ['p' + p.id, `Página de ${by.get(p.nb).name} · quedan ${days(p.trash)}`]), ['all', 'Vaciar la papelera', 'danger']], 'trash');
+    ...ps.filter(p => p.trash && by.get(p.nb) && !by.get(p.nb).trash).sort((a, b) => b.trash - a.trash).map(p => ['p' + p.id, `Página de ${by.get(p.nb).name} · quedan ${days(p.trash)}`]), ['all', 'Vaciar la papelera', 'danger']], 'trash', v => v[0] === 'n' ? 'book' : 'page');
   if (!m) return;
   if (m === 'all') { if (await sheet({ title: '¿Vaciar la papelera?', art: true, wink: 'gone', text: 'Se borrará todo lo que hay en ella. No se puede deshacer.', ok: 'Vaciar', danger: true })) await db.purge(Infinity); return home(); }
   const id = m.slice(1), n = m[0] === 'n' && by.get(id), p = m[0] === 'p' && ps.find(x => x.id === id);
@@ -360,7 +371,7 @@ $('trash').onclick = safe(async () => {
 });
 const wipe = async nbs => { const ops = []; for (const n of nbs) { ops.push(['del', 'notebooks', n.id]); for (const p of await db.pagesOf(n.id)) ops.push(['del', 'pages', p.id]); } return ops; };
 $('folder-more').onclick = safe(() => folderMenu(subject(here)));
-$('shelf').onclick = safe(async () => { const id = await menu('Asignaturas archivadas', shelf.map(f => [f.id, f.name])); if (id) { here = id; $('search').value = ''; drawHome(); } });
+$('shelf').onclick = safe(async () => { const id = await menu('Asignaturas archivadas', shelf.map(f => [f.id, f.name]), '', 'folder'); if (id) { here = id; $('search').value = ''; drawHome(); } });
 // Un trozo de una página, con su papel, a la escala k.
 async function piece(page, cv, k, x = 0, y = 0) {
   const c = cv.getContext('2d'), at = { k, x, y }; aim(c, at);
@@ -433,7 +444,7 @@ async function bookMenu(b) {
 async function oldSheet(b) {
   const list = (await db.versionsOf(b.id)).filter(k => k[1] !== b.updated); if (!list.length) return toast('Este cuaderno aún no tiene versiones anteriores. Se guardan solas cada vez que escribes en él.');
   const day = t => new Date(t).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-  const m = await menu('Versiones anteriores', list.map((k, i) => ['v' + i, `${day(k[1])} · ${plural(k[2], 'página', 'páginas')}`, '', null, cfg.winks && G.chapter(k[1], list.length - i)]), 'old'), id = m && list[m.slice(1)]; if (!id) return;
+  const m = await menu('Versiones anteriores', list.map((k, i) => ['v' + i, `${day(k[1])} · ${plural(k[2], 'página', 'páginas')}`, '', null, cfg.winks && G.chapter(k[1], list.length - i)]), 'old', 'clock'), id = m && list[m.slice(1)]; if (!id) return;
   const how = await menu(`Cómo estaba el ${day(id[1])}`, [['copy', 'Abrirla como un cuaderno aparte'], ['back', 'Volver a esta versión']]); if (!how) return;
   const v = await db.version(id), now = Date.now(); if (!v) return;
   if (how === 'copy') {
@@ -596,7 +607,7 @@ async function bookPick(title, skip) {
   const [fs, bs] = await Promise.all([db.all('folders'), db.all('notebooks')]), hid = new Set(fs.filter(f => f.arch).map(f => f.id)), list = bs.filter(b => !b.trash && !hid.has(b.folderId) && !skip.includes(b.id)).sort((a, b) => b.updated - a.updated);
   if (!list.length) { toast('No tienes ningún otro cuaderno.'); return null; }
   const name = new Map(fs.map(f => [f.id, f.name]));
-  return menu(title, list.map(b => [b.id, `${b.name} · ${name.get(b.folderId) || ''}`]));
+  return menu(title, list.map(b => [b.id, `${b.name} · ${name.get(b.folderId) || ''}`]), '', 'book');
 }
 // Cambia el espacio de la página sin perder el sitio por el que ibas. Si estaba ajustada al ancho, se vuelve a ajustar.
 function reflow(change) {
@@ -637,7 +648,7 @@ function stayAwake() {
   if (want && !lock) navigator.wakeLock?.request('screen').then(l => { lock = l; l.onrelease = () => { lock = null; }; if (!nb) l.release(); }).catch(() => {});
   if (!want && lock) lock.release().catch(() => {});
 }
-const addBtn = el('button', { id: 'add-page', textContent: 'Añadir página', onclick: safe(() => addPage(views.length)) });
+const addBtn = el('button', { id: 'add-page', onclick: safe(() => addPage(views.length)) }, ...lab('plus', 'Añadir página'));
 const mk = page => ({ page, el: el('div', { className: 'page' }), on: false, tick: 0 });
 // Ancho de la columna izquierda y de la derecha cuando se ven dos páginas.
 const cols = () => { const m = k => Math.max(0, ...views.filter((_, i) => i % 2 === k).map(v => v.page.w)), a = m(0); return [a, m(1) || a]; };
@@ -1278,12 +1289,12 @@ sc.addEventListener('click', e => {
   if (g) { const cw = g.w / g.cols, right = g.x + cw * (Math.floor((x - g.x) / cw) + 1) - 4; t.x = r2(Math.max(g.x + 4, Math.min(t.x, right - Math.min(40, cw - 8)))); t.w = r2(right - t.x); } // dentro de su casilla
   setItems(v, [...before, t]); startEdit(v, t, before);
 });
-const MOVE = '<svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>Mover';
+const MOVE = '<svg class="i"><use href="#i-move"/></svg>Mover';
 function startEdit(v, item, before) {
   unselect();
   const a = el('textarea', { value: item.text, spellcheck: true, ariaLabel: 'Texto' });
   const b = el('div', { className: 'sel edit' }), mv = el('button', { className: 'move', innerHTML: MOVE }), g = el('span', { className: 'grip' });
-  b.append(el('div', {}, mv, el('button', { textContent: 'Eliminar', onpointerdown: e => e.preventDefault(), onclick: () => { a.value = ''; a.oninput(); endEdit(); } })), g);
+  b.append(el('div', {}, mv, el('button', { onpointerdown: e => e.preventDefault(), onclick: () => { a.value = ''; a.oninput(); endEdit(); } }, ...lab('trash', 'Eliminar'))), g);
   edit = { v, item, before, a, b, orig: item };
   grab(mv, edit, false); grab(g, edit, true);
   a.oninput = () => { change(edit, { text: a.value }); placeArea(); queueText(); };
@@ -1311,14 +1322,14 @@ function select(v, item) {
   // Con el lápiz en la mano, una tabla recién puesta se ajusta con sus botones y se puede escribir dentro sin más.
   const free = item.t === 'g' && inking(), b = el('div', { className: free ? 'sel edit' : 'sel' }), bar = el('div'), mv = free && el('button', { className: 'move', innerHTML: MOVE });
   if (mv) bar.append(mv);
-  if (item.t === 'g') bar.append(el('button', { textContent: 'Filas y columnas', onclick: safe(async () => {
+  if (item.t === 'g') bar.append(el('button', { onclick: safe(async () => {
     const h = sel, i = h.item, r = await tablePicker('Cambiar la tabla', i.rows, i.cols, 'Cambiar');
     if (!r || sel !== h) return;
     const was = h.v.page.items;
     change(h, { ...r, w: r2(Math.min(i.w / i.cols * r.cols, h.v.page.w - Math.max(0, i.x) - 8)), h: r2(Math.min(i.h / i.rows * r.rows, h.v.page.h - Math.max(0, i.y) - 8)) });
     commit(h.v, was); soon(h.v); placeSel();
-  }) }));
-  if (item.t === 't') bar.append(el('button', { textContent: 'Editar', onclick: () => startEdit(sel.v, sel.item, sel.v.page.items) }));
+  }) }, ...lab('table', 'Filas y columnas')));
+  if (item.t === 't') bar.append(el('button', { onclick: () => startEdit(sel.v, sel.item, sel.v.page.items) }, ...lab('pen', 'Editar')));
   bar.append(...selTools());
   const g = el('span', { className: 'grip' }); b.append(bar, g);
   sel = { v, item, b }; v.el.append(b); placeSel(); drawTools();
@@ -1348,7 +1359,7 @@ function grab(handle, h, size) {
 }
 // ---- Selección con el lazo ----
 const chosen = () => sel.items || [sel.item];
-const selTools = () => [['Copiar', copySel], ['Duplicar', dupSel], ['Eliminar', removeSel]].map(([textContent, onclick]) => el('button', { textContent, onclick }));
+const selTools = () => [['copy', 'Copiar', copySel], ['dup', 'Duplicar', dupSel], ['trash', 'Eliminar', removeSel]].map(([i, t, onclick]) => el('button', { onclick }, ...lab(i, t)));
 function removeSel() { const v = sel.v, L = new Set(chosen()), was = v.page.items; unselect(); setItems(v, was.filter(i => !L.has(i))); commit(v, was); soon(v); }
 function copySel() { P.apClip = { items: CLONE(chosen()), page: sel.v.page.id, n: 0, away: false }; hey('Copiado. Toca «Pegar» en la página donde lo quieras.', 'copy', 3500); }
 function dupSel() { putItems(sel.v, CLONE(chosen()).map(i => D.place(i, 16, 16))); }
@@ -1569,10 +1580,10 @@ async function overview() {
       if (m) await overview();
     }) })));
   });
-  const all = el('button', { textContent: starred ? 'Ver todas' : 'Solo marcadas', onclick: () => { starred = !starred; overview(); } });
+  const all = el('button', { onclick: () => { starred = !starred; overview(); } }, ...(starred ? lab('grid', 'Ver todas') : lab('star', 'Solo marcadas')));
   const top = d.scrollTop;
   if (picked) d.replaceChildren(pickBar(list.map(([v]) => v)), el('div', { className: 'tiles' }, ...tiles));
-  else d.replaceChildren(el('div', { className: 'bar' }, el('h2', { textContent: nb.name }), all, el('button', { className: 'main', textContent: 'Añadir página', onclick: () => { d.close(); addPage(views.length); } }), el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar', onclick: () => d.close() })),
+  else d.replaceChildren(el('div', { className: 'bar' }, el('h2', { textContent: nb.name }), all, el('button', { className: 'main', onclick: () => { d.close(); addPage(views.length); } }, ...lab('plus', 'Añadir página')), el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar', onclick: () => d.close() })),
     el('div', { className: 'tiles' }, ...(tiles.length ? tiles : [el('p', { textContent: 'Todavía no has marcado ninguna página. Toca la estrella de una para marcarla.' }), ...wink(W('noStar'))])));
   if (d.open) d.scrollTop = top; else { d.showModal(); d.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' }); }
 }
@@ -1587,8 +1598,8 @@ function pickTile(v, i, go) {
 }
 function pickBar(list) {
   const title = el('h2'), every = el('button', { onclick: () => { picked = new Set(picked.size < list.length ? list.map(v => v.page.id) : []); overview(); } });
-  const ok = el('button', { className: 'main', textContent: 'Exportar', onclick: safe(async () => { const ids = nb.pageIds.filter(i => picked.has(i)); $('over').close(); await flush(); await doExport(nb, ids, pickAs); }) });
-  const count = $('over').count = () => { title.textContent = picked.size ? `${picked.size} ${picked.size > 1 ? 'páginas elegidas' : 'página elegida'}` : 'Toca las páginas que quieras'; every.textContent = picked.size < list.length ? 'Todas' : 'Ninguna'; ok.disabled = !picked.size; };
+  const ok = el('button', { className: 'main', onclick: safe(async () => { const ids = nb.pageIds.filter(i => picked.has(i)); $('over').close(); await flush(); await doExport(nb, ids, pickAs); }) }, ...lab('share', 'Exportar'));
+  const count = $('over').count = () => { title.textContent = picked.size ? `${picked.size} ${picked.size > 1 ? 'páginas elegidas' : 'página elegida'}` : 'Toca las páginas que quieras'; picked.size < list.length ? put(every, 'check', 'Todas') : put(every, 'x', 'Ninguna'); ok.disabled = !picked.size; };
   count(); return el('div', { className: 'bar' }, title, every, ok, el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar', onclick: () => $('over').close() }));
 }
 $('page-no').onclick = safe(overview);
@@ -1598,10 +1609,10 @@ $('page-no').onclick = safe(overview);
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 async function oldAudio() {
   const open = [], list = nb.audio.map((a, i) => {
-    const box = el('div', { className: 'take' }), play = el('button', { type: 'button', textContent: 'Escuchar', onclick: safe(async () => {
+    const box = el('div', { className: 'take' }), play = el('button', { type: 'button', onclick: safe(async () => {
       const b = await db.get('blobs', a.blob); if (!b?.data.byteLength) return toast('Esa grabación está vacía.');
       const u = URL.createObjectURL(new Blob([b.data], { type: b.type })), au = el('audio', { controls: true, src: u }); open.push(u); play.replaceWith(au); au.play().catch(() => {});
-    }) });
+    }) }, ...lab('play', 'Escuchar'));
     box.append(el('b', { textContent: `Grabación ${i + 1}` }), el('small', { textContent: `${new Date(a.made).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${clock(a.dur)}` }), play, el('button', { value: 'x' + a.blob, className: 'icon', textContent: '×', ariaLabel: `Eliminar la grabación ${i + 1}` }));
     return box;
   });
@@ -1612,7 +1623,7 @@ async function oldAudio() {
 $('more').onclick = safe(async () => {
   endEdit(); unselect();
   const v = here_(), no = views.indexOf(v) + 1, lastTool = tool;
-  const hand = ['fingers', fingers ? 'Dejar de escribir con el dedo' : 'Escribir también con el dedo'], off = HEAD.filter(([id]) => cfg.off.includes(id) && id !== 'zoom' && !(FRAME && id === 'split') && !(nb.board && id === 'two')).map(([id, t]) => ['x', id === 'two' && two ? 'Ver una sola página' : t, '', tap_(id)]);
+  const hand = ['fingers', fingers ? 'Dejar de escribir con el dedo' : 'Escribir también con el dedo'], off = HEAD.filter(([id]) => cfg.off.includes(id) && id !== 'zoom' && !(FRAME && id === 'split') && !(nb.board && id === 'two')).map(([id, t]) => [id, id === 'two' && two ? 'Ver una sola página' : t, '', tap_(id)]);
   const extra = [['ask', 'Marcar una duda'], ['draft', 'Hoja de borrador'], ['scan', 'Escanear una hoja', '', () => $('f-scan').click()]];
   if (nb.audio?.length) off.push(['audio', 'Grabaciones antiguas']);
   let m = await menu(nb.name, [...extra, ...off, ...(nb.board ? [['fit', 'Ver toda la pizarra'], ['paper', 'Cambiar el papel'], ['pdf', 'Exportar'], hand, ['clear', 'Borrar toda la pizarra']]
@@ -1672,7 +1683,7 @@ let draft = null;
 window.apDraft = () => {
   if (draft) return closeDraft();
   const at0 = pref('draftbox', null), cv = el('canvas'), list = pref('draft', []); let cur = null, pen = false, k = 1;
-  const clean = el('button', { textContent: 'Vaciar', onclick: () => { list.length = 0; keep(); paint(); } }), undo = el('button', { className: 'icon', ariaLabel: 'Deshacer en el borrador', innerHTML: '<svg><use href="#i-undo"/></svg>', onclick: () => { list.pop(); keep(); paint(); } });
+  const clean = el('button', { onclick: () => { list.length = 0; keep(); paint(); } }, ...lab('trash', 'Vaciar')), undo = el('button', { className: 'icon', ariaLabel: 'Deshacer en el borrador', innerHTML: '<svg><use href="#i-undo"/></svg>', onclick: () => { list.pop(); keep(); paint(); } });
   const head = el('div', { className: 'bar' }, el('b', { textContent: 'Borrador' }), undo, clean, el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar el borrador', onclick: () => closeDraft() })), grip = el('i'), d = draft = el('div', { id: 'draft' }, head, cv, grip);
   const keep = () => setPref('draft', list), put = (w, h, x, y) => { w = Math.max(280, Math.min(innerWidth - 16, w)); h = Math.max(200, Math.min(innerHeight - 60, h)); x = Math.max(8, Math.min(innerWidth - w - 8, x)); y = Math.max(40, Math.min(innerHeight - h - 8, y)); Object.assign(d.style, { width: w + 'px', height: h + 'px', left: x + 'px', top: y + 'px' }); };
   const paint = () => { k = devicePixelRatio || 1; const w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } const c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h); c.setTransform(k, 0, 0, k, 0, 0); for (const s of list) D.drawStroke(c, s); if (cur) D.drawStroke(c, { ...cur, p: D.smoothStroke(cur.p, 3, 1.5), l: 1 }); };
