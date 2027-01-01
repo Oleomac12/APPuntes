@@ -24,7 +24,7 @@ export const GUIDE = [
     ['Dudas', 'En los tres puntos, «Marcar una duda» y rodea lo que no entiendas. En los tres puntos de la asignatura las ves todas juntas. Toca la interrogación con el dedo para quitarla.']]],
   ['Añadir', [
     ['Tablas', 'Arrastra sobre la cuadrícula para elegir filas y columnas. Las líneas salen con el color y el grosor del bolígrafo. El punto azul cambia el ancho y el alto.'],
-    ['Pósits', 'En los tres puntos del cuaderno, «Poner un pósit». Escribe encima con el lápiz o con el teclado. Para moverlo con todo lo que lleva, tócalo con el dedo, o con el lazo. Tapa lo que hay debajo, sin borrarlo.'],
+    ['Pósits', 'Con su botón de la barra. Escribe encima con el lápiz o con el teclado. Para moverlo con todo lo que lleva, arrástralo por la franja de arriba, con el dedo o el lápiz. Al tocarlo salen sus opciones. Tapa lo que hay debajo, sin borrarlo.'],
     ['Imágenes', 'Desde la galería, o copiadas de otra app con «Pegar».'],
     ['Cambiar lo que ya está puesto', 'Toca el lazo de la barra y luego la imagen, la tabla o el texto.'],
     ['Escanear una hoja', 'En los tres puntos del cuaderno. Haz la foto, ajusta las esquinas y se añade como página, recta y sin sombras.'],
@@ -35,6 +35,7 @@ export const GUIDE = [
     ['Dos páginas', 'El botón del libro abierto muestra dos páginas juntas. Un trazo puede pasar de una a otra.'],
     ['Portadas', 'En los tres puntos de un cuaderno, «Personalizar portada»: color, dibujo, icono y título, una foto que sea toda la portada o una de las portadas de cine, que usan el nombre del cuaderno como título.'],
     ['Páginas', 'Toca el número para verlas todas en pequeño. Ahí puedes marcarlas, moverlas, duplicarlas o eliminarlas.'],
+    ['Varios cuadernos o páginas a la vez', 'En los tres puntos de un cuaderno, «Seleccionar varios». Dentro de un cuaderno, toca el número de página y luego «Seleccionar». Después, en «Opciones», eliges qué hacer con todos.'],
     ['Pizarra sin límite', 'Al crear un cuaderno, elígela en «Hoja». Crece sola hacia donde vayas. En los tres puntos, «Ver toda la pizarra» te enseña todo.'],
     ['Número de página', 'En Ajustes: pequeño, abajo a la derecha o en el centro, dentro de un margen de 2 cm para que se imprima entero. Los PDF que añades no lo llevan, porque suelen traer el suyo.'],
     ['Letra', 'En Ajustes eliges la de la app y la de los textos que escribas con el teclado.'],
@@ -59,6 +60,7 @@ export const GUIDE = [
     ['Palabras secretas', 'El buscador entiende algunas que no son de ningún cuaderno. Habla, amigo, y entra.']]]
 ];
 export const VERSIONS = [
+  [22, '2 de enero de 2027', ['El pósit se arrastra por su franja, con el dedo o el lápiz', 'Botón de pósit en la barra', 'Seleccionar varios cuadernos o varias páginas para exportarlos, moverlos, duplicarlos o eliminarlos a la vez'], 'Los Vengadores: selección múltiple'],
   [21, '2 de enero de 2027', ['Pósits de seis colores: se escribe encima y se mueven con lo que llevan'], 'Salvar al pósit Ryan'],
   [20, '1 de enero de 2027', ['Ocho colores para la interfaz', 'Ajustes en desplegables y con buscador', 'Botón para dejar todo por defecto', 'Los menús salen junto al botón que tocas y se cierran tocando fuera', 'Mantener el dedo en un cuaderno o una asignatura abre sus opciones', 'Inicio y cabecera más limpios: la copia de seguridad solo sale cuando toca'], 'Veinte mil leguas de viaje en cuaderno'],
   [19, '1 de enero de 2027', ['Un PDF se continúa como cualquier cuaderno, con tu papel y página nueva automática', 'Los botones que borran van en rojizo', '«Gilipolleces» apaga también las imágenes de los avisos'], 'La historia interminable'],

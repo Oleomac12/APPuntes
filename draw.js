@@ -353,7 +353,7 @@ export async function loadImages(items) {
 }
 // Pósit: {t:'n', x, y, w, h, c}. Es opaco: tapa lo que va antes en la lista y lo que va después queda escrito encima.
 export const NOTES = [['#fff09a', 'Amarillo'], ['#ffc4d3', 'Rosa'], ['#c2e4ff', 'Azul'], ['#cff2b6', 'Verde'], ['#ffd6a6', 'Naranja'], ['#e2d0ff', 'Lila']];
-const STRIP = 14; // la franja pegada, algo más oscura
+export const STRIP = 20; // la franja pegada, algo más oscura: por ella se arrastra
 // Rectángulos del pósit, comunes a la pantalla y al PDF: [color, x, y, w, h].
 export const noteRects = ({ x, y, w, h, c }) => [[c, x, y, w, h], ['#' + [1, 3, 5].map(k => Math.round(parseInt(c.slice(k, k + 2), 16) * .94).toString(16).padStart(2, '0')).join(''), x, y, w, Math.min(STRIP, h)]];
 function drawNote(c, n) {

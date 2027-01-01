@@ -14,7 +14,7 @@ const ico = id => el('template', { innerHTML: `<svg class="i"><use href="#i-${id
 const lab = (id, ...text) => [ico(id), ...text], put = (b, id, text) => b.replaceChildren(...lab(id, text));
 // Por la clave de cada opción de `menu`, por el texto del botón de aceptar y por «grupo:valor» en las casillas de `choice`.
 const ICON = { edit: 'pen', cover: 'color', star: 'star', dup: 'dup', copy: 'copy', pdf: 'share', old: 'clock', del: 'trash', arch: 'box', qs: 'help', ask: 'help', draft: 'note', scan: 'scan', split: 'split', two: 'two', audio: 'play',
-  posit: 'posit', fit: 'fit', paper: 'p-rayado', clear: 'er', all: 'grid', page: 'page', fingers: 'hand', add: 'plus', new: 'plus', move: 'move', png: 'img', tpl: 'tpl', back: 'undo', ok: 'check', in: 'lasso', out: 'paste' };
+  fold: 'folder', many: 'check', fit: 'fit', paper: 'p-rayado', clear: 'er', all: 'grid', page: 'page', fingers: 'hand', add: 'plus', new: 'plus', move: 'move', png: 'img', tpl: 'tpl', back: 'undo', ok: 'check', in: 'lasso', out: 'paste' };
 const OKS = { Eliminar: 'trash', 'Eliminar todo': 'trash', Vaciar: 'trash', Crear: 'plus', 'Añadir': 'plus', 'Añadir hoja': 'plus', 'Guardar o compartir': 'share', Recuperar: 'undo', Restablecer: 'undo', Seguir: 'next', Mover: 'move' };
 const CHIP = { 'icon:': 'x', 'pat:': 'p-liso', 'pat:rayas': 'p-rayado', 'pat:diagonal': 'p-diagonal', 'pat:puntos': 'p-puntos', 'pat:cuadros': 'p-cuadricula', 'pat:ondas': 'p-ondas', 'pat:degradado': 'p-degradado', 'label:claro': 'tag', 'label:oscuro': 'tag-o', 'label:texto': 'text', 'band:si': 'book', 'band:no': 'vert',
   'turn:v': 'vert', 'turn:h': 'land', 'turn:inf': 'inf', 'as:pdf': 'pdf', 'as:img': 'img', 'which:all': 'grid', 'which:now': 'page', 'which:star': 'star', 'which:some': 'check', 'to:one': 'page', 'to:all': 'book', 'look:limpia': 'page', 'look:foto': 'img',
@@ -177,6 +177,7 @@ async function awardSheet() {
   await sheet({ title: `Logros secretos: ${n} de ${G.AWARDS.length}`, ok: null, cancel: 'Cerrar', body: [el('div', { className: 'awards' }, ...[...G.AWARDS].sort((a, b) => !!w[b[0]] - !!w[a[0]]).map(([id, name, what, hint]) => el('p', { className: w[id] ? 'won' : '' }, el('b', { textContent: w[id] ? name : 'Secreto' }), el('small', { textContent: w[id] ? what : hint }))))] });
 }
 // La frase de un sitio vacío no cambia mientras se sigue viendo ese sitio.
+let many = null; // cuadernos elegidos, cuando se están eligiendo varios
 let still = {}; const stay = k => still[k] ??= W(k);
 function drawHome() {
   const q = $('search').value.trim().toLocaleLowerCase('es'), f = subject(here), now = books.filter(b => !kept(b));
@@ -193,17 +194,23 @@ function drawHome() {
   };
   $('folders').replaceChildren(tab(null, 'Todos los cuadernos', '#fff', now.length), ...folders.map(folderTab));
   $('folder-name').textContent = q ? 'Resultados' : f ? f.name : 'Todos los cuadernos';
-  $('folder-more').hidden = !f || !!q;
   $('add-pdf').disabled = $('new-nb').disabled = !folders.length;
   const found = new Map(); if (q) for (const t of texts) if (!found.has(t.nb) && t.text.toLocaleLowerCase('es').includes(q)) found.set(t.nb, t);
   const show = books.filter(b => q ? b.name.toLocaleLowerCase('es').includes(q) || found.has(b.id) : here ? b.folderId === here : !kept(b));
+  if (many) many = new Set(books.filter(b => many.has(b.id)).map(b => b.id)); $('home').classList.toggle('many', !!many);
+  $('folder-more').hidden = many || q || !f && !show.length; for (const id of ['add-pdf', 'new-nb']) $(id).hidden = !!many; for (const id of ['many-all', 'many-do', 'many-x']) $(id).hidden = !many;
+  if (many) {
+    const all = show.length && show.every(b => many.has(b.id));
+    $('folder-name').textContent = many.size ? `${many.size} ${many.size > 1 ? 'elegidos' : 'elegido'}` : 'Toca los cuadernos'; $('many-do').disabled = !many.size;
+    put($('many-all'), all ? 'x' : 'check', all ? 'Ninguno' : 'Todos'); $('many-all').onclick = () => { for (const b of show) all ? many.delete(b.id) : many.add(b.id); drawHome(); };
+  }
   const go = now.find(b => b.id === pref('last', null)) || [...now].sort((a, b) => b.updated - a.updated)[0];
-  $('resume').hidden = !go; if (go) { $('resume').replaceChildren(ico('next'), el('span', {}, 'Continuar con ', el('b', { textContent: go.name }))); $('resume').onclick = once(() => openBook(go.id)); }
+  $('resume').hidden = !go || !!many; if (go) { $('resume').replaceChildren(ico('next'), el('span', {}, 'Continuar con ', el('b', { textContent: go.name }))); $('resume').onclick = once(() => openBook(go.id)); }
   $('books').replaceChildren(...show.map(b => {
     const o = el('button', { className: 'open', onclick: once(() => openBook(b.id, found.get(b.id)?.n)) }, ...(b.star ? [el('i', { className: 'star', textContent: '★', ariaLabel: 'Favorito' })] : []), ...(b.isPdf ? [el('em', { textContent: 'PDF' })] : []));
-    dress(o, b);
+    dress(o, b); if (many) { o.onclick = () => { many.has(b.id) ? many.delete(b.id) : many.add(b.id); drawHome(); }; o.setAttribute('aria-pressed', many.has(b.id)); }
     const n = b.pageIds.length;
-    return el('div', { className: 'book' }, o, el('p', {}, el('span', {}, ...(b.cover?.img && b.cover.full ? [el('strong', { textContent: b.name })] : []), found.has(b.id) ? `En la página ${found.get(b.id).n + 1}` : b.board ? 'Pizarra' : plural(n, 'página', 'páginas')), el('button', { className: 'icon', ariaLabel: 'Opciones de ' + b.name, innerHTML: '<svg><use href="#i-more"/></svg>', onclick: safe(() => bookMenu(b)) })));
+    return el('div', { className: 'book' }, o, el('p', {}, el('span', {}, ...(b.cover?.img && b.cover.full ? [el('strong', { textContent: b.name })] : []), found.has(b.id) ? `En la página ${found.get(b.id).n + 1}` : b.board ? 'Pizarra' : plural(n, 'página', 'páginas')), ...(many ? [] : [el('button', { className: 'icon', ariaLabel: 'Opciones de ' + b.name, innerHTML: '<svg><use href="#i-more"/></svg>', onclick: safe(() => bookMenu(b)) })])));
   }));
   const bare = show.length ? '' : q ? 'lost' : 'empty'; if (!still[bare]) still = {};
   if (bare) $('books').append(el('div', { className: 'empty' }, ...(q ? [el('b', { textContent: 'No hay ningún cuaderno con ese nombre ni ese texto' })]
@@ -355,7 +362,7 @@ function folds(groups, hint, keep = new Set(), end) {
 }
 $('settings').onclick = safe(() => prefs());
 // Botones que se pueden quitar de la vista. Los de la barra pasan a «Más»; los de arriba, a los tres puntos.
-const BAR = () => [...TOOLS.slice(1).map(([id, name]) => [id, name]), ['add-table', 'Añadir tabla'], ['add-img', 'Añadir imagen'], ['paste', 'Pegar']];
+const BAR = () => [...TOOLS.slice(1).map(([id, name]) => [id, name]), ['add-note', 'Poner un pósit'], ['add-table', 'Añadir tabla'], ['add-img', 'Añadir imagen'], ['paste', 'Pegar']];
 const HEAD = [['split', 'Abrir otro cuaderno al lado'], ['two', 'Ver dos páginas'], ['zoom', 'Acercar y alejar']];
 async function barSheet() {
   const row = ([id, name]) => swap(name, '', !cfg.off.includes(id), null, id);
@@ -364,12 +371,12 @@ async function barSheet() {
 }
 function barLook() {
   const off = id => cfg.off.includes(id);
-  for (const id of ['add-table', 'add-img', 'paste', 'split', 'two']) $(id).hidden = off(id);
+  for (const id of ['add-note', 'add-table', 'add-img', 'paste', 'split', 'two']) $(id).hidden = off(id);
   $('zoom-in').hidden = $('zoom-out').hidden = off('zoom');
 }
 const tap_ = id => () => { $('sheet').close(''); $(id).click(); };
 $('rest').onclick = () => {
-  const row = ([id, name]) => { const t = TOOLS.some(x => x[0] === id), ic = t ? id : { 'add-table': 'table', 'add-img': 'img', paste: 'paste' }[id]; return el('button', { type: 'button', className: 'with', innerHTML: `<svg><use href="#i-${ic}"/></svg>`, onclick: t ? () => { $('sheet').close(''); pick(id); } : tap_(id) }, name); };
+  const row = ([id, name]) => { const t = TOOLS.some(x => x[0] === id), ic = t ? id : { 'add-note': 'posit', 'add-table': 'table', 'add-img': 'img', paste: 'paste' }[id]; return el('button', { type: 'button', className: 'with', innerHTML: `<svg><use href="#i-${ic}"/></svg>`, onclick: t ? () => { $('sheet').close(''); pick(id); } : tap_(id) }, name); };
   sheet({ title: 'Más', ok: null, near: true, cancel: 'Cerrar', body: [el('div', { className: 'list' }, ...BAR().filter(x => cfg.off.includes(x[0])).map(row))] });
 };
 // ---- Plantillas: una página, una imagen o un PDF tuyos como papel ----
@@ -430,7 +437,32 @@ $('trash').onclick = safe(async () => {
   await home();
 });
 const wipe = async nbs => { const ops = []; for (const n of nbs) { ops.push(['del', 'notebooks', n.id]); for (const p of await db.pagesOf(n.id)) ops.push(['del', 'pages', p.id]); } return ops; };
-$('folder-more').onclick = safe(() => folderMenu(subject(here)));
+$('folder-more').onclick = safe(async () => { if (subject(here)) return folderMenu(subject(here)); if (await menu('Todos los cuadernos', [['many', 'Seleccionar cuadernos']])) choose(); });
+// ---- Varios cuadernos a la vez ----
+function choose(...ids) { many = new Set(ids); drawHome(); }
+$('many-x').onclick = () => { many = null; drawHome(); };
+$('many-do').onclick = safe(async () => {
+  const L = books.filter(b => many?.has(b.id)), n = L.length, t = plural(n, 'cuaderno', 'cuadernos'), star = L.every(b => b.star), now = Date.now(); if (!n) return;
+  const m = await menu(t, [['fold', 'Cambiar de asignatura'], ['star', star ? 'Quitar de favoritos' : 'Añadir a favoritos'], ['dup', 'Duplicar'], ['pdf', 'Exportar en PDF'], ['del', 'Eliminar']]); if (!m) return;
+  if (m === 'fold') { const r = await sheet({ title: `Mover ${t}`, body: [folderPick(here)], ok: 'Mover' }); if (!r) return; await db.write(L.map(b => ['put', 'notebooks', { ...b, folderId: r.folderId, updated: now }])); toast(`${t} en ${subject(r.folderId).name}.`); }
+  if (m === 'star') await db.write(L.map(b => ['put', 'notebooks', { ...b, star: !star }]));
+  if (m === 'dup') { if (n > 1) hey('Duplicando…', 'load', 0); for (const b of L) await dupBook(b); toast(n > 1 ? `${t} duplicados.` : 'Cuaderno duplicado.'); }
+  if (m === 'pdf') {
+    const files = [], used = new Set();
+    for (const b of L) { let name = fileName(b.name); for (let k = 2; used.has(name.toLowerCase()); k++) name = `${fileName(b.name)} (${k})`; used.add(name.toLowerCase()); files.push(...await render(b, pagesOut(b, await db.pagesOf(b.id)), 'pdf', name)); }
+    if (!await handOver(files, 'pdf')) return; // si no se guarda, siguen elegidos
+  }
+  if (m === 'del') {
+    const names = L.slice(0, 6).map(b => el('li', { textContent: b.name })); if (n > 6) names.push(el('li', { textContent: `y ${n - 6} más` }));
+    if (!await sheet({ title: `¿Eliminar ${t}?`, art: true, wink: 'bin', text: n > 1 ? 'Irán a la papelera. Podrás recuperarlos durante 30 días.' : 'Irá a la papelera. Podrás recuperarlo durante 30 días.', body: [el('ul', {}, ...names)], ok: 'Eliminar', danger: true })) return;
+    await db.write(bin(L));
+  }
+  many = null; await home();
+});
+async function dupBook(b) {
+  const id = db.uid(), now = Date.now(), by = new Map((await db.pagesOf(b.id)).map(p => [p.id, p])), ps = b.pageIds.filter(i => by.has(i)).map(i => ({ ...by.get(i), id: db.uid(), nb: id }));
+  await db.write([['put', 'notebooks', { ...b, id, name: `${b.name} (copia)`, star: false, pageIds: ps.map(p => p.id), created: now, updated: now }], ...ps.map(p => ['put', 'pages', p])]);
+}
 $('shelf').onclick = safe(async () => { const id = await menu('Asignaturas archivadas', shelf.map(f => [f.id, f.name]), '', 'folder'); if (id) { here = id; $('search').value = ''; drawHome(); } });
 // Un trozo de una página, con su papel, a la escala k.
 async function piece(page, cv, k, x = 0, y = 0) {
@@ -450,7 +482,8 @@ async function doubtSheet(f) {
 }
 async function folderMenu(f) {
   const qs = doubts.filter(d => books.some(b => b.id === d.nb && b.folderId === f.id)).length;
-  const m = await menu(f.name, [...(qs ? [['qs', `Ver tus dudas (${qs})`]] : []), ['edit', 'Cambiar nombre o color'], ['arch', f.arch ? 'Sacar del archivo' : 'Archivar'], ['del', 'Eliminar asignatura']]);
+  const m = await menu(f.name, [...(qs ? [['qs', `Ver tus dudas (${qs})`]] : []), ['edit', 'Cambiar nombre o color'], ['arch', f.arch ? 'Sacar del archivo' : 'Archivar'], ...(books.some(b => b.folderId === f.id) ? [['many', 'Seleccionar cuadernos']] : []), ['del', 'Eliminar asignatura']]);
+  if (m === 'many') { here = f.id; setPref('folder', here); $('search').value = ''; return choose(); }
   if (m === 'qs' && await doubtSheet(f)) return;
   if (m === 'arch') { await db.put('folders', { ...f, arch: f.arch ? 0 : 1 }); if (!f.arch && here === f.id) here = null; hey(f.arch ? `${f.name} vuelve a estar a la vista.` : `${f.name} está archivada. La tienes abajo a la izquierda, en «Archivadas».`, f.arch ? 'unarch' : 'arch', 6000); }
   if (m === 'edit') {
@@ -485,15 +518,13 @@ $('new-nb').onclick = safe(async () => {
 });
 const blank = (nb, paper, w = D.A4[0], h = D.A4[1]) => ({ id: db.uid(), nb, w, h, paper, items: [] });
 async function bookMenu(b) {
-  const m = await menu(b.name, [['edit', 'Cambiar nombre, asignatura o color'], ['cover', 'Personalizar portada'], ['star', b.star ? 'Quitar de favoritos' : 'Añadir a favoritos'], ['dup', 'Duplicar'], ['pdf', 'Exportar'], ['old', 'Versiones anteriores'], ['del', 'Eliminar cuaderno']]);
+  const m = await menu(b.name, [['edit', 'Cambiar nombre, asignatura o color'], ['cover', 'Personalizar portada'], ['star', b.star ? 'Quitar de favoritos' : 'Añadir a favoritos'], ['dup', 'Duplicar'], ['pdf', 'Exportar'], ['old', 'Versiones anteriores'], ['many', 'Seleccionar varios'], ['del', 'Eliminar cuaderno']]);
   if (m === 'pdf') return exportSheet(b);
   if (m === 'cover') await coverSheet(b);
   if (m === 'old') await oldSheet(b);
   if (m === 'star') await db.put('notebooks', { ...b, star: !b.star });
-  if (m === 'dup') {
-    const id = db.uid(), now = Date.now(), by = new Map((await db.pagesOf(b.id)).map(p => [p.id, p])), ps = b.pageIds.filter(i => by.has(i)).map(i => ({ ...by.get(i), id: db.uid(), nb: id }));
-    await db.write([['put', 'notebooks', { ...b, id, name: `${b.name} (copia)`, star: false, pageIds: ps.map(p => p.id), created: now, updated: now }], ...ps.map(p => ['put', 'pages', p])]);
-  }
+  if (m === 'dup') await dupBook(b);
+  if (m === 'many') return choose(b.id);
   if (m === 'edit') {
     const r = await sheet({ title: 'Cuaderno', body: [field('Nombre', 'name', b.name), folderPick(b.folderId), colors(b.color)], ok: 'Guardar' });
     if (r) await db.put('notebooks', { ...b, name: r.name.trim() || b.name, folderId: r.folderId, color: r.color, updated: Date.now() });
@@ -521,16 +552,19 @@ async function oldSheet(b) {
 let openOld = null;
 // Exportar: todas las páginas, la que se está viendo, las marcadas o las que se elijan; en PDF o como imágenes.
 const FORMATS = [['pdf', 'PDF'], ['img', 'Imagen']];
+// Las páginas que salen: todas menos la que se añadió sola y sigue vacía.
+const pagesOut = (b, ps, now) => { const by = new Map(ps.map(p => [p.id, p])); return b.pageIds.filter(i => by.has(i) && (i === now || !by.get(i).auto || by.get(i).items.length)); };
 async function exportSheet(b, now) {
-  const by = new Map((await db.pagesOf(b.id)).map(p => [p.id, p])), all = b.pageIds.filter(i => by.has(i) && (i === now || !by.get(i).auto || by.get(i).items.length)), star = all.filter(i => by.get(i).star);
+  const ps = await db.pagesOf(b.id), by = new Map(ps.map(p => [p.id, p])), all = pagesOut(b, ps, now), star = all.filter(i => by.get(i).star);
   const opts = [['all', `Todas (${all.length})`], ...(now ? [['now', `Solo la ${all.indexOf(now) + 1}`]] : []), ...(star.length ? [['star', `Las marcadas (${star.length})`]] : []), ['some', 'Elegir páginas']];
   const r = await sheet({ title: 'Exportar', body: [choice('Formato', 'as', FORMATS, 'pdf'), ...(all.length > 1 ? [choice('Páginas', 'which', opts, 'all')] : [])], ok: 'Seguir' });
   if (!r) return;
   if (r.which === 'some') { if (nb?.id !== b.id) await openBook(b.id); picked = new Set(); pickAs = r.as; return overview(); }
   await doExport(b, r.which === 'now' ? [now] : r.which === 'star' ? star : all, r.as);
 }
-async function doExport(b, ids, as) {
-  const name = fileName(b.name), files = [], line = W('load');
+const doExport = async (b, ids, as) => handOver(await render(b, ids, as), as);
+async function render(b, ids, as, name = fileName(b.name)) {
+  const files = [], line = W('load');
   if (as === 'pdf') {
     toast('Preparando el PDF…', 0, false, line);
     files.push(new File([await F.exportPdf({ ...b, pageIds: ids }, (i, n) => toast(`Preparando el PDF: página ${i} de ${n}`, 0, false, line), p => cfg.num ? numberOf(p, b.pageIds.indexOf(p.id)) : '', cfg.num)], name + '.pdf', { type: 'application/pdf' }));
@@ -538,9 +572,12 @@ async function doExport(b, ids, as) {
     toast(ids.length > 1 ? `Preparando la imagen ${n + 1} de ${ids.length}` : 'Preparando la imagen…', 0, false, line);
     const p = await db.get('pages', id); if (p) files.push(new File([await pageImage(p, numberOf(p, b.pageIds.indexOf(id)))], b.board ? name + '.png' : `${name} - página ${b.pageIds.indexOf(id) + 1}.png`, { type: 'image/png' }));
   }
+  return files;
+}
+async function handOver(files, as) {
   $('toast').hidden = true;
   const sent = await offer(files, as === 'pdf' ? 'Elige «Guardar en Archivos» para dejarlo en el iPad o en iCloud Drive.' : 'Puedes guardarlo en Fotos o enviarlo.', 'export');
-  if (sent) { G.award('paquete'); praise(); }
+  if (sent) { G.award('paquete'); praise(); } return sent;
 }
 $('add-pdf').onclick = () => $('f-pdf').click();
 const take = inp => { const f = [...inp.files]; inp.value = ''; return f; };
@@ -876,7 +913,7 @@ let active = false; // true: el lado del marco
 const mine = {
   kind: () => kind(), item: () => edit?.item || sel?.item, restyle: p => restyle(p), steps: () => [past.length, future.length],
   undo: () => step(past, future, 'a'), redo: () => step(future, past, 'b'), clean: () => { endEdit(); unselect(); }, erased: () => erasedAt,
-  table: () => addTable(), images: f => addImages(f), text: t => addText(t), clip: () => pasteClip(), busy: () => !!draw,
+  table: () => addTable(), note: () => addNote(), images: f => addImages(f), text: t => addText(t), clip: () => pasteClip(), busy: () => !!draw,
   set: o => { ({ tool, style, smooth, wholeErase, onlyHl, pal } = o); Object.assign(size, o.size); Object.assign(color, o.color); },
   bare: on => setBare(on), turnBare: () => bare(), pick: t => pick(t), draw: () => drawTools(), hist: () => hist(), activate: on => activate(on),
   adopt: i => {
@@ -989,6 +1026,11 @@ sc.addEventListener('pointerdown', e => {
   if (e.pointerType === 'pen') { // el lápiz manda sobre la palma: ni un zoom ni un trazo del dedo lo dejan sin escribir
     if (draw && (draw.via || draw.type === 'touch')) endDraw(draw.type === 'touch');
     endPinch();
+  }
+  // El pósit se arrastra por su franja, con el dedo o el lápiz y con cualquier herramienta; si está elegido, con el dedo vale todo él.
+  if (v && !draw && !pinch && !sel?.held && !P.apAsk && e.button <= 0 && !(e.pointerType === 'touch' && Date.now() - penAt < 800)) {
+    const [x, y] = at(v, e), n = gripAt(v, x, y) || e.pointerType === 'touch' && !fingers && sel?.v === v && noteAt(v, x, y);
+    if (n && (gripAt(v, x, y) || noteOf(sel.items) === n)) { e.preventDefault(); endEdit(); if (noteOf(sel?.items) !== n) selectAny(v, D.noteGroup(v.page.items, n)); return (sel.b.querySelector('.move') || sel.b).onpointerdown(e); }
   }
   if (!v || tool === 'text' || draw || pinch || e.button > 0) return;
   if (e.pointerType === 'touch' && (!fingers || Date.now() - penAt < 800)) return;
@@ -1204,6 +1246,7 @@ sc.addEventListener('touchstart', e => {
   const pen = stylus(e);
   if (tool !== 'text' && (pen || draw?.type === 'pen' || Date.now() - penAt < 250 || (fingers && e.target.closest('.page') && !e.target.closest('button')))) e.preventDefault();
   const ts = onPages(e);
+  if (sel?.held) { e.preventDefault(); if (ts.length < 2 || Date.now() - penAt < 300) return; sel.stop?.(); } // se está arrastrando un pósit
   if (ts.length === 1) hold(false);
   if (ts.length === 2 && !pinch && !pen && draw?.type !== 'pen' && Date.now() - penAt > 300) { e.preventDefault(); if (draw) endDraw(true); startPinch(ts); }
 }, { passive: false });
@@ -1339,13 +1382,15 @@ let rsT; addEventListener('resize', () => { if (!nb || edit) return; clearTimeou
 
 // ---- Textos e imágenes ----
 const box = i => i.t === 't' ? [i.x, i.y, i.w, D.textHeight(i)] : [i.x, i.y, i.w, i.h];
+// El pósit cuya franja está en ese punto, con algo de margen para acertar con el dedo.
+const gripAt = (v, x, y) => v.page.items.findLast(n => n.t === 'n' && x > n.x && x < n.x + n.w && y > n.y - 8 / S && y < n.y + D.STRIP + 2 && noteAt(v, x, Math.max(y, n.y + 1)) === n);
 const noteAt = (v, x, y) => v.page.items.findLast(i => i.t === 'n' && D.onNote(i, x, y));
 const hit = (v, x, y) => { const hid = D.covers(v.page.items), f = t => v.page.items.findLast(i => { if (i.t !== t || hid(i, x, y)) return false; const [a, b, w, h] = box(i); return x > a - 6 && x < a + w + 6 && y > b - 6 && y < b + h + 6; }); return f('t') || f('i') || f('g'); };
 const CLONE = x => P.structuredClone(x), P = FRAME ? parent : window;
 sc.addEventListener('click', e => {
   if (e.target.closest('.sel,textarea,#add-page') || Date.now() - guideAt < 600) return;
   if (tool !== 'text') { const pe = e.target.closest('.page'), v = pe && views.find(x => x.el === pe); if (tool === 'lasso') unselect(); if (v && (tool === 'lasso' || !['mouse', 'pen'].includes(e.pointerType))) tapAtPage(v, ...at(v, e)); return; }
-  const was = !!(edit || sel); endEdit(); unselect();
+  const was = !!(edit || sel && !noteOf(sel.items)); endEdit(); unselect();
   const pe = e.target.closest('.page'), v = pe && views.find(x => x.el === pe); if (!v) return;
   const [x, y] = at(v, e), i = hit(v, x, y);
   if (i?.t === 't') return startEdit(v, i, v.page.items);
@@ -1443,7 +1488,7 @@ function selectAny(v, L) {
   if (L.length === 1 && !['s', 'k', 'q', 'n'].includes(L[0].t)) return select(v, L[0]);
   unselect();
   // Un pósit se mueve con lo que lleva encima. Con el lápiz en la mano se puede escribir dentro sin más, como en las tablas.
-  const note = noteOf(L), free = note && inking(), mv = free && el('button', { className: 'move', innerHTML: MOVE });
+  const note = noteOf(L), free = note && tool !== 'lasso', mv = free && el('button', { className: 'move', innerHTML: MOVE });
   const b = el('div', { className: free ? 'sel edit' : 'sel' }), g = el('span', { className: 'grip' }); b.append(el('div', {}, ...(mv ? [mv] : []), ...(note ? [el('button', { onclick: safe(noteColor) }, ...lab('color', 'Color'))] : []), ...selTools()), g);
   sel = { v, items: L, b }; v.el.append(b); placeSel(); drawTools();
   haul(mv || b, sel, false); note ? stretch(g, sel) : haul(g, sel, true);
@@ -1451,13 +1496,14 @@ function selectAny(v, L) {
 // ---- Pósits ----
 // Si lo elegido es un pósit con lo suyo, devuelve el pósit.
 const noteOf = L => L?.[0]?.t === 'n' && D.noteGroup(L, L[0]).length === L.length ? L[0] : null;
+$('add-note').onclick = () => target().note();
 function addNote() {
   if (draw) return; endEdit(); unselect();
   const v = here_(), was = v.page.items, { w: W, h: H } = v.page, r = v.el.getBoundingClientRect(), s = sc.getBoundingClientRect(), cy = ((Math.max(r.top, s.top) + Math.min(r.bottom, s.bottom)) / 2 - r.top) / S;
   const a = Math.min(150, W * .6, H * .6); let x = midX(v) - a / 2, y = Math.max(8, Math.min(H - a - 8, cy - a / 2));
   while (was.some(i => i.t === 'n' && Math.hypot(i.x - x, i.y - y) < 8) && x + a + 18 < W && y + a + 18 < H) { x += 18; y += 18; } // no justo encima de otro
   const c = pref('note', D.NOTES[0][0]), n = { t: 'n', x: r2(x), y: r2(y), w: r2(a), h: r2(a), c };
-  setItems(v, [...was, n]); commit(v, was); soon(v); if (!inking()) pick('lasso'); selectAny(v, [v.page.items.at(-1)]);
+  setItems(v, [...was, n]); commit(v, was); soon(v); if (!inking() && tool !== 'text') pick('lasso'); selectAny(v, [v.page.items.at(-1)]);
 }
 async function noteColor() {
   const h = sel, n = noteOf(h.items), c = await sheet({ title: 'Color del pósit', ok: null, cancel: 'Cerrar', near: true, body: [el('div', { className: 'swatches six' }, ...D.NOTES.map(([c, name]) => { const b = el('button', { value: c, ariaLabel: name }); b.style.setProperty('--c', c); if (c === n.c) b.setAttribute('aria-current', 'true'); return b; }))] });
@@ -1484,6 +1530,7 @@ function haul(handle, h, size) {
     e.preventDefault(); e.stopPropagation(); handle.setPointerCapture(e.pointerId); h.held = true;
     const v = h.v, [x0, y0, x1, y1] = D.boxOf(h.items), w = x1 - x0, H = y1 - y0, W = v.page.w, M = v.page.h, lift = el('canvas', { className: 'lift' });
     let dx = 0, dy = 0, k = 1, done = false;
+    h.stop = () => { handle.onpointermove = handle.onpointerup = handle.onpointercancel = h.stop = null; done = true; h.held = false; v.hide = null; lift.remove(); soon(v); if (sel === h) placeSel(); }; // se deja a medias: vuelve a su sitio
     const show = () => { h.b.style.left = (x0 + dx) * S + 'px'; h.b.style.top = (y0 + dy) * S + 'px'; h.b.style.width = w * k * S + 'px'; h.b.style.height = H * k * S + 'px'; };
     handle.onpointermove = m => {
       if (m.pointerId !== e.pointerId) return;
@@ -1494,7 +1541,7 @@ function haul(handle, h, size) {
     };
     handle.onpointerup = handle.onpointercancel = async u => {
       if (u.pointerId !== e.pointerId) return;
-      handle.onpointermove = handle.onpointerup = handle.onpointercancel = null; done = true;
+      handle.onpointermove = handle.onpointerup = handle.onpointercancel = h.stop = null; done = true;
       const was = v.page.items, moved = Math.hypot(dx, dy) * S > 2 || Math.abs(k - 1) > .005, map = new Map(h.items.map(i => [i, D.place(i, dx, dy, k, x0, y0)])); v.hide = null;
       // Un pósit movido queda encima de todo lo que ya hubiera en el sitio nuevo.
       if (moved) { setItems(v, h.items.some(i => i.t === 'n') ? [...was.filter(i => !map.has(i)), ...was.filter(i => map.has(i)).map(i => map.get(i))] : was.map(i => map.get(i) || i)); h.items = [...map.values()]; commit(v, was); }
@@ -1506,7 +1553,7 @@ function haul(handle, h, size) {
     h.b.prepend(lift); v.hide = new Set(h.items); soon(v);
   };
 }
-function unselect() { if (!sel) return; sel.b.remove(); sel = null; drawTools(); }
+function unselect() { if (!sel) return; const h = sel; sel = null; h.stop?.(); h.b.remove(); drawTools(); }
 function placeSel() {
   if (!sel) return;
   const q = sel.items && D.boxOf(sel.items), [x, y, w, h] = q ? [q[0], q[1], q[2] - q[0], q[3] - q[1]] : box(sel.item);
@@ -1637,16 +1684,18 @@ function movePage(from, to) {
   nb.pageIds = views.map(x => x.page.id); layout(); saveNb(); counter();
 }
 // La página eliminada se guarda 30 días en la papelera.
-async function delPage(v) {
-  const no = views.indexOf(v) + 1;
+async function delPages(L) {
+  const no = views.indexOf(L[0]) + 1, n = L.length;
+  if (views.length === n && n > 1) { await sheet({ title: 'Tiene que quedar una página', text: 'Deja al menos una sin elegir. El cuaderno entero se elimina desde la pantalla de inicio.', ok: null, cancel: 'Entendido' }); return false; }
   if (views.length === 1) { hey('Es la única página. Puedes eliminar el cuaderno desde la pantalla de inicio.', 'only'); return false; }
-  if (!await sheet({ title: `¿Eliminar la página ${no}?`, art: true, wink: 'bin', text: 'Irá a la papelera. Podrás recuperarla durante 30 días.', ok: 'Eliminar', danger: true })) return false;
-  io.unobserve(v.el); v.on = false; unpaint(v); v.el.remove(); views = views.filter(x => x !== v);
-  past = past.filter(h => h.id !== v.page.id && h.more?.id !== v.page.id); future = future.filter(h => h.id !== v.page.id && h.more?.id !== v.page.id);
-  nb.pageIds = views.map(x => x.page.id); layout();
-  dirty.set('p' + v.page.id, ['put', 'pages', { ...v.page, trash: Date.now(), at: no - 1 }]); saveNb(); hist(); counter();
+  if (!await sheet({ title: n > 1 ? `¿Eliminar ${n} páginas?` : `¿Eliminar la página ${no}?`, art: true, wink: 'bin', text: n > 1 ? `Son las páginas ${L.map(v => views.indexOf(v) + 1).join(', ')}. Irán a la papelera. Podrás recuperarlas durante 30 días.` : 'Irá a la papelera. Podrás recuperarla durante 30 días.', ok: 'Eliminar', danger: true })) return false;
+  const trash = Date.now(), ids = new Set(L.map(v => v.page.id)), keep = h => !ids.has(h.id) && !ids.has(h.more?.id);
+  for (const v of L) { dirty.set('p' + v.page.id, ['put', 'pages', { ...v.page, trash, at: views.indexOf(v) }]); io.unobserve(v.el); v.on = false; unpaint(v); v.el.remove(); }
+  views = views.filter(v => !ids.has(v.page.id)); past = past.filter(keep); future = future.filter(keep);
+  nb.pageIds = views.map(x => x.page.id); layout(); saveNb(); hist(); counter();
   return true;
 }
+const delPage = v => delPages([v]);
 const asTemplate = p => addTemplate({ w: p.w, h: p.h, paper: p.paper, tint: p.tint || '', ...(p.pdf ? { pdf: p.pdf } : {}), under: D.printed(p) }, nb.name);
 async function pageImage(page, n) {
   const p = page.inf ? D.crop(page) : page, k = p.inf ? Math.min(3, 8000 / Math.max(p.w, p.h), Math.sqrt(16e6 / (p.w * p.h))) : Math.min(3, 4000 / Math.max(p.w, p.h)), cv = el('canvas', { width: Math.round(p.w * k), height: Math.round(p.h * k) }), c = cv.getContext('2d');
@@ -1658,7 +1707,7 @@ async function pageImage(page, n) {
   return blob;
 }
 // Todas las páginas en pequeño: ir, marcar, mover, duplicar y eliminar.
-let starred = false, thumbs = null, picked = null, pickAs = 'pdf'; // picked: páginas elegidas para exportar
+let starred = false, thumbs = null, picked = null, pickAs = ''; // picked: páginas elegidas; pickAs: 'pdf' o 'img' si se eligen solo para exportar
 async function overview() {
   endEdit(); unselect(); thumbs?.disconnect();
   const d = $('over'), now = views.indexOf(here_()), list = views.map((v, i) => [v, i]).filter(([v]) => picked || !starred || v.page.star), todo = []; let working = false;
@@ -1681,9 +1730,10 @@ async function overview() {
     }) })));
   });
   const all = el('button', { onclick: () => { starred = !starred; overview(); } }, ...(starred ? lab('grid', 'Ver todas') : lab('star', 'Solo marcadas')));
+  const some = el('button', { onclick: () => { picked = new Set(); pickAs = ''; overview(); } }, ...lab('check', 'Seleccionar'));
   const top = d.scrollTop;
   if (picked) d.replaceChildren(pickBar(list.map(([v]) => v)), el('div', { className: 'tiles' }, ...tiles));
-  else d.replaceChildren(el('div', { className: 'bar' }, el('h2', { textContent: nb.name }), all, el('button', { className: 'main', onclick: () => { d.close(); addPage(views.length); } }, ...lab('plus', 'Añadir página')), el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar', onclick: () => d.close() })),
+  else d.replaceChildren(el('div', { className: 'bar' }, el('h2', { textContent: nb.name }), ...(views.length > 1 ? [some] : []), all, el('button', { className: 'main', onclick: () => { d.close(); addPage(views.length); } }, ...lab('plus', 'Añadir página')), el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar', onclick: () => d.close() })),
     el('div', { className: 'tiles' }, ...(tiles.length ? tiles : [el('p', { textContent: 'Todavía no has marcado ninguna página. Toca la estrella de una para marcarla.' }), ...wink(W('noStar'))])));
   if (d.open) d.scrollTop = top; else { d.showModal(); d.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' }); }
 }
@@ -1698,9 +1748,25 @@ function pickTile(v, i, go) {
 }
 function pickBar(list) {
   const title = el('h2'), every = el('button', { onclick: () => { picked = new Set(picked.size < list.length ? list.map(v => v.page.id) : []); overview(); } });
-  const ok = el('button', { className: 'main', onclick: safe(async () => { const ids = nb.pageIds.filter(i => picked.has(i)); $('over').close(); await flush(); await doExport(nb, ids, pickAs); }) }, ...lab('share', 'Exportar'));
+  const ok = !pickAs ? el('button', { className: 'main', onclick: safe(pagesMenu) }, ...lab('more', 'Opciones')) : el('button', { className: 'main', onclick: safe(async () => { const ids = nb.pageIds.filter(i => picked.has(i)); $('over').close(); await flush(); await doExport(nb, ids, pickAs); }) }, ...lab('share', 'Exportar'));
   const count = $('over').count = () => { title.textContent = picked.size ? `${picked.size} ${picked.size > 1 ? 'páginas elegidas' : 'página elegida'}` : 'Toca las páginas que quieras'; picked.size < list.length ? put(every, 'check', 'Todas') : put(every, 'x', 'Ninguna'); ok.disabled = !picked.size; };
-  count(); return el('div', { className: 'bar' }, title, every, ok, el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar', onclick: () => $('over').close() }));
+  count(); return el('div', { className: 'bar' }, title, every, ok, el('button', { className: 'icon', textContent: '×', ariaLabel: pickAs ? 'Cerrar' : 'Dejar de seleccionar', onclick: () => { if (pickAs) return $('over').close(); picked = null; overview(); } }));
+}
+// Lo que se puede hacer con varias páginas a la vez. Si se cancela, siguen elegidas.
+async function pagesMenu() {
+  const L = views.filter(v => picked.has(v.page.id)), n = L.length, t = plural(n, 'página', 'páginas'), star = L.every(v => v.page.star), own = L.filter(v => v.page.tpl || !v.page.pdf && !v.page.under); if (!n) return;
+  const m = await menu(t, [['pdf', 'Exportar'], ['star', star ? 'Quitar la marca' : 'Marcar'], ['dup', 'Duplicar'], ...(n < views.length ? [['move', 'Mover a otra posición']] : []), ...(own.length ? [['paper', 'Cambiar el papel']] : []), ['del', 'Eliminar']]); if (!m) return;
+  if (m === 'pdf') { const r = await sheet({ title: `Exportar ${t}`, body: [choice('Formato', 'as', FORMATS, 'pdf')], ok: 'Seguir' }); if (!r) return; const ids = L.map(v => v.page.id); $('over').close(); await flush(); return doExport(nb, ids, r.as); }
+  if (m === 'star') for (const v of L) { v.page = { ...v.page, star: star ? 0 : 1 }; save(v); }
+  if (m === 'dup') { let i = views.indexOf(L.at(-1)) + 1; for (const v of L) addPage(i++, { ...v.page, id: db.uid(), star: 0 }); }
+  if (m === 'move') {
+    const max = views.length - n + 1, r = await sheet({ title: `Mover ${t}`, body: [el('label', {}, `Posición de la primera, de 1 a ${max}`, el('input', { name: 'n', type: 'number', min: 1, max, value: Math.min(max, views.indexOf(L[0]) + 1), inputMode: 'numeric', required: true }))], ok: 'Mover' }); if (!r) return;
+    const rest = views.filter(v => !L.includes(v)); rest.splice(r.n - 1, 0, ...L); views = rest; for (const v of views) addBtn.before(v.el);
+    nb.pageIds = views.map(v => v.page.id); layout(); saveNb(); counter();
+  }
+  if (m === 'paper' && !await paperSheet(own[0], own)) return;
+  if (m === 'del' && !await delPages(L)) return;
+  picked = null; await overview();
 }
 $('page-no').onclick = safe(overview);
 
@@ -1724,14 +1790,13 @@ $('more').onclick = safe(async () => {
   endEdit(); unselect();
   const v = here_(), no = views.indexOf(v) + 1, lastTool = tool;
   const hand = ['fingers', fingers ? 'Dejar de escribir con el dedo' : 'Escribir también con el dedo'], off = HEAD.filter(([id]) => cfg.off.includes(id) && id !== 'zoom' && !(FRAME && id === 'split') && !(nb.board && id === 'two')).map(([id, t]) => [id, id === 'two' && two ? 'Ver una sola página' : t, '', tap_(id)]);
-  const extra = [['posit', 'Poner un pósit'], ['ask', 'Marcar una duda'], ['draft', 'Hoja de borrador'], ['scan', 'Escanear una hoja', '', () => $('f-scan').click()]];
+  const extra = [['ask', 'Marcar una duda'], ['draft', 'Hoja de borrador'], ['scan', 'Escanear una hoja', '', () => $('f-scan').click()]];
   if (nb.audio?.length) off.push(['audio', 'Grabaciones antiguas']);
   let m = await menu(nb.name, [...extra, ...off, ...(nb.board ? [['fit', 'Ver toda la pizarra'], ['paper', 'Cambiar el papel'], ['pdf', 'Exportar'], hand, ['clear', 'Borrar toda la pizarra']]
     : [['all', 'Ver todas las páginas'], ['page', `Opciones de la página ${no}`], ['pdf', 'Exportar'], ['fit', 'Ajustar al ancho'], hand])]);
   if (m === 'page') m = await menu(`Página ${no}`, [['add', 'Añadir página después'], ['star', v.page.star ? 'Quitar la marca' : 'Marcar esta página'], ...((v.page.pdf || v.page.under) && !v.page.tpl ? [] : [['paper', 'Cambiar el papel']]), ['tpl', 'Usar como plantilla'], ['clear', 'Borrar todo lo escrito'], ['del', 'Eliminar la página']]);
   if (!nb) return;
   if (m === 'ask') { pick('lasso'); P.apAsk = lastTool; hey('Rodea con el lápiz lo que no entiendas.', 'ask', 3500); }
-  if (m === 'posit') addNote();
   if (m === 'draft') P.apDraft();
   if (m === 'audio') await oldAudio();
   if (m === 'tpl') await asTemplate(v.page);
@@ -1743,13 +1808,16 @@ $('more').onclick = safe(async () => {
   if (m === 'fit' && nb.board) seeAll();
   else if (m === 'fit') { const r = sc.getBoundingClientRect(); zoom(fit(), r.left + r.width / 2, r.top); }
   if (m === 'fingers') { fingers = !fingers; setPref('fingers', fingers); fingers ? hey('Ahora el dedo también escribe. Usa dos dedos para hacer zoom.', 'fingers') : toast('El dedo vuelve a mover la página.'); }
-  if (m === 'paper') {
-    await loadTpls();
-    const r = await sheet({ title: 'Papel', body: [choice('Dibujo', 'paper', nb.board ? BOARD : papersWith(D.PAPERS), v.page.tpl ? 'tpl:' + v.page.tpl : v.page.paper), choice('Color', 'tint', D.TINTS, v.page.tint || ''), ...(nb.board ? [] : [choice('Aplicar a', 'to', [['one', 'Esta página'], ['all', 'Todo el cuaderno']], 'one')])], ok: 'Cambiar' });
-    if (r?.paper) for (const x of r.to === 'all' ? views : [v]) if (x.page.tpl || !x.page.pdf && !x.page.under) { x.page = repaper(x.page, r); x.bgK = 0; dropHd(x); if (nb.board) layout(); if (x.on) paint(x); save(x); }
-  }
+  if (m === 'paper') await paperSheet(v);
   if (m === 'del') await delPage(v);
 });
+// Con `L`, el papel cambia en esas páginas; si no, se pregunta si en esta o en todas.
+async function paperSheet(v, L) {
+    await loadTpls();
+    const r = await sheet({ title: 'Papel', body: [choice('Dibujo', 'paper', nb.board ? BOARD : papersWith(D.PAPERS), v.page.tpl ? 'tpl:' + v.page.tpl : v.page.paper), choice('Color', 'tint', D.TINTS, v.page.tint || ''), ...(nb.board || L ? [] : [choice('Aplicar a', 'to', [['one', 'Esta página'], ['all', 'Todo el cuaderno']], 'one')])], ok: 'Cambiar' });
+    if (r?.paper) for (const x of L || (r.to === 'all' ? views : [v])) if (x.page.tpl || !x.page.pdf && !x.page.under) { x.page = repaper(x.page, r); x.bgK = 0; dropHd(x); if (nb.board) layout(); if (x.on) paint(x); save(x); }
+    return r;
+}
 // Cambia el papel de una página. Si la plantilla tiene otro tamaño, lo escrito se ajusta a él.
 function repaper(p, { paper, tint }) {
   const t = tpls.find(t => 'tpl:' + t.id === paper); if (paper.startsWith('tpl:') && !t) return p;

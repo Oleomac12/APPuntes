@@ -246,3 +246,7 @@ dialog[open]{animation:in .15s ease-out}@keyframes in{from{opacity:0;transform:s
 #status:not(.bad){opacity:0}#status.busy{animation:late .2s 1.5s forwards}@keyframes late{to{opacity:1}}
 /* Versión 21: pósits */
 .swatches.six{grid-template-columns:repeat(6,44px);gap:10px;margin:4px 0 2px}#sheet.near:has(.six){width:auto}
+/* Versión 22: elegir varios cuadernos */
+#many-all{margin-left:auto}.many .open{opacity:.72}.many .open[aria-pressed=true]{opacity:1;outline:3px solid var(--accent);outline-offset:3px}
+.many .open[aria-pressed]::before{content:"";position:absolute;z-index:1;right:8px;bottom:8px;width:30px;height:30px;border-radius:50%;background:#0000008c;box-shadow:inset 0 0 0 2px #fff}
+.many .open[aria-pressed=true]::before{content:"✓";display:grid;place-items:center;background:var(--accent);color:var(--on);font:800 18px/1 system-ui;box-shadow:none}
