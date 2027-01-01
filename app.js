@@ -2,10 +2,15 @@ import * as db from './db.js';
 import * as D from './draw.js';
 import * as F from './files.js';
 import { GUIDE, VERSIONS } from './info.js';
+import { recognise, line } from './shapes.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const COVERS = ['#3f63e0', '#e5484d', '#f2a516', '#1f9d8b', '#8a4fd0', '#e0569b', '#3a3f55'];
+const PASTELS = ['#f7a8b8', '#f9b9a4', '#fbcf9d', '#fbe59a', '#dcec9f', '#b5e3a8', '#a3e0c4', '#9fdfe0', '#a5d4f5', '#aebff5', '#c6b3f2', '#e3b0ea',
+  '#fbd3dc', '#fcdccf', '#fde7cd', '#fdf2cc', '#edf6cf', '#daf1d3', '#d0f0e2', '#cfeff0', '#d2e9fa', '#d6dffa', '#e2d9f9', '#f1d7f4'];
+const VIVID = ['#e5232e', '#f2600c', '#f5a300', '#f7d000', '#7cc520', '#12a150', '#00a3a3', '#0091ea', '#2447d8', '#6a35d9', '#b427c9', '#e0218a',
+  '#000000', '#1c2140', '#4a5068', '#8a90a3', '#7a1620', '#7a3b0c', '#5e5208', '#0e4f2c', '#0b4a5e', '#14256e', '#43207f', '#701554'];
 const INKS = ['#1c2140', '#2447d8', '#d92d20', '#12805c', '#8a3fd1', '#e07a00'];
 const MARKS = ['#ffd60a', '#7ee04b', '#ff8fc0', '#62c8ff', '#ffa94d'];
 const pref = (k, d) => { try { return JSON.parse(localStorage.getItem('ap-' + k)) ?? d; } catch { return d; } };
@@ -14,22 +19,27 @@ const setPref = (k, v) => { try { localStorage.setItem('ap-' + k, JSON.stringify
 // Cuando hay dos cuadernos a la vez, el segundo es esta misma app dentro de un marco, con ?libro=…
 const FRAME = window !== window.top && new URLSearchParams(location.search).get('libro');
 if (FRAME) document.documentElement.classList.add('frame');
-const cfg = { undo2: true, hide4: true, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, ...pref('cfg', {}) };
+const cfg = { undo2: true, hide4: true, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, shapes: true, ...pref('cfg', {}) };
 
+// Imagen que acompaña a todos los avisos. Se carga al abrir para que salga al momento, también sin internet.
+new Image().src = 'aviso.jpg';
+const scene = () => el('img', { className: 'art', src: 'aviso.jpg', alt: '' });
+const WARN = /espacio|no se ha podido|no se ha guardado|todavía no se|micrófono|está vacía|internet|no se puede|única página|ningún otro cuaderno|no se ha pegado|ninguna imagen ni texto/i;
 let toastT;
-function toast(msg, ms = 4500) {
-  $('toast').textContent = msg; $('toast').hidden = false;
+function toast(msg, ms = 4500, bad = false) {
+  const art = bad || WARN.test(msg);
+  $('toast').replaceChildren(...(art ? [scene()] : []), el('span', { textContent: msg })); $('toast').classList.toggle('big', !!art); $('toast').hidden = false;
   clearTimeout(toastT); if (ms) toastT = setTimeout(() => { $('toast').hidden = true; }, ms);
 }
-const fail = e => { console.error(e); toast(/quota/i.test(e?.name) ? 'No queda espacio en el iPad. Libera espacio y vuelve a intentarlo.' : e?.message || 'Algo ha fallado.', 8000); };
+const fail = e => { console.error(e); toast(/quota/i.test(e?.name) ? 'No queda espacio en el iPad. Libera espacio y vuelve a intentarlo.' : e?.message || 'Algo ha fallado.', 8000, true); };
 const safe = f => (...a) => Promise.resolve().then(() => f(...a)).catch(fail);
 
 // ---- Ventanas ----
 // Devuelve los valores del formulario, o null si se cancela.
-function sheet({ title, text, body = [], ok = 'Aceptar', danger, cancel = 'Cancelar' }) {
+function sheet({ title, text, art, body = [], ok = 'Aceptar', danger, cancel = 'Cancelar' }) {
   return new Promise(done => {
     const d = $('sheet'), f = d.firstElementChild;
-    f.replaceChildren(el('h2', { textContent: title }), ...(text ? [el('p', { textContent: text })] : []), ...body);
+    f.replaceChildren(...(art ? [el('div', { className: 'scene' }, scene())] : []), el('h2', { textContent: title }), ...(text ? [el('p', { textContent: text })] : []), ...body);
     const no = el('button', { type: 'button', textContent: cancel, onclick: () => d.close('') });
     f.append(el('div', { className: 'row' }, no, ...(ok ? [el('button', { textContent: ok, value: 'ok', className: danger ? 'danger' : 'main' })] : [])));
     d.returnValue = '';
@@ -66,14 +76,22 @@ async function offer(blob, name, text) {
   return true;
 }
 const fileName = s => s.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'cuaderno';
+const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
 
 // ---- Inicio: asignaturas y cuadernos ----
-let folders = [], books = [], here = pref('folder', null);
+let folders = [], books = [], texts = [], here = pref('folder', null);
 const cmp = (a, b) => a.name.localeCompare(b.name, 'es', { numeric: true });
 async function home() {
-  [folders, books] = await Promise.all([db.all('folders'), db.all('notebooks')]);
+  const [fs, ns, ps] = await Promise.all([db.all('folders'), db.all('notebooks'), db.all('pages')]), live = new Set(ns.filter(n => !n.trash).map(n => n.id));
+  folders = fs.filter(f => !f.trash); books = ns.filter(n => !n.trash);
+  const gone = ns.length - books.length + ps.filter(p => p.trash && live.has(p.nb)).length;
+  $('trash').hidden = !gone; $('trash').textContent = `Papelera (${gone})`;
+  // Textos escritos con el teclado, para encontrarlos con el buscador.
+  const no = new Map(books.flatMap(b => b.pageIds.map((id, i) => [id, [b.id, i]])));
+  texts = ps.flatMap(p => p.trash || !no.has(p.id) ? [] : p.items.filter(i => i.t === 't').map(i => ({ nb: no.get(p.id)[0], n: no.get(p.id)[1], text: i.text })));
   folders.sort(cmp); books.sort(cfg.order === 'nombre' ? cmp : cfg.order === 'creado' ? (a, b) => b.created - a.created : (a, b) => b.updated - a.updated);
+  books.sort((a, b) => !!b.star - !!a.star);
   if (!folders.some(f => f.id === here)) here = null;
   drawHome();
 }
@@ -94,14 +112,15 @@ function drawHome() {
   $('folder-name').textContent = q ? 'Resultados' : f ? f.name : 'Todos los cuadernos';
   $('folder-more').hidden = !f || !!q;
   $('add-pdf').disabled = $('new-nb').disabled = !folders.length;
-  const show = books.filter(b => q ? b.name.toLocaleLowerCase('es').includes(q) : !here || b.folderId === here);
+  const found = new Map(); if (q) for (const t of texts) if (!found.has(t.nb) && t.text.toLocaleLowerCase('es').includes(q)) found.set(t.nb, t);
+  const show = books.filter(b => q ? b.name.toLocaleLowerCase('es').includes(q) || found.has(b.id) : !here || b.folderId === here);
   $('books').replaceChildren(...show.map(b => {
-    const o = el('button', { className: 'open', onclick: safe(() => openBook(b.id)) }, ...(b.isPdf ? [el('em', { textContent: 'PDF' })] : []));
+    const o = el('button', { className: 'open', onclick: once(() => openBook(b.id, found.get(b.id)?.n)) }, ...(b.star ? [el('i', { className: 'star', textContent: '★', ariaLabel: 'Favorito' })] : []), ...(b.isPdf ? [el('em', { textContent: 'PDF' })] : []));
     dress(o, b);
     const n = b.pageIds.length;
-    return el('div', { className: 'book' }, o, el('p', {}, `${n} ${n === 1 ? 'página' : 'páginas'}`, el('button', { className: 'icon', ariaLabel: 'Opciones de ' + b.name, innerHTML: '<svg><use href="#i-more"/></svg>', onclick: safe(() => bookMenu(b)) })));
+    return el('div', { className: 'book' }, o, el('p', {}, el('span', { textContent: found.has(b.id) ? `En la página ${found.get(b.id).n + 1}` : plural(n, 'página', 'páginas') }), el('button', { className: 'icon', ariaLabel: 'Opciones de ' + b.name, innerHTML: '<svg><use href="#i-more"/></svg>', onclick: safe(() => bookMenu(b)) })));
   }));
-  if (!show.length) $('books').append(el('div', { className: 'empty' }, ...(q ? [el('b', { textContent: 'No hay ningún cuaderno con ese nombre' })]
+  if (!show.length) $('books').append(el('div', { className: 'empty' }, ...(q ? [el('b', { textContent: 'No hay ningún cuaderno con ese nombre ni ese texto' })]
     : folders.length ? [el('b', { textContent: 'Aquí todavía no hay nada' }), 'Crea un cuaderno o añade un PDF.'] : [el('b', { textContent: 'Empieza por una asignatura' }), 'Crea la primera con «Nueva asignatura» y después añade cuadernos dentro.'])));
   const last = pref('backup', 0), newest = Math.max(0, ...books.map(b => b.updated)), days = Math.floor((Date.now() - last) / 864e5);
   const late = cfg.remind && books.length && newest > last && (!last || days >= cfg.remind);
@@ -126,7 +145,7 @@ function dress(o, b) {
 async function coverSheet(b) {
   const d = { color: b.color, cover: { ...b.cover } }, look = el('div', { className: 'open' }), show = () => dress(look, { ...b, ...d });
   const pick = (label, name, opts, value, set) => { const e = choice(label, name, opts, value); e.onchange = x => { set(x.target.value); show(); }; return e; };
-  const cols = pick('Color', 'color', COVERS.map(c => [c, '', c]), b.color, v => { d.color = v; });
+  const cols = pick('Color', 'color', [...COVERS, ...PASTELS.slice(0, 12)].map(c => [c, '', c]), b.color, v => { d.color = v; });
   const own = el('input', { type: 'color', value: b.color, ariaLabel: 'Otro color', oninput: e => { d.color = e.target.value; cols.querySelectorAll('[type=radio]').forEach(r => { r.checked = false; }); show(); } });
   cols.lastChild.append(el('label', { className: 'wheel' }, own, el('span')));
   const photo = el('button', { type: 'button' }), word = () => { photo.textContent = d.cover.img ? 'Quitar la foto' : 'Poner una foto'; };
@@ -155,6 +174,7 @@ async function prefs(tab = 'ajustes') {
       group('Escribir',
         sw('Escribir también con el dedo', 'Si está apagado, el dedo mueve la página.', fingers, v => { fingers = v; setPref('fingers', v); }),
         sw('La goma borra trazos enteros', 'Si está apagado, borra solo lo que toca.', wholeErase, v => { wholeErase = v; setPref('whole', v); }),
+        sw('Formas perfectas', 'Dibuja una forma y deja el lápiz quieto un momento.', cfg.shapes, v => setCfg('shapes', v)),
         list('Papel de los cuadernos nuevos', '', D.PAPERS, pref('paper', 'rayado'), v => setPref('paper', v))),
       group('Gestos',
         sw('Deshacer con dos dedos', 'Dos toques seguidos.', cfg.undo2, v => setCfg('undo2', v)),
@@ -190,6 +210,23 @@ $('new-folder').onclick = safe(async () => {
   const f = { id: db.uid(), name: r.name.trim() || 'Asignatura', color: r.color, created: Date.now() };
   await db.put('folders', f); here = f.id; setPref('folder', here); await home();
 });
+const bin = nbs => { const trash = Date.now(); return nbs.map(n => ['put', 'notebooks', { ...n, trash }]); };
+$('trash').onclick = safe(async () => {
+  const [fs, ns, ps] = await Promise.all([db.all('folders'), db.all('notebooks'), db.all('pages')]), by = new Map(ns.map(n => [n.id, n])), days = t => plural(Math.max(1, 30 - Math.floor((Date.now() - t) / 864e5)), 'día', 'días');
+  const m = await menu('Papelera', [...ns.filter(n => n.trash).sort((a, b) => b.trash - a.trash).map(n => ['n' + n.id, `${n.name} · quedan ${days(n.trash)}`]),
+    ...ps.filter(p => p.trash && by.get(p.nb) && !by.get(p.nb).trash).sort((a, b) => b.trash - a.trash).map(p => ['p' + p.id, `Página de ${by.get(p.nb).name} · quedan ${days(p.trash)}`]), ['all', 'Vaciar la papelera', 'danger']]);
+  if (!m) return;
+  if (m === 'all') { if (await sheet({ title: '¿Vaciar la papelera?', art: true, text: 'Se borrará todo lo que hay en ella. No se puede deshacer.', ok: 'Vaciar', danger: true })) await db.purge(Infinity); return home(); }
+  const id = m.slice(1), n = m[0] === 'n' && by.get(id), p = m[0] === 'p' && ps.find(x => x.id === id);
+  const a = await menu(n ? n.name : 'Página eliminada', [['back', 'Recuperar'], ['del', 'Eliminar para siempre', 'danger']]);
+  if (a === 'back') {
+    const { trash, at, ...x } = n || p;
+    if (n) { const f = fs.find(f => f.id === n.folderId), ops = [['put', 'notebooks', x]]; if (f?.trash) { const { trash, ...g } = f; ops.push(['put', 'folders', g]); } await db.write(ops); }
+    else { const b = by.get(p.nb), ids = [...b.pageIds]; ids.splice(Math.min(at ?? ids.length, ids.length), 0, id); await db.write([['put', 'pages', x], ['put', 'notebooks', { ...b, pageIds: ids, updated: Date.now() }]]); }
+    toast(n ? 'Cuaderno recuperado.' : `Página recuperada en ${by.get(p.nb).name}.`);
+  } else if (a === 'del' && await sheet({ title: '¿Eliminar para siempre?', art: true, text: 'No se puede deshacer.', ok: 'Eliminar', danger: true })) await db.write(n ? await wipe([n]) : [['del', 'pages', id]]);
+  await home();
+});
 const wipe = async nbs => { const ops = []; for (const n of nbs) { ops.push(['del', 'notebooks', n.id]); for (const p of await db.pagesOf(n.id)) ops.push(['del', 'pages', p.id]); } return ops; };
 $('folder-more').onclick = safe(() => folderMenu(folders.find(x => x.id === here)));
 async function folderMenu(f) {
@@ -202,32 +239,37 @@ async function folderMenu(f) {
     const n = inside.length, names = inside.slice(0, 6).map(b => el('li', { textContent: b.name }));
     if (n > 6) names.push(el('li', { textContent: `y ${n - 6} más` }));
     const r = await sheet({
-      title: n ? `¡Atención! ${f.name} no está vacía` : `¿Eliminar ${f.name}?`,
-      text: n ? `Si la eliminas, ${n === 1 ? 'se borrará también este cuaderno' : `se borrarán también estos ${n} cuadernos`} con todo lo escrito. No se puede deshacer.` : 'No tiene ningún cuaderno dentro.',
+      art: true, title: n ? `¡Atención! ${f.name} no está vacía` : `¿Eliminar ${f.name}?`,
+      text: n ? `Si la eliminas, ${n === 1 ? 'irá también a la papelera este cuaderno' : `irán también a la papelera estos ${n} cuadernos`}. Podrás recuperarlos durante 30 días.` : 'No tiene ningún cuaderno dentro.',
       body: n ? [el('ul', {}, ...names)] : [], ok: n ? 'Eliminar todo' : 'Eliminar', danger: true
     });
-    if (r) await db.write([['del', 'folders', f.id], ...await wipe(inside)]);
+    if (r) await db.write([n ? ['put', 'folders', { ...f, trash: Date.now() }] : ['del', 'folders', f.id], ...bin(inside)]);
   }
   await home();
 }
 $('new-nb').onclick = safe(async () => {
   const color = folders.find(f => f.id === here)?.color || COVERS[0];
-  const r = await sheet({ title: 'Nuevo cuaderno', body: [field('Nombre', 'name'), folderPick(here), choice('Papel', 'paper', D.PAPERS, pref('paper', 'rayado')), colors(color)], ok: 'Crear' });
+  const r = await sheet({ title: 'Nuevo cuaderno', body: [field('Nombre', 'name'), folderPick(here), choice('Papel', 'paper', D.PAPERS, pref('paper', 'rayado')), choice('Color del papel', 'tint', D.TINTS, pref('tint', '')), choice('Hoja', 'turn', [['v', 'Vertical'], ['h', 'Horizontal']], 'v'), colors(color)], ok: 'Crear' });
   if (!r) return;
-  setPref('paper', r.paper);
-  const now = Date.now(), id = db.uid(), p = blank(id, r.paper);
+  setPref('paper', r.paper); setPref('tint', r.tint);
+  const now = Date.now(), id = db.uid(), p = { ...blank(id, r.paper, ...(r.turn === 'h' ? [...D.A4].reverse() : D.A4)), ...(r.tint ? { tint: r.tint } : {}) };
   await db.write([['put', 'notebooks', { id, folderId: r.folderId, name: r.name.trim() || 'Cuaderno', color: r.color, paper: r.paper, pageIds: [p.id], created: now, updated: now }], ['put', 'pages', p]]);
   await openBook(id);
 });
 const blank = (nb, paper, w = D.A4[0], h = D.A4[1]) => ({ id: db.uid(), nb, w, h, paper, items: [] });
 async function bookMenu(b) {
-  const m = await menu(b.name, [['edit', 'Cambiar nombre, asignatura o color'], ['cover', 'Personalizar portada'], ['pdf', 'Exportar a PDF'], ['del', 'Eliminar cuaderno']]);
+  const m = await menu(b.name, [['edit', 'Cambiar nombre, asignatura o color'], ['cover', 'Personalizar portada'], ['star', b.star ? 'Quitar de favoritos' : 'Añadir a favoritos'], ['dup', 'Duplicar'], ['pdf', 'Exportar a PDF'], ['del', 'Eliminar cuaderno']]);
   if (m === 'pdf') return doExport(b);
   if (m === 'cover') await coverSheet(b);
+  if (m === 'star') await db.put('notebooks', { ...b, star: !b.star });
+  if (m === 'dup') {
+    const id = db.uid(), now = Date.now(), by = new Map((await db.pagesOf(b.id)).map(p => [p.id, p])), ps = b.pageIds.filter(i => by.has(i)).map(i => ({ ...by.get(i), id: db.uid(), nb: id }));
+    await db.write([['put', 'notebooks', { ...b, id, name: `${b.name} (copia)`, star: false, pageIds: ps.map(p => p.id), created: now, updated: now }], ...ps.map(p => ['put', 'pages', p])]);
+  }
   if (m === 'edit') {
     const r = await sheet({ title: 'Cuaderno', body: [field('Nombre', 'name', b.name), folderPick(b.folderId), colors(b.color)], ok: 'Guardar' });
     if (r) await db.put('notebooks', { ...b, name: r.name.trim() || b.name, folderId: r.folderId, color: r.color, updated: Date.now() });
-  } else if (m === 'del' && await sheet({ title: `¿Eliminar ${b.name}?`, text: 'Se borrará todo lo escrito en él. No se puede deshacer.', ok: 'Eliminar', danger: true })) await db.write(await wipe([b]));
+  } else if (m === 'del' && await sheet({ title: `¿Eliminar ${b.name}?`, art: true, text: 'Irá a la papelera. Podrás recuperarlo durante 30 días.', ok: 'Eliminar', danger: true })) await db.write(bin([b]));
   await home();
 }
 async function doExport(b) {
@@ -247,7 +289,7 @@ $('f-pdf').onchange = safe(async () => {
     toast(`Añadiendo ${f.name}…`, 0);
     try { await F.importPdf(f, to, folders.find(x => x.id === to).color); } catch (e) { console.error(e); errs.push(`${f.name}: ${e.message}`); }
   }
-  errs.length ? toast(errs.join(' '), 9000) : toast(files.length > 1 ? 'PDF añadidos' : 'PDF añadido');
+  errs.length ? toast(errs.join(' '), 9000, true) : toast(files.length > 1 ? 'PDF añadidos' : 'PDF añadido');
   await home();
 });
 $('do-backup').onclick = safe(async () => {
@@ -271,9 +313,11 @@ $('f-bak').onchange = safe(async () => {
 let nb = null, views = [], S = 1, past = [], future = [], sel = null, edit = null, draw = null, io = null;
 let tool = 'pen', fingers = pref('fingers', false), wholeErase = pref('whole', true), smooth = [100, 70, 50].find(x => pref('smooth2', 50) >= x) || 50;
 let two = pref('two', false), touched = null; // touched: última página usada, para saber cuál de las dos que se ven es la actual
-const size = { pen: 1.6, hl: 14, er: 8, text: 16, tab: 1.2, ...pref('size', {}) }, color = { pen: INKS[0], hl: MARKS[0], text: INKS[0], tab: INKS[0], ...pref('color', {}) };
-const SIZES = { pen: [.9, 1.6, 2.8, 5, 8], hl: [8, 14, 22, 32], er: [4, 8, 18], text: [12, 16, 22, 32], tab: [.7, 1.2, 2] };
-const TOOLS = [['pen', 'Bolígrafo'], ['hl', 'Subrayador'], ['er', 'Goma'], ['text', 'Texto con teclado'], ['sel', 'Mover imágenes, tablas y textos']];
+const size = { pen: 1.6, hl: 14, er: 8, text: 16, ...pref('size', {}) }, color = { pen: INKS[0], hl: MARKS[0], text: INKS[0], tape: PASTELS[3], ...pref('color', {}) };
+const SIZES = { pen: [.9, 1.6, 2.8, 5, 8], hl: [8, 14, 22, 32], er: [4, 8, 18], text: [12, 16, 22, 32], tab: [.9, 1.6, 2.8, 5, 8] };
+let style = pref('style', 'pluma'); // trazo del bolígrafo: con presión, uniforme o discontinuo
+const STYLES = [['pluma', 'Trazo con presión'], ['boli', 'Trazo uniforme'], ['raya', 'Trazo discontinuo']];
+const TOOLS = [['pen', 'Bolígrafo'], ['hl', 'Subrayador'], ['er', 'Goma'], ['text', 'Texto con teclado'], ['lasso', 'Lazo para seleccionar'], ['tape', 'Cinta para tapar'], ['laser', 'Puntero láser']];
 // Paleta: los últimos colores usados. Uno nuevo ocupa el sitio del que lleva más tiempo sin usarse; los demás no se mueven.
 // Los colores de serie solo rellenan los huecos mientras no haya bastantes usados.
 let pal = pref('pal', null);
@@ -298,18 +342,18 @@ async function seedColors() {
 const inking = () => tool === 'pen' || tool === 'hl' || tool === 'er';
 const view = id => views.find(v => v.page.id === id);
 
-async function openBook(id) {
+async function openBook(id, page) {
   const b = await db.get('notebooks', id), by = new Map((await db.pagesOf(id)).map(p => [p.id, p]));
   nb = { ...b, pageIds: b.pageIds.filter(i => by.has(i)) };
   past = []; future = []; sel = edit = draw = touched = null;
-  $('home').hidden = true; $('editor').hidden = false; $('editor').classList.remove('bare');
+  $('home').hidden = true; $('editor').hidden = false; $('editor').classList.remove('bare'); document.body.classList.remove('clear');
   $('nb-name').textContent = nb.name; $('status').textContent = ''; $('status').className = '';
   io?.disconnect();
   io = new IntersectionObserver(es => { for (const e of es) { const v = views.find(x => x.el === e.target); if (!v) continue; v.on = e.isIntersecting; v.on ? paint(v) : unpaint(v); } }, { root: $('scroll'), rootMargin: '60% 0px' });
   views = nb.pageIds.map(i => mk(by.get(i)));
   $('pages').replaceChildren(...views.map(v => v.el), addBtn);
   S = fit(); layout(); $('scroll').scrollTo(0, 0);
-  const go = cfg.resume && views[pref('pos', {})[id] || 0]; if (go && go !== views[0]) go.el.scrollIntoView({ block: 'start' });
+  const go = views[page ?? (cfg.resume && pref('pos', {})[id] || 0)]; if (go && go !== views[0]) go.el.scrollIntoView({ block: 'start' });
   for (const v of views) io.observe(v.el);
   drawTools(); counter(); stayAwake();
   if (!FRAME) { if (!tabs.includes(id)) tabs = [...tabs, id].slice(-8); await drawTabs(); }
@@ -331,7 +375,7 @@ async function closeBook() {
 let tabs = pref('tabs', []), busy = false, side = null;
 const once = f => safe(async (...a) => { if (busy) return; busy = true; try { await f(...a); } finally { busy = false; } });
 async function drawTabs() {
-  const all = new Map((await db.all('notebooks')).map(b => [b.id, b]));
+  const all = new Map((await db.all('notebooks')).filter(b => !b.trash).map(b => [b.id, b]));
   tabs = tabs.filter(t => all.has(t)); setPref('tabs', tabs);
   $('tabs').replaceChildren(...tabs.map(t => {
     const b = all.get(t), on = t === nb?.id, e = el('div', {}, el('button', { textContent: b.name, onclick: once(() => goTo(t)) }), el('button', { className: 'icon', textContent: '×', ariaLabel: `Cerrar ${b.name}`, onclick: once(() => closeTab(t)) }));
@@ -350,7 +394,7 @@ async function closeTab(id) {
   tabs = tabs.filter(t => t !== id); setPref('tabs', tabs); await drawTabs();
 }
 async function bookPick(title, skip) {
-  const [fs, bs] = await Promise.all([db.all('folders'), db.all('notebooks')]), list = bs.filter(b => !skip.includes(b.id)).sort((a, b) => b.updated - a.updated);
+  const [fs, bs] = await Promise.all([db.all('folders'), db.all('notebooks')]), list = bs.filter(b => !b.trash && !skip.includes(b.id)).sort((a, b) => b.updated - a.updated);
   if (!list.length) { toast('No tienes ningún otro cuaderno.'); return null; }
   const name = new Map(fs.map(f => [f.id, f.name]));
   return menu(title, list.map(b => [b.id, `${b.name} · ${name.get(b.folderId) || ''}`]));
@@ -369,7 +413,7 @@ function reflow(change) {
 }
 $('split').onclick = once(async () => {
   if (side) return void await closeSide();
-  const id = await bookPick('Abrir al lado', [nb.id]); if (!id || !nb) return;
+  const id = await bookPick('Abrir al lado', [nb.id, rec?.nb]); if (!id || !nb) return;
   const f = el('iframe', { title: 'Segundo cuaderno', src: './?libro=' + encodeURIComponent(id), allow: 'clipboard-read; clipboard-write; web-share; screen-wake-lock' });
   side = { id, f }; $('split').setAttribute('aria-pressed', true);
   reflow(() => { document.body.append(f); document.body.classList.add('split'); });
@@ -378,9 +422,10 @@ async function closeSide() {
   if (!side) return true;
   const w = side.f.contentWindow;
   if (w?.apClose && !await w.apClose()) { toast('El otro cuaderno todavía no se ha guardado.', 8000); return false; }
-  const f = side.f; side = null; $('split').setAttribute('aria-pressed', false);
+  const f = side.f; activate(false); side = null; $('split').setAttribute('aria-pressed', false);
   const change = () => { f.remove(); document.body.classList.remove('split'); };
   nb ? reflow(change) : change();
+  if (nb) drawTools();
   return true;
 }
 window.apCloseSide = once(closeSide);
@@ -389,7 +434,7 @@ if (FRAME) { window.apClose = closeBook; $('close-side').hidden = false; $('clos
 // Pantalla encendida mientras hay un cuaderno abierto, si está activado en Ajustes.
 let lock = null;
 function stayAwake() {
-  const want = cfg.awake && nb && !document.hidden;
+  const want = (cfg.awake || rec) && nb && !document.hidden;
   if (want && !lock) navigator.wakeLock?.request('screen').then(l => { lock = l; l.onrelease = () => { lock = null; }; if (!nb) l.release(); }).catch(() => {});
   if (!want && lock) lock.release().catch(() => {});
 }
@@ -450,7 +495,7 @@ function inkTo(cv, where, v, pics, area) {
     g.beginPath(); g.rect(X, Y, W, H); g.clip(); g.clearRect(X, Y, W, H); area = [X / k + x, Y / k + y, (X + W) / k + x, (Y + H) / k + y];
   } else g.clearRect(0, 0, cv.width, cv.height);
   aim(g, where);
-  D.drawItems(g, v.page.items, pics, edit?.v === v ? edit.item : null, area || full);
+  D.drawItems(g, v.page.items, pics, v.hide || (edit?.v === v ? new Set([edit.item]) : null), area || full);
   g.restore();
 }
 function unpaint(v) {
@@ -513,7 +558,7 @@ function commit(v, before) {
   past.push({ id: v.page.id, a: before, b: v.page.items }); if (past.length > 200) past.shift();
   future = []; save(v); hist();
 }
-function hist() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
+function hist() { if (FRAME) return parent.ap.hist(); const [p, f] = target().steps(); $('undo').disabled = !p; $('redo').disabled = !f; }
 function step(from, to, key) {
   if (draw) return; // a mitad de un trazo no se deshace nada
   endEdit(); unselect();
@@ -525,34 +570,65 @@ function step(from, to, key) {
   const r = v.el.getBoundingClientRect(), s = $('scroll').getBoundingClientRect();
   if (r.bottom < s.top || r.top > s.bottom) v.el.scrollIntoView({ block: 'center' });
 }
-$('undo').onclick = () => step(past, future, 'a');
-$('redo').onclick = () => step(future, past, 'b');
+$('undo').onclick = () => target().undo();
+$('redo').onclick = () => target().redo();
 
 // ---- Barra de herramientas ----
-const kind = () => { const i = edit?.item || sel?.item; return i?.t === 't' ? 'text' : i?.t === 'g' && tool === 'sel' ? 'tab' : tool === 'sel' ? null : tool; };
+// Con dos cuadernos a la vez hay una sola barra, la del principal. Cada lado ofrece estas funciones y la barra actúa
+// sobre el lado que se tocó por última vez; herramienta, colores y grosores son los mismos en los dos.
+let active = false; // true: el lado del marco
+const mine = {
+  kind: () => kind(), item: () => edit?.item || sel?.item, restyle: p => restyle(p), steps: () => [past.length, future.length],
+  undo: () => step(past, future, 'a'), redo: () => step(future, past, 'b'), clean: () => { endEdit(); unselect(); }, erased: () => erasedAt,
+  table: () => addTable(), images: f => addImages(f), text: t => addText(t), clip: () => pasteClip(), busy: () => !!draw,
+  set: o => { ({ tool, style, smooth, wholeErase, pal } = o); Object.assign(size, o.size); Object.assign(color, o.color); },
+  bare: on => setBare(on), turnBare: () => bare(), pick: t => pick(t), draw: () => drawTools(), hist: () => hist(), activate: on => activate(on)
+};
+window.ap = mine;
+const other = () => side?.f.contentWindow?.ap, target = () => active && other() || mine, sides = () => [mine, other()].filter(Boolean);
+function activate(on) {
+  if (!side) on = false;
+  document.body.classList.toggle('at-side', on); if (active === on) return;
+  (active ? other() : mine)?.clean(); active = on; drawTools();
+}
+const kind = () => { const i = edit?.item || sel?.item; return i?.t === 't' ? 'text' : i?.t === 'g' && tool === 'lasso' ? 'tab' : tool === 'lasso' ? sel?.items ? 'mix' : null : tool === 'laser' ? null : tool; };
 function drawTools() {
+  if (FRAME) return parent.ap.draw();
+  other()?.set({ tool, style, smooth, wholeErase, pal, size, color });
+  const T = target();
   const press = (b, on) => { b.setAttribute('aria-pressed', on); b.onpointerdown = e => e.preventDefault(); return b; };
   // Estos botones no se vuelven a crear: puede haber un dedo apoyado en uno.
   if (!$('tool-list').firstChild) $('tool-list').append(...TOOLS.map(([t, label]) => { const b = el('button', { className: 'icon', ariaLabel: label, title: label, innerHTML: `<svg><use href="#i-${t}"/></svg>`, onclick: () => pick(t) }); b.dataset.t = t; return b; }));
   for (const b of $('tool-list').children) press(b, b.dataset.t === tool);
-  const k = kind(), it = edit?.item || sel?.item;
+  const k = T.kind(), it = T.item();
   $('sizes').replaceChildren(...(SIZES[k] || []).map((s, i) => {
     const u = el(k === 'text' ? 'span' : 'u');
     if (k === 'text') { u.textContent = 'A'; u.style.fontSize = 13 + i * 5 + 'px'; } else u.style.width = u.style.height = 5 + i * 5 + 'px';
-    return press(el('button', { ariaLabel: `Tamaño ${i + 1}`, onclick: () => { size[k] = s; setPref('size', size); restyle({ size: s }); drawTools(); } }, u), s === (it?.size || size[k]));
+    return press(el('button', { ariaLabel: `Tamaño ${i + 1}`, onclick: () => { if (k !== 'tab') { size[k] = s; setPref('size', size); } T.restyle({ size: s }); drawTools(); } }, u), s === (it?.size || size[k]));
   }));
   if (k === 'er') $('sizes').append(press(el('button', { textContent: 'Trazo entero', className: 'word', onclick: () => { wholeErase = !wholeErase; setPref('whole', wholeErase); drawTools(); } }), wholeErase));
   const list = k && k !== 'er' ? (pal || fresh())[palette(k)].map(x => x.c) : [], now = it?.c || color[k];
-  const setC = c => { color[k] = c; useColor(k, c); setPref('color', color); restyle({ c }); drawTools(); };
+  const setC = c => { if (k !== 'tab' && k !== 'mix') { color[k] = c; setPref('color', color); } useColor(k, c); T.restyle({ c }); drawTools(); };
   $('colors').replaceChildren(...list.map(c => { const b = press(el('button', { ariaLabel: 'Color ' + c, onclick: () => setC(c) }), c === now); b.style.setProperty('--c', c); return b; }));
-  if (list.length) { const l = el('label', { ariaLabel: 'Otro color' }, el('input', { type: 'color', value: now, onchange: e => setC(e.target.value) })); l.setAttribute('aria-pressed', !list.includes(now)); $('colors').append(l); }
+  if (list.length) $('colors').append(press(el('button', { className: 'wheel', ariaLabel: 'Más colores', onclick: safe(async () => { const c = await colorSheet(now); if (c) setC(c); }) }), !!now && !list.includes(now)));
   $('smooths').replaceChildren(...(k === 'pen' || k === 'hl' ? [50, 70, 100] : []).map(n => press(el('button', { textContent: n + '%', ariaLabel: `Suavidad ${n} %`, onclick: () => { smooth = n; setPref('smooth2', n); drawTools(); } }), n === smooth)));
+  const st = STYLES.findIndex(x => x[0] === style);
+  $('styles').replaceChildren(...(k === 'pen' ? [el('button', { className: 'icon', ariaLabel: `${STYLES[st][1]}. Tocar para cambiar`, innerHTML: `<svg><use href="#i-${style}"/></svg>`, onclick: () => { const n = STYLES[(st + 1) % 3]; style = n[0]; setPref('style', style); drawTools(); toast(n[1], 1500); } })]
+    : k === 'text' ? [press(el('button', { className: 'icon', textContent: 'N', ariaLabel: 'Negrita', style: 'font-weight:800', onclick: () => { const b = it ? !it.b : !bold; if (!it) bold = b; T.restyle({ b: b ? 1 : 0 }); drawTools(); } }), it ? !!it.b : bold)] : []));
   $('options').hidden = !k;
   hist();
 }
+let bold = false;
+// Colores pastel, vivos o cualquiera.
+async function colorSheet(now) {
+  const d = $('sheet'), grid = (t, list) => [el('p', { textContent: t }), el('div', { className: 'swatches' }, ...list.map(c => { const b = el('button', { value: c, ariaLabel: 'Color ' + c }); b.style.setProperty('--c', c); if (c === now) b.setAttribute('aria-current', 'true'); return b; }))];
+  const own = el('input', { type: 'color', value: now || '#000000', ariaLabel: 'Elegir otro color', onchange: e => d.close(e.target.value) });
+  const r = await sheet({ title: 'Colores', ok: null, cancel: 'Cerrar', body: [...grid('Pastel', PASTELS), ...grid('Vivos y oscuros', VIVID), el('label', { className: 'any' }, 'Cualquier otro', own)] });
+  return /^#[0-9a-f]{6}$/i.test(r || '') ? r : null;
+}
 // Con el lápiz o la palma apoyados en la pantalla, Safari no envía el «clic» de un segundo dedo.
 // Por eso la barra responde al levantar el dedo y descarta el clic que pueda llegar después.
-// Imagen, pegar y «Otro color» necesitan el clic de verdad.
+// Imagen y pegar necesitan el clic de verdad.
 let tapAt = 0, erasedAt = 0;
 $('tools').addEventListener('pointerdown', e => {
   const b = e.target.closest('button');
@@ -561,7 +637,7 @@ $('tools').addEventListener('pointerdown', e => {
   const back = b.dataset.t === 'er' && tool !== 'er' ? tool : null, t0 = Date.now();
   if (back) pick('er');
   const off = () => { removeEventListener('pointerup', up, true); removeEventListener('pointercancel', no, true); };
-  const release = () => { tapAt = Date.now(); if (tool === 'er' && (tapAt - t0 > 400 || erasedAt > t0)) pick(back); };
+  const release = () => { tapAt = Date.now(); if (tool === 'er' && (tapAt - t0 > 400 || Math.max(...sides().map(a => a.erased())) > t0)) pick(back); };
   const no = u => { if (u.pointerId === e.pointerId) { off(); if (back) release(); } };
   const up = u => {
     if (u.pointerId !== e.pointerId) return;
@@ -573,14 +649,20 @@ $('tools').addEventListener('pointerdown', e => {
 $('tools').addEventListener('click', e => {
   if (e.isTrusted && Date.now() - tapAt < 600 && e.target.closest('button:not(#add-img,#paste)')) { e.stopPropagation(); e.preventDefault(); }
 }, true);
-function pick(t) { endEdit(); unselect(); tool = t; drawTools(); }
+function pick(t) { if (FRAME) return parent.ap.pick(t); for (const a of sides()) a.clean(); tool = t; drawTools(); }
 function restyle(p) {
   if (edit) { change(edit, p); placeArea(); queueText(); }
+  else if (sel?.items) {
+    if (!p.c) return;
+    const was = sel.v.page.items, map = new Map(sel.items.map(i => [i, i.t === 'i' ? i : { ...i, c: p.c }]));
+    setItems(sel.v, was.map(i => map.get(i) || i)); sel.items = [...map.values()]; commit(sel.v, was); soon(sel.v);
+  }
   else if (sel && (sel.item.t === 't' || kind() === 'tab')) { const b = sel.v.page.items; change(sel, p); commit(sel.v, b); soon(sel.v); placeSel(); }
 }
 function change(h, p) { const n = { ...h.item, ...p }; setItems(h.v, h.v.page.items.map(i => i === h.item ? n : i)); h.item = n; }
 
 // ---- Lápiz, dedo y ratón ----
+for (const x of [$('scroll'), document.querySelector('#editor header')]) x.addEventListener('pointerdown', () => P.ap.activate(!!FRAME), true);
 const live = el('canvas'), live2 = el('canvas'), sc = $('scroll'); // live2: la página de al lado, si el trazo pasa a ella
 const at = (v, e) => { const r = v.el.getBoundingClientRect(); return [(e.clientX - r.left) / S, (e.clientY - r.top) / S]; };
 const r2 = n => Math.round(n * 100) / 100;
@@ -594,14 +676,16 @@ sc.addEventListener('pointerdown', e => {
     if (draw && (draw.via || draw.type === 'touch')) endDraw(draw.type === 'touch');
     if (pinch) { pinch = null; $('pages').style.transform = ''; }
   }
-  if (!v || !inking() || draw || pinch || e.button > 0) return;
+  if (!v || tool === 'text' || draw || pinch || e.button > 0) return;
   if (e.pointerType === 'touch' && (!fingers || Date.now() - penAt < 800)) return;
   e.preventDefault(); unselect();
   try { sc.setPointerCapture(e.pointerId); } catch {}
   const before = v.page.items; if (tool === 'er') erasedAt = Date.now();
   draw = { id: e.pointerId, v, before, type: e.pointerType };
-  if (tool !== 'er') {
-    draw.s = { t: 's', c: color[tool], w: size[tool], p: [] }; if (tool === 'hl') draw.s.hl = 1;
+  if (tool === 'lasso' || tool === 'tape' || tool === 'laser') {
+    draw.as = tool; draw.p = []; draw.cv = tool === 'laser' ? el('canvas') : live; draw.ctx = lay(draw.cv, v, false);
+  } else if (tool !== 'er') {
+    draw.s = { t: 's', c: color[tool], w: size[tool], p: [] }; if (tool === 'hl') draw.s.hl = 1; else if (style !== 'pluma') { draw.s.u = 1; if (style === 'raya') draw.s.d = 1; }
     draw.raw = []; draw.ctx = lay(live, v, draw.s.hl);
   }
   feed(e);
@@ -621,6 +705,11 @@ function lay(cv, v, hl, ox = 0, oy = 0) {
 }
 function feed(e) {
   const d = draw, [x, y] = at(d.v, e);
+  if (d.as) return guide(d, x, y);
+  if (d.s && cfg.shapes) { // quieto un momento: se convierte en una forma exacta
+    if (d.fix) { if (d.fix.a && Math.hypot(x - d.hold[0], y - d.hold[1]) * S > 6) { d.s.p = line(d.fix.a, [x, y]); showFix(d); } return; }
+    if (!d.hold || Math.hypot(x - d.hold[0], y - d.hold[1]) * S > 5) { d.hold = [x, y]; clearTimeout(d.ht); d.ht = setTimeout(() => snap(d), 550); }
+  }
   if (!d.s) {
     const r = size.er / 2, [lx, ly] = d.last || [x, y], n = Math.max(1, Math.ceil(Math.hypot(x - lx, y - ly) / Math.max(1.5, r)));
     let items = d.v.page.items, area = null; const was = items;
@@ -641,6 +730,46 @@ function feed(e) {
   if (n) { if (Math.hypot(x - p[n - 3], y - p[n - 2]) * S < (last ? .1 : .4)) return; pr = p[n - 1] * .6 + pr * .4; }
   p.push(x, y, pr);
   if (!n) showLive(d);
+}
+function snap(d) {
+  const f = draw === d && !d.fix && recognise(d.raw); if (!f) return;
+  wipeLive(d); d.fix = f; d.s = { ...d.s, p: f.p, l: 1 }; d.all = null; showFix(d);
+}
+function showFix(d) { wipeLive(d); d.s = { ...d.s }; d.all = D.bounds(d.s); D.drawStroke(d.ctx, d.s, true); }
+// Lazo, cinta y puntero: se ven mientras se dibujan, pero no son trazos.
+function guide(d, x, y) {
+  const p = d.p, n = p.length, c = d.ctx; if (n && Math.hypot(x - p[n - 2], y - p[n - 1]) * S < 1) return;
+  p.push(x, y); c.save();
+  if (d.as === 'tape') {
+    c.clearRect(-9, -9, d.v.page.w + 18, d.v.page.h + 18); c.fillStyle = color.tape; c.globalAlpha = .8; c.fillRect(...tapeBox(p));
+  } else {
+    const red = d.as === 'laser'; c.lineCap = c.lineJoin = 'round'; c.strokeStyle = red ? '#ff2d2d' : '#2f6fe0'; c.lineWidth = (red ? 4 : 1.6) / S; if (!red) c.setLineDash([6 / S, 5 / S]);
+    c.clearRect(-9, -9, d.v.page.w + 18, d.v.page.h + 18); c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); if (n < 2) c.lineTo(x + .01, y);
+    if (red) { c.shadowColor = '#ff2d2d'; c.shadowBlur = 12; } c.stroke(); if (red) { c.shadowBlur = 0; c.strokeStyle = '#fff'; c.lineWidth = 1.4 / S; c.stroke(); }
+  }
+  c.restore();
+}
+// Una pasada horizontal del lápiz da una cinta del alto de una línea; en diagonal, el rectángulo entero.
+function tapeBox(p) { const a = p[0], b = p[1], x = p.at(-2), y = p.at(-1), h = Math.abs(y - b); return h < 14 ? [Math.min(a, x), b - 11, Math.abs(x - a), 22] : [Math.min(a, x), Math.min(b, y), Math.abs(x - a), h]; }
+let guideAt = 0;
+function endGuide(d, cancel) {
+  const { v, p } = d; guideAt = Date.now();
+  if (d.as === 'laser') { const cv = d.cv; cv.classList.add('fade'); setTimeout(() => { cv.width = 0; cv.remove(); }, 1500); return; }
+  d.ctx.clearRect(-9, -9, v.page.w + 18, v.page.h + 18); if (cancel) return;
+  let r = 0; for (let i = 2; i < p.length; i += 2) r = Math.max(r, Math.hypot(p[i] - p[0], p[i + 1] - p[1]));
+  if (r * S < 9) return tapAtPage(v, p[0], p[1]); // ha sido un toque
+  if (d.as === 'tape') {
+    const [x, y, w, h] = tapeBox(p), was = v.page.items; setItems(v, [...was, { t: 'k', x: r2(x), y: r2(y), w: r2(w), h: r2(h), c: color.tape }]); commit(v, was); return soon(v);
+  }
+  const L = v.page.items.filter(i => D.inLasso(i, p)); if (L.length) selectAny(v, L);
+}
+// Un toque: levanta o baja la cinta; con el lazo, selecciona lo que hay debajo.
+function tapAtPage(v, x, y) {
+  const k = v.page.items.findLast(i => i.t === 'k' && x > i.x && x < i.x + i.w && y > i.y && y < i.y + i.h);
+  if (k && tool !== 'lasso') { setItems(v, v.page.items.map(i => i === k ? { ...k, o: k.o ? 0 : 1 } : i)); save(v); soon(v); return true; }
+  if (tool !== 'lasso') return false;
+  const i = k || hit(v, x, y) || v.page.items.findLast(i => i.t === 's' && D.touches(i, x, y, 6 / S)); if (i) selectAny(v, [i]);
+  return true;
 }
 // La suavidad es 50, 70 o 100; el alcance se mide en pantalla, así que con zoom se alisa igual lo que ves.
 const reach = () => 18 * (smooth / 100) ** 1.5 / S;
@@ -684,16 +813,17 @@ sc.addEventListener('pointermove', e => {
   if (draw?.id !== e.pointerId) return;
   const all = e.getCoalescedEvents?.() || [];
   for (const q of all.length ? all : [e]) feed(q);
-  if (draw.s) showLive(draw);
+  if (draw.s && !draw.fix) showLive(draw);
 });
 function endDraw(cancel) {
   const d = draw; if (!d) return; draw = null;
+  clearTimeout(d.ht); if (d.as) return endGuide(d, cancel);
   if (d.s) wipeLive(d);
   if (cancel) { setItems(d.v, d.before); soon(d.v); return; }
   if (d.s) {
-    d.s.p = D.smoothStroke(d.raw, reach(), Math.max(1.5 / S, reach() / 3.5));
-    d.s = { ...d.s, p: D.simplify(D.toLines(d.s)).map(r2), l: 1 };
-    if (d.o) {
+    if (d.fix) d.s = { ...d.s, p: d.s.p.map(r2), l: 1 };
+    else { d.s.p = D.smoothStroke(d.raw, reach(), Math.max(1.5 / S, reach() / 3.5)); d.s = { ...d.s, p: D.simplify(D.toLines(d.s)).map(r2), l: 1 }; }
+    if (d.o && !d.fix) {
       const o = d.o, was = o.page.items, mine = within(d.s, d.v.page.w, d.v.page.h, 0, 0), his = within(d.s, o.page.w, o.page.h, d.ox, d.oy);
       setItems(d.v, [...d.v.page.items, ...mine]); setItems(o, [...was, ...his]); soon(d.v); soon(o);
       past.push({ id: d.v.page.id, a: d.before, b: d.v.page.items, more: { id: o.page.id, a: was, b: o.page.items } }); if (past.length > 200) past.shift();
@@ -716,7 +846,7 @@ const rest = e => {
   if (e.type === 'touchcancel') return;
   const d = draw; feed({ clientX: t.clientX, clientY: t.clientY, pressure: t.force, pointerType: 'pen', type: e.type === 'touchend' ? 'pointerup' : 'pointermove' });
   if (e.type === 'touchend') { clearTimeout(d.end); return endDraw(); }
-  if (d.s) showLive(d); wait(d);
+  if (d.s && !d.fix) showLive(d); wait(d);
 };
 for (const t of ['touchmove', 'touchend']) sc.addEventListener(t, rest, { passive: true });
 
@@ -745,18 +875,20 @@ ed.addEventListener('touchend', e => {
   if (now - twoAt < 500) { twoAt = 0; if (draw) endDraw(true); step(past, future, 'a'); } else twoAt = now;
 }, opt);
 ed.addEventListener('touchcancel', () => { tap = null; twoAt = 0; }, opt);
-// Quita o pone las barras.
+// Quita o pone las barras, en los dos lados si hay dos cuadernos.
 function bare() {
-  if (!nb) return;
-  reflow(() => ed.classList.toggle('bare'));
-  if (ed.classList.contains('bare')) toast('Toca con cuatro dedos para volver a ver la interfaz.', 2500); else $('toast').hidden = true;
+  if (FRAME) return parent.ap.turnBare(); if (!nb) return;
+  const on = !ed.classList.contains('bare');
+  document.body.classList.toggle('clear', on); for (const a of sides()) a.bare(on);
+  if (on) toast('Toca con cuatro dedos para volver a ver la interfaz.', 2500); else $('toast').hidden = true;
 }
+function setBare(on) { if (nb && ed.classList.contains('bare') !== on) reflow(() => ed.classList.toggle('bare', on)); }
 const onPages = e => [...e.touches].filter(t => sc.contains(t.target));
 const stylus = e => [...e.changedTouches].some(t => t.touchType === 'stylus');
 sc.addEventListener('touchstart', e => {
   if (e.target.closest('textarea,.sel')) return;
   const pen = stylus(e);
-  if (inking() && (pen || draw?.type === 'pen' || Date.now() - penAt < 250 || (fingers && e.target.closest('.page') && !e.target.closest('button')))) e.preventDefault();
+  if (tool !== 'text' && (pen || draw?.type === 'pen' || Date.now() - penAt < 250 || (fingers && e.target.closest('.page') && !e.target.closest('button')))) e.preventDefault();
   const ts = onPages(e);
   if (ts.length === 2 && !pen && draw?.type !== 'pen' && Date.now() - penAt > 300) {
     e.preventDefault(); if (draw) endDraw(true);
@@ -804,15 +936,16 @@ let rsT; addEventListener('resize', () => { if (!nb || edit) return; clearTimeou
 // ---- Textos e imágenes ----
 const box = i => i.t === 't' ? [i.x, i.y, i.w, D.textHeight(i)] : [i.x, i.y, i.w, i.h];
 const hit = (v, x, y) => { const f = t => v.page.items.findLast(i => { if (i.t !== t) return false; const [a, b, w, h] = box(i); return x > a - 6 && x < a + w + 6 && y > b - 6 && y < b + h + 6; }); return f('t') || f('i') || f('g'); };
+const CLONE = x => P.structuredClone(x), P = FRAME ? parent : window;
 sc.addEventListener('click', e => {
-  if (inking() || e.target.closest('.sel,textarea,#add-page')) return;
+  if (e.target.closest('.sel,textarea,#add-page') || Date.now() - guideAt < 600) return;
+  if (tool !== 'text') { const pe = e.target.closest('.page'), v = pe && views.find(x => x.el === pe); if (tool === 'lasso') unselect(); if (v && (tool === 'lasso' || !['mouse', 'pen'].includes(e.pointerType))) tapAtPage(v, ...at(v, e)); return; }
   const was = !!(edit || sel); endEdit(); unselect();
   const pe = e.target.closest('.page'), v = pe && views.find(x => x.el === pe); if (!v) return;
   const [x, y] = at(v, e), i = hit(v, x, y);
-  if (tool === 'sel') { if (i) select(v, i); return; }
   if (i?.t === 't') return startEdit(v, i, v.page.items);
   if (was) return;
-  const before = v.page.items, sz = size.text, t = { t: 't', x: r2(Math.min(x, v.page.w - 80)), y: r2(Math.max(0, y - sz * .65)), w: 0, text: '', size: sz, c: color.text };
+  const before = v.page.items, sz = size.text, t = { t: 't', x: r2(Math.min(x, v.page.w - 80)), y: r2(Math.max(0, y - sz * .65)), w: 0, text: '', size: sz, c: color.text, ...(bold ? { b: 1 } : {}) };
   t.w = r2(Math.min(360, v.page.w - t.x - 16));
   const g = before.findLast(i => i.t === 'g' && x > i.x && x < i.x + i.w && y > i.y && y < i.y + i.h);
   if (g) { const cw = g.w / g.cols, right = g.x + cw * (Math.floor((x - g.x) / cw) + 1) - 4; t.x = r2(Math.max(g.x + 4, Math.min(t.x, right - Math.min(40, cw - 8)))); t.w = r2(right - t.x); } // dentro de su casilla
@@ -833,7 +966,7 @@ function startEdit(v, item, before) {
 const queueText = () => { if (edit) save(edit.v); };
 function placeArea() {
   const { a, item: i } = edit;
-  a.style.cssText = `left:${i.x * S}px;top:${i.y * S}px;width:${i.w * S + 2}px;font-size:${i.size * S}px;color:${i.c};height:0`;
+  a.style.cssText = `left:${i.x * S}px;top:${i.y * S}px;width:${i.w * S + 2}px;font-size:${i.size * S}px;color:${i.c};font-weight:${i.b ? 700 : 400};height:0`;
   a.style.height = Math.max(a.scrollHeight, i.size * S * D.LH) + 'px';
   edit.b.style.cssText = `left:${i.x * S}px;top:${i.y * S}px;width:${i.w * S}px;height:${a.style.height}`;
   edit.b.classList.toggle('low', i.y * S < 60);
@@ -859,7 +992,7 @@ function select(v, item) {
     commit(h.v, was); soon(h.v); placeSel();
   }) }));
   if (item.t === 't') bar.append(el('button', { textContent: 'Editar', onclick: () => startEdit(sel.v, sel.item, sel.v.page.items) }));
-  bar.append(el('button', { textContent: 'Eliminar', onclick: () => { const { v, item } = sel, was = v.page.items; unselect(); setItems(v, was.filter(i => i !== item)); commit(v, was); soon(v); } }));
+  bar.append(...selTools());
   const g = el('span', { className: 'grip' }); b.append(bar, g);
   sel = { v, item, b }; v.el.append(b); placeSel(); drawTools();
   grab(mv || b, sel, false); grab(g, sel, true);
@@ -886,12 +1019,62 @@ function grab(handle, h, size) {
     };
   };
 }
+// ---- Selección con el lazo ----
+const chosen = () => sel.items || [sel.item];
+const selTools = () => [['Copiar', copySel], ['Duplicar', dupSel], ['Eliminar', removeSel]].map(([textContent, onclick]) => el('button', { textContent, onclick }));
+function removeSel() { const v = sel.v, L = new Set(chosen()), was = v.page.items; unselect(); setItems(v, was.filter(i => !L.has(i))); commit(v, was); soon(v); }
+function copySel() { P.apClip = { items: CLONE(chosen()), page: sel.v.page.id, n: 0, away: false }; toast('Copiado. Toca «Pegar» en la página donde lo quieras.', 2500); }
+function dupSel() { putItems(sel.v, CLONE(chosen()).map(i => D.place(i, 16, 16))); }
+function putItems(v, L) { const was = v.page.items; unselect(); setItems(v, [...was, ...L]); commit(v, was); soon(v); if (tool !== 'lasso') pick('lasso'); selectAny(v, L); }
+function pasteClip() {
+  const c = P.apClip, v = here_(), b = D.boxOf(c.items), { w: W, h: H } = v.page, w = b[2] - b[0], h = b[3] - b[1], k = Math.min(1, (W - 20) / w, (H - 20) / h);
+  const o = 16 * ++c.n, r = v.el.getBoundingClientRect(), s = sc.getBoundingClientRect(), cy = ((Math.max(r.top, s.top) + Math.min(r.bottom, s.bottom)) / 2 - r.top) / S;
+  const [x, y] = c.page === v.page.id ? [b[0] + o, b[1] + o] : [(W - w * k) / 2 + o - 16, cy - h * k / 2 + o - 16];
+  putItems(v, CLONE(c.items).map(i => D.place(i, Math.max(4, Math.min(W - w * k - 4, x)) - b[0], Math.max(4, Math.min(H - h * k - 4, y)) - b[1], k, b[0], b[1])));
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && window.apClip) window.apClip.away = true; });
+function selectAny(v, L) {
+  if (L.length === 1 && L[0].t !== 's' && L[0].t !== 'k') return select(v, L[0]);
+  unselect();
+  const b = el('div', { className: 'sel' }), g = el('span', { className: 'grip' }); b.append(el('div', {}, ...selTools()), g);
+  sel = { v, items: L, b }; v.el.append(b); placeSel(); drawTools();
+  haul(b, sel, false); haul(g, sel, true);
+}
+// Mover o agrandar lo seleccionado. Mientras se arrastra se mueve una sola imagen de ello; al soltar se cambia de verdad.
+function haul(handle, h, size) {
+  handle.onpointerdown = async e => {
+    if (e.target.closest('button') || h.held) return;
+    e.preventDefault(); e.stopPropagation(); handle.setPointerCapture(e.pointerId); h.held = true;
+    const v = h.v, [x0, y0, x1, y1] = D.boxOf(h.items), w = x1 - x0, H = y1 - y0, W = v.page.w, M = v.page.h, lift = el('canvas', { className: 'lift' });
+    let dx = 0, dy = 0, k = 1, done = false;
+    const show = () => { h.b.style.left = (x0 + dx) * S + 'px'; h.b.style.top = (y0 + dy) * S + 'px'; h.b.style.width = w * k * S + 'px'; h.b.style.height = H * k * S + 'px'; };
+    handle.onpointermove = m => {
+      if (m.pointerId !== e.pointerId) return;
+      const mx = (m.clientX - e.clientX) / S, my = (m.clientY - e.clientY) / S;
+      if (size) k = Math.max(12 / Math.max(w, H), Math.min((W - x0) / w, (M - y0) / H, Math.max((w + mx) / w, (H + my) / H)));
+      else { dx = Math.max(15 - x1, Math.min(W - 15 - x0, mx)); dy = Math.max(15 - y1, Math.min(M - 15 - y0, my)); }
+      show();
+    };
+    handle.onpointerup = handle.onpointercancel = async u => {
+      if (u.pointerId !== e.pointerId) return;
+      handle.onpointermove = handle.onpointerup = handle.onpointercancel = null; done = true;
+      const was = v.page.items, moved = Math.hypot(dx, dy) * S > 2 || Math.abs(k - 1) > .005, map = new Map(h.items.map(i => [i, D.place(i, dx, dy, k, x0, y0)])); v.hide = null;
+      if (moved) { setItems(v, was.map(i => map.get(i) || i)); h.items = [...map.values()]; commit(v, was); }
+      h.held = false; await paintInk(v); lift.remove(); lift.width = 0; if (sel === h) placeSel();
+    };
+    const pics = await picsOf(v), q = Math.min(full(), Math.sqrt(5e6 / Math.max(1, w * H))); if (done) return;
+    lift.width = Math.max(1, Math.ceil(w * q)); lift.height = Math.max(1, Math.ceil(H * q));
+    const c = lift.getContext('2d'); c.setTransform(q, 0, 0, q, -x0 * q, -y0 * q); D.drawItems(c, v.page.items.filter(i => h.items.includes(i)), pics, null, null);
+    h.b.prepend(lift); v.hide = new Set(h.items); soon(v);
+  };
+}
 function unselect() { if (!sel) return; sel.b.remove(); sel = null; drawTools(); }
 function placeSel() {
   if (!sel) return;
-  const [x, y, w, h] = box(sel.item);
+  const q = sel.items && D.boxOf(sel.items), [x, y, w, h] = q ? [q[0], q[1], q[2] - q[0], q[3] - q[1]] : box(sel.item);
   sel.b.style.cssText = `left:${x * S}px;top:${y * S}px;width:${w * S}px;height:${h * S}px`;
   sel.b.classList.toggle('low', y * S < 60);
+  const bar = sel.b.querySelector('div'), W = sel.v.el.clientWidth; bar.style.left = Math.max(-x * S, Math.min(0, W - x * S - bar.offsetWidth - 4)) + 'px';
 }
 // ---- Tablas ----
 // Se toca o se arrastra sobre la cuadrícula; con − y + se puede pasar de ahí.
@@ -910,20 +1093,21 @@ async function tablePicker(title, rows, cols, ok) {
   const r = await sheet({ title, body, ok });
   return r && { rows: +r.rows, cols: +r.cols };
 }
-$('add-table').onclick = safe(async () => {
+$('add-table').onclick = () => target().table();
+const addTable = safe(async () => {
   if (draw) return;
   endEdit(); unselect();
   const v = here_(), last = pref('table', { rows: 4, cols: 3 }), t = await tablePicker('Nueva tabla', last.rows, last.cols, 'Poner tabla');
   if (!t || !view(v.page.id)) return;
   setPref('table', t);
   // Las casillas siguen las líneas o cuadros del papel.
-  const { w: W, h: H, paper } = v.page, u = paper === 'rayado' ? D.LINE : D.GRID, sq = paper !== 'rayado', snap = n => Math.round(n / u) * u;
+  const { w: W, h: H, paper } = v.page, ruled = paper === 'rayado' || paper === 'cornell', u = ruled ? D.LINE : D.GRID, sq = !ruled, snap = n => Math.round(n / u) * u;
   const rh = Math.min(sq ? u * 2 : u, (H - 2 * u) / t.rows), cw = Math.min(Math.max(sq ? u * 5 : 90, 0), (W - 4 * u) / t.cols), w = cw * t.cols, h = rh * t.rows;
   const r = v.el.getBoundingClientRect(), s = sc.getBoundingClientRect(), cy = ((Math.max(r.top, s.top) + Math.min(r.bottom, s.bottom)) / 2 - r.top) / S;
   const x = (W - w) / 2, y = Math.max(u, Math.min(Math.floor((H - h) / u) * u, snap(cy - h / 2)));
-  const g = { t: 'g', x: r2(sq ? Math.max(u, snap(x)) : x), y: r2(y), w: r2(w), h: r2(h), ...t, size: size.tab, c: color.tab }, was = v.page.items;
+  const g = { t: 'g', x: r2(sq ? Math.max(u, snap(x)) : x), y: r2(y), w: r2(w), h: r2(h), ...t, size: size.pen, c: color.pen }, was = v.page.items;
   setItems(v, [...was, g]); commit(v, was); soon(v);
-  if (!inking()) pick('sel');
+  if (!inking()) pick('lasso');
   select(v, g);
 });
 async function addImages(files) {
@@ -938,25 +1122,30 @@ async function addImages(files) {
   }
   if (!last || !view(v.page.id)) return;
   const was = v.page.items; setItems(v, [...was, ...add]); commit(v, was);
-  pick('sel'); await paintInk(v); select(v, last);
+  pick('lasso'); await paintInk(v); select(v, last);
 }
 function addText(text) {
   const v = here_(), was = v.page.items, r = v.el.getBoundingClientRect(), s = sc.getBoundingClientRect();
   const t = { t: 't', x: 60, y: r2(Math.max(40, (s.top - r.top) / S + 60)), w: r2(v.page.w - 120), text: text.replace(/\r\n?/g, '\n').slice(0, 20000), size: size.text, c: color.text };
-  setItems(v, [...was, t]); commit(v, was); pick('sel'); soon(v); select(v, t);
+  setItems(v, [...was, t]); commit(v, was); pick('lasso'); soon(v); select(v, t);
 }
-$('add-img').onclick = () => { endEdit(); $('f-img').click(); };
-$('f-img').onchange = safe(async () => { const f = take($('f-img')); if (f.length && nb) await addImages(f); });
+let imgTo = mine;
+$('add-img').onclick = () => { imgTo = target(); imgTo.clean(); $('f-img').click(); };
+$('f-img').onchange = safe(async () => { const f = take($('f-img')); if (f.length && nb) await imgTo.images(f); });
 $('paste').onclick = safe(async () => {
-  endEdit();
+  const T = target(); T.clean();
+  if (window.apClip) { // lo copiado con el lazo; si has salido de la app, quizá quieras lo de fuera
+    const m = window.apClip.away ? await menu('¿Qué quieres pegar?', [['in', 'Lo copiado con el lazo'], ['out', 'Lo copiado en otra app']]) : 'in';
+    if (m === 'in') return T.clip(); if (m !== 'out') return;
+  }
   if (!navigator.clipboard?.read) throw new Error('Este navegador no deja pegar desde aquí.');
   let items;
   try { items = await navigator.clipboard.read(); } catch { return toast('No se ha pegado nada. Copia una imagen o un texto y acepta «Pegar» cuando el iPad lo pregunte.', 7000); }
   for (const it of items) {
     const type = it.types.find(t => t.startsWith('image/'));
-    if (type) return addImages([await it.getType(type)]);
+    if (type) return T.images([await it.getType(type)]);
   }
-  for (const it of items) if (it.types.includes('text/plain')) { const t = await (await it.getType('text/plain')).text(); if (t.trim()) return addText(t); }
+  for (const it of items) if (it.types.includes('text/plain')) { const t = await (await it.getType('text/plain')).text(); if (t.trim()) return T.text(t); }
   toast('No hay ninguna imagen ni texto copiado.');
 });
 document.addEventListener('paste', safe(async e => {
@@ -995,48 +1184,135 @@ $('two').onclick = () => {
   v.el.scrollIntoView({ block: 'start' }); counter();
 };
 let cT; sc.addEventListener('scroll', () => { cT ??= setTimeout(() => { cT = null; counter(); }, 120); hdSoon(); }, { passive: true });
-function addPage(i) {
+function addPage(i, page) {
   endEdit(); unselect();
-  const ref = views[Math.max(0, i - 1)].page, p = blank(nb.id, ref.pdf ? 'liso' : ref.paper, ref.w, ref.h), v = mk(p);
+  const ref = views[Math.max(0, i - 1)].page, p = page || { ...blank(nb.id, ref.pdf ? 'liso' : ref.paper, ref.w, ref.h), ...(ref.tint ? { tint: ref.tint } : {}) }, v = mk(p);
   views.splice(i, 0, v); i < views.length - 1 ? views[i + 1].el.before(v.el) : addBtn.before(v.el);
   nb.pageIds = views.map(x => x.page.id); layout(); io.observe(v.el); save(v); touched = v;
   v.el.scrollIntoView({ block: 'start' }); counter();
 }
-$('page-no').onclick = safe(async () => {
-  const n = el('input', { name: 'n', type: 'number', min: 1, max: views.length, value: views.indexOf(here_()) + 1, inputMode: 'numeric', required: true });
-  const r = await sheet({ title: 'Ir a la página', body: [el('label', {}, `Número, de 1 a ${views.length}`, n)], ok: 'Ir' });
-  if (r) views[r.n - 1]?.el.scrollIntoView({ block: 'start' });
+function movePage(from, to) {
+  const [v] = views.splice(from, 1); views.splice(to, 0, v);
+  v.el.remove(); to < views.length - 1 ? views[to + 1].el.before(v.el) : addBtn.before(v.el);
+  nb.pageIds = views.map(x => x.page.id); layout(); saveNb(); counter();
+}
+// La página eliminada se guarda 30 días en la papelera.
+async function delPage(v) {
+  const no = views.indexOf(v) + 1;
+  if (views.length === 1) { toast('Es la única página. Puedes eliminar el cuaderno desde la pantalla de inicio.'); return false; }
+  if (!await sheet({ title: `¿Eliminar la página ${no}?`, art: true, text: 'Irá a la papelera. Podrás recuperarla durante 30 días.', ok: 'Eliminar', danger: true })) return false;
+  io.unobserve(v.el); v.on = false; unpaint(v); v.el.remove(); views = views.filter(x => x !== v);
+  past = past.filter(h => h.id !== v.page.id && h.more?.id !== v.page.id); future = future.filter(h => h.id !== v.page.id && h.more?.id !== v.page.id);
+  nb.pageIds = views.map(x => x.page.id); layout();
+  dirty.set('p' + v.page.id, ['put', 'pages', { ...v.page, trash: Date.now(), at: no - 1 }]); saveNb(); hist(); counter();
+  return true;
+}
+async function pageImage(v) {
+  const k = Math.min(3, 4000 / Math.max(v.page.w, v.page.h)), cv = el('canvas', { width: Math.round(v.page.w * k), height: Math.round(v.page.h * k) }), c = cv.getContext('2d');
+  c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+  if (v.page.pdf) await F.renderPdfPage(v.page.pdf, cv, k);
+  c.setTransform(k, 0, 0, k, 0, 0); D.drawItems(c, v.page.items.filter(i => i.t !== 'k'), await picsOf(v));
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png')); cv.width = 0;
+  await offer(blob, `${fileName(nb.name)} - página ${views.indexOf(v) + 1}.png`, 'Puedes guardarla en Fotos o enviarla.');
+}
+// Todas las páginas en pequeño: ir, marcar, mover, duplicar y eliminar.
+let starred = false, thumbs = null;
+async function overview() {
+  endEdit(); unselect(); thumbs?.disconnect();
+  const d = $('over'), now = views.indexOf(here_()), list = views.map((v, i) => [v, i]).filter(([v]) => !starred || v.page.star), todo = []; let working = false;
+  const work = async () => { if (working) return; working = true; while (todo.length && d.open) { const [v, cv] = todo.shift(); await thumb(v, cv).catch(console.error); } working = false; };
+  thumbs = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { thumbs.unobserve(e.target); todo.push([e.target.v, e.target]); } work(); }, { root: d, rootMargin: '200px' });
+  const tiles = list.map(([v, i]) => {
+    const cv = el('canvas'); cv.v = v; cv.style.aspectRatio = `${v.page.w}/${v.page.h}`; thumbs.observe(cv);
+    const go = el('button', { className: 'go', ariaLabel: `Ir a la página ${i + 1}`, onclick: () => { d.close(); v.el.scrollIntoView({ block: 'start' }); touched = v; counter(); } }, cv); if (i === now) go.setAttribute('aria-current', 'true');
+    const star = el('button', { className: 'icon', textContent: v.page.star ? '★' : '☆', ariaLabel: v.page.star ? 'Quitar marca' : 'Marcar página', onclick: () => { v.page = { ...v.page, star: v.page.star ? 0 : 1 }; save(v); star.textContent = v.page.star ? '★' : '☆'; } });
+    return el('div', { className: 'tile' }, go, el('p', {}, star, el('span', { textContent: i + 1 }), el('button', { className: 'icon', ariaLabel: `Opciones de la página ${i + 1}`, innerHTML: '<svg><use href="#i-more"/></svg>', onclick: safe(async () => {
+      const m = await menu(`Página ${i + 1}`, [['add', 'Añadir página después'], ['dup', 'Duplicar'], ...(views.length > 1 ? [['move', 'Mover a otra posición']] : []), ['png', 'Exportar como imagen'], ['del', 'Eliminar', 'danger']]);
+      if (m === 'add') addPage(i + 1);
+      if (m === 'dup') addPage(i + 1, { ...v.page, id: db.uid(), star: 0 });
+      if (m === 'move') { const r = await sheet({ title: `Mover la página ${i + 1}`, body: [el('label', {}, `Nueva posición, de 1 a ${views.length}`, el('input', { name: 'n', type: 'number', min: 1, max: views.length, value: i + 1, inputMode: 'numeric', required: true }))], ok: 'Mover' }); if (r) movePage(i, r.n - 1); }
+      if (m === 'png') return pageImage(v);
+      if (m === 'del') await delPage(v);
+      if (m) await overview();
+    }) })));
+  });
+  const all = el('button', { textContent: starred ? 'Ver todas' : 'Solo marcadas', onclick: () => { starred = !starred; overview(); } });
+  const top = d.scrollTop;
+  d.replaceChildren(el('div', { className: 'bar' }, el('h2', { textContent: nb.name }), all, el('button', { className: 'main', textContent: 'Añadir página', onclick: () => { d.close(); addPage(views.length); } }), el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar', onclick: () => d.close() })),
+    el('div', { className: 'tiles' }, ...(tiles.length ? tiles : [el('p', { textContent: 'Todavía no has marcado ninguna página. Toca la estrella de una para marcarla.' })])));
+  if (d.open) d.scrollTop = top; else { d.showModal(); d.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' }); }
+}
+async function thumb(v, cv) {
+  const k = 320 / v.page.w; cv.width = 320; cv.height = Math.round(v.page.h * k); const c = cv.getContext('2d');
+  if (v.page.pdf) await F.renderPdfPage(v.page.pdf, cv, k); else { c.setTransform(k, 0, 0, k, 0, 0); D.drawPaper(c, v.page); }
+  c.setTransform(k, 0, 0, k, 0, 0); D.drawItems(c, v.page.items, await picsOf(v));
+}
+$('over').onclose = () => { thumbs?.disconnect(); $('over').replaceChildren(); };
+$('page-no').onclick = safe(overview);
+
+// ---- Grabaciones ----
+// Cada minuto se guarda lo que va grabado: si la app se cierra, no se pierde la clase.
+let rec = null;
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+async function editNb(id, f) { if (nb?.id === id) { nb = f(nb); saveNb(); } else { const b = await db.get('notebooks', id); if (b) await db.put('notebooks', f(b)); } }
+async function keepAudio(r) { const b = new Blob(r.parts, { type: r.type }); await db.put('blobs', { id: r.blob, type: r.type, data: await b.arrayBuffer() }); const dur = (Date.now() - r.t0) / 1000; await editNb(r.nb, n => ({ ...n, audio: (n.audio || []).map(a => a.blob === r.blob ? { ...a, dur } : a) })); }
+async function startRec() {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('Este dispositivo no deja grabar desde la app.');
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { throw new Error('No hay permiso para usar el micrófono. Actívalo en los ajustes del iPad para esta app.'); }
+  const mime = ['audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t)), m = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 64000 });
+  const r = rec = { nb: nb.id, blob: db.uid(), type: (m.mimeType || mime || 'audio/mp4').split(';')[0], parts: [], t0: Date.now(), m, last: Date.now() };
+  await editNb(r.nb, n => ({ ...n, audio: [...(n.audio || []), { blob: r.blob, made: r.t0, dur: 0 }] }));
+  await keepAudio(r);
+  m.ondataavailable = e => { if (e.data.size) r.parts.push(e.data); if (rec === r && Date.now() - r.last > 60000) { r.last = Date.now(); keepAudio(r).catch(fail); } };
+  r.end = new Promise(ok => { m.onstop = async () => { clearInterval(r.tick); stream.getTracks().forEach(t => t.stop()); if (rec === r) rec = null; micLook(); await keepAudio(r).catch(fail); ok(); }; });
+  stream.getTracks()[0].onended = () => { if (m.state !== 'inactive') m.stop(); };
+  m.start(5000); r.tick = setInterval(micLook, 1000); micLook(); stayAwake();
+}
+async function stopRec() { const r = rec; if (!r) return; if (r.m.state !== 'inactive') r.m.stop(); await r.end; stayAwake(); }
+function micLook() { $('mic').classList.toggle('on', !!rec); $('rec-time').hidden = !rec; $('mic').ariaLabel = rec ? 'Parar la grabación' : 'Grabaciones'; if (rec) $('rec-time').textContent = clock((Date.now() - rec.t0) / 1000); }
+$('mic').onclick = once(async () => {
+  if (rec) { await stopRec(); return toast('Grabación guardada en el cuaderno.'); }
+  const open = [], list = (nb.audio || []).map((a, i) => {
+    const box = el('div', { className: 'take' }), play = el('button', { type: 'button', textContent: 'Escuchar', onclick: safe(async () => {
+      const b = await db.get('blobs', a.blob); if (!b?.data.byteLength) return toast('Esa grabación está vacía.');
+      const u = URL.createObjectURL(new Blob([b.data], { type: b.type })), au = el('audio', { controls: true, src: u }); open.push(u); play.replaceWith(au); au.play().catch(() => {});
+    }) });
+    box.append(el('b', { textContent: `Grabación ${i + 1}` }), el('small', { textContent: `${new Date(a.made).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${clock(a.dur)}` }), play, el('button', { value: 'x' + a.blob, className: 'icon', textContent: '×', ariaLabel: `Eliminar la grabación ${i + 1}` }));
+    return box;
+  });
+  const r = await sheet({ title: 'Grabaciones', text: list.length ? '' : 'Graba la clase mientras tomas apuntes. Mantén la app abierta y la pantalla encendida.', body: list, ok: 'Grabar', cancel: 'Cerrar' });
+  open.forEach(u => URL.revokeObjectURL(u));
+  if (typeof r === 'string' && r[0] === 'x') { if (await sheet({ title: '¿Eliminar la grabación?', art: true, text: 'No se puede deshacer.', ok: 'Eliminar', danger: true })) await editNb(nb.id, n => ({ ...n, audio: n.audio.filter(a => a.blob !== r.slice(1)) })); }
+  else if (r) await startRec();
 });
 $('more').onclick = safe(async () => {
   endEdit(); unselect();
   const v = here_(), no = views.indexOf(v) + 1;
-  const m = await menu(nb.name, [['add', `Añadir página después de la ${no}`], ...(v.page.pdf ? [] : [['paper', 'Cambiar el papel']]), ['pdf', 'Exportar a PDF'], ['fit', 'Ajustar al ancho'],
-    ['fingers', fingers ? 'Dejar de escribir con el dedo' : 'Escribir también con el dedo'], ['del', `Eliminar la página ${no}`]]);
+  const m = await menu(nb.name, [['all', 'Ver todas las páginas'], ['add', `Añadir página después de la ${no}`], ['star', v.page.star ? 'Quitar la marca de esta página' : 'Marcar esta página'], ...(v.page.pdf ? [] : [['paper', 'Cambiar el papel']]), ['pdf', 'Exportar a PDF'], ['png', 'Exportar esta página como imagen'], ['fit', 'Ajustar al ancho'],
+    ['fingers', fingers ? 'Dejar de escribir con el dedo' : 'Escribir también con el dedo'], ['clear', 'Borrar todo lo escrito en la página'], ['del', `Eliminar la página ${no}`]]);
   if (m === 'add') addPage(no);
+  if (m === 'all') await overview();
+  if (m === 'star') { v.page = { ...v.page, star: v.page.star ? 0 : 1 }; save(v); toast(v.page.star ? 'Página marcada. La verás con una estrella en la vista de páginas.' : 'Marca quitada.'); }
+  if (m === 'png') await pageImage(v);
+  if (m === 'clear' && v.page.items.length) { const was = v.page.items; setItems(v, []); commit(v, was); soon(v); toast('Página vacía. Puedes deshacerlo.'); }
   if (m === 'pdf') { await flush(); await doExport(nb); }
   if (m === 'fit') { const r = sc.getBoundingClientRect(); zoom(fit(), r.left + r.width / 2, r.top); }
   if (m === 'fingers') { fingers = !fingers; setPref('fingers', fingers); toast(fingers ? 'Ahora el dedo también escribe. Usa dos dedos para hacer zoom.' : 'El dedo vuelve a mover la página.'); }
   if (m === 'paper') {
-    const r = await sheet({ title: 'Papel', body: [choice('', 'paper', D.PAPERS, v.page.paper), choice('Aplicar a', 'to', [['one', 'Esta página'], ['all', 'Todo el cuaderno']], 'one')], ok: 'Cambiar' });
-    if (r) for (const x of r.to === 'all' ? views : [v]) if (!x.page.pdf) { x.page = { ...x.page, paper: r.paper }; x.bgK = 0; dropHd(x); if (x.on) paint(x); save(x); }
+    const r = await sheet({ title: 'Papel', body: [choice('Dibujo', 'paper', D.PAPERS, v.page.paper), choice('Color', 'tint', D.TINTS, v.page.tint || ''), choice('Aplicar a', 'to', [['one', 'Esta página'], ['all', 'Todo el cuaderno']], 'one')], ok: 'Cambiar' });
+    if (r) for (const x of r.to === 'all' ? views : [v]) if (!x.page.pdf) { x.page = { ...x.page, paper: r.paper, tint: r.tint }; x.bgK = 0; dropHd(x); if (x.on) paint(x); save(x); }
   }
-  if (m === 'del') {
-    if (views.length === 1) return toast('Es la única página. Puedes borrar el cuaderno desde la pantalla de inicio.');
-    if (!await sheet({ title: `¿Eliminar la página ${no}?`, text: 'Se borrará todo lo que tiene. No se puede deshacer.', ok: 'Eliminar', danger: true })) return;
-    io.unobserve(v.el); v.on = false; unpaint(v); v.el.remove(); views = views.filter(x => x !== v);
-    past = past.filter(h => h.id !== v.page.id); future = future.filter(h => h.id !== v.page.id);
-    nb.pageIds = views.map(x => x.page.id); layout();
-    dirty.set('p' + v.page.id, ['del', 'pages', v.page.id]); saveNb(); hist(); counter();
-  }
+  if (m === 'del') await delPage(v);
 });
 async function leaveBook() {
+  await stopRec();
   if (!await closeSide() || !await closeBook()) return false;
   $('editor').hidden = true; $('home').hidden = false;
   await home(); return true;
 }
 $('back').onclick = once(leaveBook);
 // Al salir de la app se guarda lo que estuviera a medias.
-const leave = () => { if (!nb) return; if (draw) endDraw(); if (edit) save(edit.v); savePos(); flush(); };
+const leave = () => { if (!nb) return; if (draw) endDraw(); if (edit) save(edit.v); savePos(); flush(); if (rec) keepAudio(rec).catch(() => {}); };
 addEventListener('pagehide', leave);
 document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); stayAwake(); });
 
@@ -1051,4 +1327,4 @@ if ('serviceWorker' in navigator && !FRAME) {
 $('update').onclick = () => location.reload();
 navigator.storage?.persist?.().catch(() => {});
 if (FRAME) safe(() => openBook(FRAME))();
-else safe(async () => { await home(); await seedColors(); await db.sweep(); })();
+else safe(async () => { await home(); await seedColors(); await db.purge(); await db.sweep(); })();

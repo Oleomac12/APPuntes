@@ -100,7 +100,7 @@ function fillOps(P, s, H, ops) {
 
 export async function exportPdf(nb, onStep = () => {}) {
   const P = await pdfLib(), out = await P.PDFDocument.create();
-  const font = await out.embedFont(P.StandardFonts.Helvetica);
+  const font = await out.embedFont(P.StandardFonts.Helvetica), bold = await out.embedFont(P.StandardFonts.HelveticaBold);
   const srcs = new Map(), pics = new Map();
   out.setTitle(nb.name);
   const pages = new Map((await db.pagesOf(nb.id)).map(p => [p.id, p]));
@@ -165,7 +165,7 @@ export async function exportPdf(nb, onStep = () => {}) {
       const lines = D.textLines(t).map(l => l.trimEnd().replace(/\t/g, '    '));
       let ok = true;
       try { lines.forEach(l => font.encodeText(l)); } catch { ok = false; }
-      if (ok) lines.forEach((l, n) => l && page.drawText(l, { x: t.x, y: H - D.baseline(t, n), size: t.size, font, color: P.rgb(...hex(t.c)) }));
+      if (ok) lines.forEach((l, n) => l && page.drawText(l, { x: t.x, y: H - D.baseline(t, n), size: t.size, font: t.b ? bold : font, color: P.rgb(...hex(t.c)) }));
       else { // símbolos o emojis que la letra del PDF no tiene: van como imagen
         const k = 4, pad = 4, h = D.textHeight(t) + pad * 2, w = t.w + pad * 2, cv = document.createElement('canvas');
         cv.width = w * k; cv.height = h * k;
@@ -209,13 +209,14 @@ export async function readBackup(file) {
 // Nunca pisa apuntes: si un cuaderno ha cambiado respecto al de la copia, la versión de la copia entra aparte.
 export async function restoreBackup({ m, file }) {
   const have = new Map((await db.all('notebooks')).map(n => [n.id, n])), blobs = new Set(await db.keys('blobs'));
-  const folders = new Set((await db.all('folders')).map(f => f.id));
+  const folders = new Set((await db.all('folders')).filter(f => !f.trash).map(f => f.id)); // una asignatura que está en la papelera se recupera
   const ops = m.folders.filter(f => !folders.has(f.id)).map(f => ['put', 'folders', f]), need = new Set();
   const day = new Date(m.made).toLocaleDateString('es-ES');
   let added = 0, copies = 0, same = 0;
   const byNb = Map.groupBy ? Map.groupBy(m.pages, p => p.nb) : m.pages.reduce((a, p) => a.set(p.nb, [...(a.get(p.nb) || []), p]), new Map());
   for (const nb of m.notebooks) {
     const mine = have.get(nb.id);
+    if (mine?.trash && !nb.trash && mine.updated === nb.updated) { const { trash, ...back } = mine; ops.push(['put', 'notebooks', back]); added++; continue; }
     if (mine && mine.updated === nb.updated) { same++; continue; }
     let n = nb, pages = byNb.get(nb.id) || [];
     if (mine) {
@@ -226,6 +227,7 @@ export async function restoreBackup({ m, file }) {
     } else added++;
     ops.push(['put', 'notebooks', n]);
     if (n.cover?.img) need.add(n.cover.img);
+    for (const a of n.audio || []) need.add(a.blob);
     for (const p of pages) {
       ops.push(['put', 'pages', p]);
       if (p.pdf) need.add(p.pdf.blob);

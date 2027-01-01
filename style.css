@@ -76,6 +76,15 @@ body.split{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr) minmax(0,1fr);
 .split iframe{border:0;width:100%;height:100%;display:block}
 @media(orientation:portrait){body.split{grid-template:minmax(0,1fr) minmax(0,1fr)/minmax(0,1fr)}}
 .split #status,.frame #status{font-size:0}
+/* Con dos cuadernos, una sola barra a la izquierda para los dos. Una línea azul marca en cuál estás. */
+.frame #tools,.frame #mic{display:none}
+#editor header{box-shadow:inset 0 -2px #0000}.split:not(.at-side) #editor header{box-shadow:inset 0 -2px var(--accent)}
+.split iframe{border-top:0}.split.at-side iframe{outline:2px solid var(--accent);outline-offset:-2px}
+@media(orientation:landscape){body.split:not(.clear){grid-template-columns:minmax(0,1fr) minmax(0,calc(50% - 65px))}}
+@media(orientation:portrait){.split #tools{position:fixed;left:0;top:calc(var(--top) + 52px);bottom:0;z-index:5}.split:not(.clear) #scroll{margin-left:124px}.split:not(.clear) iframe{margin-left:124px;width:calc(100% - 124px)}
+.split .right #tools{left:auto;right:0}.split:not(.clear) .right #scroll{margin:0 124px 0 0}.split:not(.clear):has(.right) iframe{margin:0 124px 0 0}}
+#mic{position:relative}#mic.on{width:auto;display:flex;gap:6px;align-items:center;padding:0 12px;background:#d8392b;color:#fff;font-size:16px;font-variant-numeric:tabular-nums}
+.take{display:grid;grid-template-columns:1fr auto 44px;align-items:center;gap:0 8px}.take small{grid-row:2;color:var(--dim)}.take :is(button,audio){grid-row:1/3}.take audio{width:190px;height:44px}
 #page-no{background:none;padding:0 8px;white-space:nowrap;font-variant-numeric:tabular-nums}
 #split[aria-pressed=true],#two[aria-pressed=true],#tools [aria-pressed=true]{background:var(--accent);color:var(--on)}
 #editor.bare header,.bare #tools{display:none}body:has(.bare:not([hidden])) #edge{background:var(--bg)}
@@ -94,11 +103,10 @@ body.split{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr) minmax(0,1fr);
 #sizes u{display:block;border-radius:50%;background:currentColor}
 #sizes .word{font-size:13px;line-height:1.15;height:46px;margin-top:4px}
 #smooths button{width:48px;height:38px;min-height:0;padding:0;background:none;font-size:15px}
-#colors button,#colors label{width:44px;height:40px;min-height:0;flex:none;padding:0;background:none!important;display:grid;place-items:center;position:relative}
-#colors button::before,#colors label::before{content:"";width:26px;height:26px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1.500px #ffffff70}
+#colors button{width:44px;height:40px;min-height:0;flex:none;padding:0;background:none!important;display:grid;place-items:center;position:relative}
+#colors button::before{content:"";width:26px;height:26px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1.500px #ffffff70}
 #colors [aria-pressed=true]::before{box-shadow:0 0 0 2.500px var(--panel),0 0 0 5px var(--accent)}
-#colors label::before{background:conic-gradient(red,#fc0,#0b0,#0cf,#33f,#f0c,red)}
-#colors input{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+#colors .wheel::before{background:conic-gradient(red,#fc0,#0b0,#0cf,#33f,#f0c,red)}
 dialog ul{margin:0 0 6px;padding-left:22px;font-weight:600;overflow-wrap:anywhere}
 #scroll{flex:1;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 #pages{width:max-content;min-width:100%;padding:16px 16px 40vh;display:flex;flex-direction:column;align-items:center;gap:16px;transform-origin:0 0}
@@ -143,5 +151,17 @@ dialog .list button{width:100%;text-align:left;margin-bottom:7px}
 .opt input:checked{background:var(--accent)}.opt input:checked::after{translate:22px 0}
 dt{font-weight:600}dd{margin:0 0 10px;color:var(--dim)}dl{margin:0}#prefs ul{font-weight:400;margin:2px 0}
 @media(prefers-reduced-motion:reduce){.opt input::after{transition:none}}
+#over{width:min(1100px,calc(100vw - 32px));max-width:none;height:88vh;max-height:none;padding:0}
+.bar h2{flex:1;margin:0!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#over .bar{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;padding:14px 14px 14px 22px;background:var(--panel)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px;padding:4px 22px 28px}.tiles>p{grid-column:1/-1;color:var(--dim)}
+.tile .go{display:block;width:100%;padding:0;background:#fff;border-radius:6px;overflow:hidden}.tile .go[aria-current]{outline:3px solid var(--accent);outline-offset:3px}.tile canvas{display:block;width:100%}
+.tile p{display:flex;align-items:center;justify-content:space-between;margin:2px 0 0;color:var(--dim)}
+.swatches{display:grid;grid-template-columns:repeat(12,1fr);gap:7px;margin-bottom:8px}.swatches button{min-height:0;aspect-ratio:1;padding:0;background:var(--c);border-radius:50%;box-shadow:0 0 0 1px #ffffff3d}.swatches [aria-current]{outline:3px solid var(--accent);outline-offset:2px}
+#sheet:has(.swatches){width:min(560px,calc(100vw - 32px))}.any{display:flex!important;align-items:center;justify-content:space-between}.any input{width:64px;height:40px;border:0;background:none;padding:0}
+dialog button.danger{background:none;color:#ff9a8c}dialog .row button.danger{background:#d8392b;color:#fff}
+.plain{background:none;text-align:left;color:var(--dim)}.star{position:absolute;right:20%;top:5px;font:700 18px/1 system-ui;color:#ffd95e;text-shadow:0 1px 3px #0009}.loose .star{right:8px}
+.page .lift{z-index:0;width:100%;height:100%}.page .live.fade{opacity:0;transition:opacity .9s .5s}
+.art{display:block;max-width:100%;max-height:min(230px,32vh);border-radius:14px}.scene{display:grid;place-items:center;margin-bottom:4px}
+#toast.big{display:flex;align-items:center;gap:16px;padding:10px 20px 10px 10px;width:max-content}#toast .art{flex:none;width:150px;border-radius:8px}
 #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--up);color:#fff;padding:12px 18px;border-radius:12px;max-width:min(520px,calc(100vw - 32px));z-index:11;box-shadow:0 4px 20px #0008}
 @media(max-width:720px){#home{grid-template-columns:1fr;grid-template-rows:auto 1fr}aside{max-height:42vh;padding:14px}h1{font-size:26px;padding-bottom:6px}#backup{padding-top:10px}#status{font-size:0}}

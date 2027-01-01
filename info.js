@@ -7,27 +7,41 @@ export const GUIDE = [
     ['Un dedo', 'Mueve la página. En Ajustes puedes hacer que también escriba.']]],
   ['Escribir', [
     ['Bolígrafo y subrayador', 'Cada uno recuerda su color y su grosor. Los porcentajes de la barra son la suavidad del trazo.'],
-    ['Colores', 'Salen los últimos que has usado. Con el círculo de colores eliges uno nuevo.'],
+    ['Tipo de trazo', 'El último botón de la barra cambia entre trazo con presión, uniforme y discontinuo.'],
+    ['Formas perfectas', 'Dibuja una recta, un círculo, un triángulo o un rectángulo y deja el lápiz quieto un momento.'],
+    ['Colores', 'Salen los últimos que has usado. El círculo de colores abre los pastel, los vivos y cualquier otro.'],
     ['Goma', 'Borra trazos enteros o solo la parte que tocas, según «Trazo entero».'],
     ['Goma rápida', 'Mantén el dedo en la goma mientras borras. Al soltarla vuelve lo que estuvieras usando.'],
-    ['Texto', 'Toca la página para escribir con el teclado. Con «Mover» lo cambias de sitio.']]],
+    ['Texto', 'Toca la página para escribir con el teclado. Con «Mover» lo cambias de sitio. La N lo pone en negrita.'],
+    ['Puntero láser', 'Señala sin escribir: el trazo desaparece solo.']]],
+  ['Seleccionar', [
+    ['Lazo', 'Rodea lo que quieras, o tócalo. Luego puedes moverlo, agrandarlo, cambiarle el color, copiarlo, duplicarlo o eliminarlo.'],
+    ['Copiar y pegar', 'Lo que copias con el lazo se puede pegar en otra página o en otro cuaderno.']]],
+  ['Estudiar', [
+    ['Cinta', 'Tapa una respuesta. Tócala con el dedo para verla y vuelve a tocarla para taparla. No sale en los PDF.'],
+    ['Grabaciones', 'El micrófono de arriba graba la clase y la guarda en el cuaderno. Mantén la app abierta mientras grabas.']]],
   ['Añadir', [
-    ['Tablas', 'Arrastra sobre la cuadrícula para elegir filas y columnas. El punto azul cambia el ancho y el alto.'],
+    ['Tablas', 'Arrastra sobre la cuadrícula para elegir filas y columnas. Las líneas salen con el color y el grosor del bolígrafo. El punto azul cambia el ancho y el alto.'],
     ['Imágenes', 'Desde la galería, o copiadas de otra app con «Pegar».'],
-    ['Cambiar lo que ya está puesto', 'Toca la flecha de la barra y luego la imagen, la tabla o el texto.'],
+    ['Cambiar lo que ya está puesto', 'Toca el lazo de la barra y luego la imagen, la tabla o el texto.'],
     ['PDF', 'Con «Añadir PDF» se convierte en un cuaderno y puedes escribir encima.']]],
   ['Cuadernos', [
     ['Pestañas', 'Los cuadernos que abres quedan arriba. Toca uno para cambiar, o el + para abrir otro.'],
-    ['Dos cuadernos a la vez', 'El botón de la pantalla partida abre otro cuaderno al lado. Puedes escribir en los dos.'],
+    ['Dos cuadernos a la vez', 'El botón de la pantalla partida abre otro cuaderno al lado. La barra de la izquierda sirve para los dos y actúa en el que tocaste por última vez.'],
     ['Dos páginas', 'El botón del libro abierto muestra dos páginas juntas. Un trazo puede pasar de una a otra.'],
     ['Portadas', 'En los tres puntos de un cuaderno, «Personalizar portada»: color, dibujo, foto, icono y título.'],
-    ['Páginas', 'Toca el número para ir a una página. En los tres puntos puedes añadir, eliminar o cambiar el papel.']]],
+    ['Páginas', 'Toca el número para verlas todas en pequeño. Ahí puedes marcarlas, moverlas, duplicarlas o eliminarlas.'],
+    ['Papel', 'Rayado, cuadriculado, puntos, Cornell, pentagrama, milimetrado o isométrico, en cuatro colores.'],
+    ['Buscar', 'El buscador encuentra cuadernos por su nombre y por los textos escritos con el teclado. No lee la letra a mano.'],
+    ['Favoritos y copias', 'En los tres puntos de un cuaderno puedes ponerlo el primero o duplicarlo.']]],
   ['Guardar', [
     ['Guardado', 'Todo se guarda solo, en este dispositivo, y funciona sin internet.'],
-    ['Exportar a PDF', 'En los tres puntos del cuaderno. Sale siempre con el fondo liso.'],
+    ['Exportar a PDF', 'En los tres puntos del cuaderno. Sale siempre con el fondo liso. También puedes sacar una página como imagen.'],
+    ['Papelera', 'Los cuadernos y las páginas que eliminas se guardan ahí 30 días.'],
     ['Copia de seguridad', 'Guárdala en iCloud Drive. Al recuperarla no se borra nada de lo que tengas.']]]
 ];
 export const VERSIONS = [
+  [9, '1 de enero de 2027', ['Una sola barra para los dos cuadernos', 'Tablas con el color y el grosor del bolígrafo', 'Colores pastel', 'Lazo para seleccionar, mover, copiar y pegar', 'Formas perfectas', 'Trazo uniforme y discontinuo', 'Cinta para estudiar y puntero láser', 'Vista de todas las páginas, con marcas', 'Papelera de 30 días', 'Grabar la clase', 'Papel Cornell, pentagrama, milimetrado e isométrico, y papel de color', 'Hojas horizontales', 'Buscar también en los textos', 'Favoritos y duplicar cuadernos', 'Exportar una página como imagen', 'Negrita', 'Todos los avisos llevan una imagen']],
   [8, '1 de enero de 2027', ['Ajustes, información e historial de versiones', 'Trazos largos lisos, sin marcas en los vértices, también en lo que ya estaba escrito', 'Menos cortes al escribir con la mano apoyada', 'Un trazo puede pasar de una página a la otra', 'Portadas personalizables', 'Pestañas para cambiar de cuaderno', 'Dos cuadernos a la vez', 'Cada cuaderno se abre por donde lo dejaste']],
   [7, '1 de enero de 2027', ['Deshacer con dos toques de dos dedos', 'Ocultar la interfaz con cuatro dedos', 'Goma rápida', 'Un grosor más', 'Colores usados anteriormente']],
   [6, '1 de enero de 2027', ['Interfaz oscura', 'Herramientas a la izquierda', 'Vista de dos páginas', 'Tablas']],

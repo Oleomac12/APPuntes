@@ -41,6 +41,14 @@ export async function write(ops) {
 export const put = (s, v) => write([['put', s, v]]);
 export const uid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
 
+// Vacía de la papelera lo que lleve más de 30 días (o todo). Una página eliminada sigue guardada con `trash`, fuera de pageIds.
+export async function purge(before = Date.now() - 30 * 864e5) {
+  const [fs, ns, ps] = await Promise.all([all('folders'), all('notebooks'), all('pages')]), old = x => x.trash && x.trash < before, dead = new Set(ns.filter(old).map(n => n.id));
+  const keep = new Set(ns.filter(n => !dead.has(n.id)).map(n => n.folderId));
+  const ops = [...[...dead].map(id => ['del', 'notebooks', id]), ...ps.filter(p => dead.has(p.nb) || old(p)).map(p => ['del', 'pages', p.id]), ...fs.filter(f => old(f) && !keep.has(f.id)).map(f => ['del', 'folders', f.id])];
+  if (ops.length) await write(ops);
+}
+
 // Borra imágenes y PDF que ya no usa ninguna página. Solo se llama al arrancar,
 // cuando todavía no hay historial de deshacer que pueda necesitarlos.
 export async function sweep() {
@@ -49,7 +57,7 @@ export async function sweep() {
     if (p.pdf) used.add(p.pdf.blob);
     for (const i of p.items) if (i.blob) used.add(i.blob);
   }
-  for (const n of await all('notebooks')) if (n.cover?.img) used.add(n.cover.img);
+  for (const n of await all('notebooks')) { if (n.cover?.img) used.add(n.cover.img); for (const a of n.audio || []) used.add(a.blob); }
   const dead = (await keys('blobs')).filter(k => !used.has(k));
   if (dead.length) await write(dead.map(k => ['del', 'blobs', k]));
 }

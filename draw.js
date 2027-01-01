@@ -2,7 +2,8 @@
 import * as db from './db.js';
 export const A4 = [595, 842], LH = 1.3, FONT = 'Helvetica, Arial, sans-serif';
 export const GRID = 18, LINE = 24;
-export const PAPERS = [['liso', 'Liso'], ['rayado', 'Rayado'], ['cuadricula', 'Cuadriculado'], ['puntos', 'Con puntos']];
+export const PAPERS = [['liso', 'Liso'], ['rayado', 'Rayado'], ['cuadricula', 'Cuadriculado'], ['puntos', 'Con puntos'], ['cornell', 'Cornell'], ['pentagrama', 'Pentagrama'], ['milimetrado', 'Milimetrado'], ['isometrico', 'Isométrico']];
+export const TINTS = [['', 'Blanco'], ['#fdf6e3', 'Crema'], ['#eef5ec', 'Verde claro'], ['#eaf2fb', 'Azul claro']];
 
 // Geometría del papel, común a la pantalla y al PDF exportado.
 export function paperMarks(kind, w, h) {
@@ -12,24 +13,42 @@ export function paperMarks(kind, w, h) {
     for (let x = GRID; x < w; x += GRID) lines.push([x, 0, x, h]);
     for (let y = GRID; y < h; y += GRID) lines.push([0, y, w, y]);
   }
+  if (kind === 'cornell') { // apuntes a la derecha, ideas a la izquierda y resumen abajo
+    const x = Math.round(w * .28), b = h - 150;
+    for (let y = LINE * 3; y < b - 6; y += LINE) lines.push([x, y, w, y]);
+    for (const l of [[x, LINE * 2, x, b], [0, LINE * 2, w, LINE * 2], [0, b, w, b]]) lines.push([...l, 1.4]);
+  }
+  if (kind === 'pentagrama') for (let y = 60; y + 28 < h - 30; y += 70) for (let k = 0; k < 5; k++) lines.push([36, y + k * 7, w - 36, y + k * 7]);
+  if (kind === 'milimetrado') { const u = 72 / 25.4; // un cuadrito es un milímetro
+    for (let i = 1; i * u < w; i++) lines.push([i * u, 0, i * u, h, i % 10 ? i % 5 ? .25 : .5 : .9]);
+    for (let i = 1; i * u < h; i++) lines.push([0, i * u, w, i * u, i % 10 ? i % 5 ? .25 : .5 : .9]);
+  }
+  if (kind === 'isometrico') { const u = 18, t = Math.tan(Math.PI / 6);
+    for (let x = u; x < w; x += u) lines.push([x, 0, x, h]);
+    for (let c = -w * t; c < h + w * t; c += 2 * u * t) { lines.push([0, c, w, c + w * t]); lines.push([0, c, w, c - w * t]); }
+  }
   if (kind === 'puntos') for (let y = GRID; y < h; y += GRID) for (let x = GRID; x < w; x += GRID) dots.push([x, y]);
   return { lines, dots };
 }
 export const LINE_COLOR = '#cfd6e6', DOT_COLOR = '#aab3c8';
 
 export function drawPaper(c, page) {
-  c.fillStyle = '#fff'; c.fillRect(0, 0, page.w, page.h);
+  c.fillStyle = page.tint || '#fff'; c.fillRect(0, 0, page.w, page.h);
   const { lines, dots } = paperMarks(page.paper, page.w, page.h);
-  c.strokeStyle = LINE_COLOR; c.lineWidth = .6; c.beginPath();
-  for (const [a, b, d, e] of lines) { c.moveTo(a, b); c.lineTo(d, e); }
-  c.stroke();
+  c.strokeStyle = LINE_COLOR;
+  for (const w of new Set(lines.map(l => l[4] || .6))) {
+    c.lineWidth = w; c.beginPath();
+    for (const [a, b, d, e, n] of lines) if ((n || .6) === w) { c.moveTo(a, b); c.lineTo(d, e); }
+    c.stroke();
+  }
   c.fillStyle = DOT_COLOR; c.beginPath();
   for (const [x, y] of dots) { c.moveTo(x + .9, y); c.arc(x, y, .9, 0, 7); }
   c.fill();
 }
 
 // Trazo: p = [x, y, presión, x, y, presión, ...]
-export const width = (s, pr) => s.hl ? s.w : s.w * (.45 + 1.1 * pr);
+// u:1 = grosor uniforme, sin presión. d:1 = discontinuo.
+export const width = (s, pr) => s.hl || s.u ? s.w : s.w * (.45 + 1.1 * pr);
 export function* segments(s) {
   const p = s.p, n = p.length / 3;
   let ax = p[0], ay = p[1], w0 = width(s, p[2]);
@@ -62,6 +81,7 @@ export function* bits([ax, ay, x, y, bx, by], step = 1.2) {
 // Todas las piezas giran en el mismo sentido: así las zonas solapadas se suman y nunca se anulan (huecos en iPad).
 // G = { quad(8 números), disc(x, y, r) }. Con area solo salen las piezas que la tocan.
 export function shape(s, G, area) {
+  if (s.d) { for (const p of dashes(s)) shape({ ...s, d: 0, l: 1, p }, G, area); return; }
   const p = s.l ? s.p : flat(s), n = p.length / 3, out = (x0, y0, x1, y1, r) => area && (Math.max(x0, x1) + r < area[0] || Math.min(x0, x1) - r > area[2] || Math.max(y0, y1) + r < area[1] || Math.min(y0, y1) - r > area[3]);
   let ax = p[0], ay = p[1], ar = width(s, p[2]) / 2, ux = 0, uy = 0;
   if (!out(ax, ay, ax, ay, ar + 1)) G.disc(ax, ay, ar);
@@ -77,6 +97,17 @@ export function shape(s, G, area) {
     ax = x; ay = y; ar = r; ux = vx; uy = vy;
   }
   if (n > 1 && !out(ax, ay, ax, ay, ar + 1)) G.disc(ax, ay, ar);
+}
+// Trozos de un trazo discontinuo.
+function dashes(s) {
+  const p = s.l ? s.p : flat(s), on = Math.max(5, s.w * 2.4), off = Math.max(5, s.w * 2.8), out = []; let run = [p[0], p[1], p[2]], left = on, ink = true;
+  for (let i = 3; i < p.length; i += 3) {
+    let [x, y, q] = p.slice(i - 3, i); const X = p[i], Y = p[i + 1], Q = p[i + 2]; let l = Math.hypot(X - x, Y - y);
+    while (l > left) { const t = left / l; x += (X - x) * t; y += (Y - y) * t; q += (Q - q) * t; l -= left; if (ink) { run.push(x, y, q); out.push(run); } run = [x, y, q]; ink = !ink; left = ink ? on : off; }
+    left -= l; if (ink) run.push(X, Y, Q);
+  }
+  if (ink && run.length > 2) out.push(run);
+  return out;
 }
 function fillStroke(c, s, area) {
   c.beginPath();
@@ -189,8 +220,9 @@ export function smoothStroke(raw, sigma, h) {
 }
 
 const mc = document.createElement('canvas').getContext('2d');
+const font = t => `${t.b ? 'bold ' : ''}${t.size}px ${FONT}`;
 export function textLines(t) {
-  mc.font = `${t.size}px ${FONT}`;
+  mc.font = font(t);
   const out = [];
   for (const para of t.text.split('\n')) {
     let line = '';
@@ -210,7 +242,7 @@ export function textLines(t) {
 export const textHeight = t => textLines(t).length * t.size * LH;
 export const baseline = (t, i) => t.y + t.size * (LH * i + (LH - 1) / 2 + .87);
 export function drawText(c, t) {
-  c.font = `${t.size}px ${FONT}`; c.fillStyle = t.c; c.textBaseline = 'alphabetic';
+  c.font = font(t); c.fillStyle = t.c; c.textBaseline = 'alphabetic';
   textLines(t).forEach((l, i) => c.fillText(l, t.x, baseline(t, i)));
 }
 
@@ -225,6 +257,36 @@ function drawTable(c, t) {
   c.save(); c.strokeStyle = t.c; c.lineWidth = t.size; c.lineCap = 'square'; c.beginPath();
   for (const [a, b, x, y] of tableLines(t)) { c.moveTo(a, b); c.lineTo(x, y); }
   c.stroke(); c.restore();
+}
+
+// ---- Mover y cambiar de tamaño cualquier cosa de la página ----
+export const itemBox = i => i.t === 's' ? bounds(i) : [i.x, i.y, i.x + i.w, i.y + (i.t === 't' ? textHeight(i) : i.h)];
+export const boxOf = items => items.map(itemBox).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
+const r2 = n => Math.round(n * 100) / 100;
+// Cada punto (x, y) pasa a (ox + (x - ox) * k + dx, oy + (y - oy) * k + dy).
+export function place(i, dx, dy, k = 1, ox = 0, oy = 0) {
+  const X = x => r2(ox + (x - ox) * k + dx), Y = y => r2(oy + (y - oy) * k + dy);
+  if (i.t === 's') return { ...i, w: r2(i.w * k), p: i.p.map((v, n) => n % 3 === 0 ? X(v) : n % 3 === 1 ? Y(v) : v) };
+  const n = { ...i, x: X(i.x), y: Y(i.y), w: r2(i.w * k) };
+  if (i.t === 't') n.size = r2(i.size * k); else n.h = r2(i.h * k);
+  return n;
+}
+// ¿Está dentro del lazo? Un trazo cuenta si lo está más de la mitad; lo demás, si lo está su centro.
+export function inLasso(i, loop) {
+  const inside = (x, y) => { let c = false; for (let a = 0, b = loop.length - 2; a < loop.length; b = a, a += 2) if (loop[a + 1] > y !== loop[b + 1] > y && x < (loop[b] - loop[a]) * (y - loop[a + 1]) / (loop[b + 1] - loop[a + 1]) + loop[a]) c = !c; return c; };
+  if (i.t !== 's') { const [a, b, c, d] = itemBox(i); return inside((a + c) / 2, (b + d) / 2); }
+  let n = 0, yes = 0; const p = i.p, add = (x, y) => { n++; if (inside(x, y)) yes++; };
+  add(p[0], p[1]);
+  for (let k = 3; k < p.length; k += 3) { const m = Math.ceil(Math.hypot(p[k] - p[k - 3], p[k + 1] - p[k - 2]) / 4) || 1; for (let j = 1; j <= m; j++) add(p[k - 3] + (p[k] - p[k - 3]) * j / m, p[k - 2] + (p[k + 1] - p[k - 2]) * j / m); }
+  return yes > n / 2;
+}
+// Cinta para estudiar: {t:'k', x, y, w, h, c, o: 1 si está levantada}. Tapa lo que hay debajo.
+function drawTape(c, i) {
+  c.save(); c.beginPath(); c.roundRect ? c.roundRect(i.x, i.y, i.w, i.h, 3) : c.rect(i.x, i.y, i.w, i.h);
+  c.fillStyle = c.strokeStyle = i.c;
+  if (i.o) { c.globalAlpha = .18; c.fill(); c.globalAlpha = .8; c.lineWidth = 1; c.setLineDash([4, 3]); c.stroke(); }
+  else { c.fill(); c.clip(); c.globalAlpha = .28; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); for (let x = i.x - i.h; x < i.x + i.w; x += 11) { c.moveTo(x, i.y + i.h); c.lineTo(x + i.h, i.y); } c.stroke(); }
+  c.restore();
 }
 
 // Imágenes ya abiertas, para no leerlas otra vez en cada redibujado.
@@ -250,14 +312,15 @@ export async function loadImages(items) {
   return m;
 }
 export function drawItems(c, items, pics, skip, area) {
-  for (const i of items) if (i.t === 'i' && i !== skip) {
+  for (const i of items) if (i.t === 'i' && !skip?.has(i)) {
     const im = pics.get(i.blob);
     if (im) c.drawImage(im, i.x, i.y, i.w, i.h);
     else { c.fillStyle = '#e8ebf3'; c.fillRect(i.x, i.y, i.w, i.h); }
   }
-  for (const i of items) if (i.t === 'g') drawTable(c, i);
-  for (const i of items) if (i.t === 's' && (!area || meet(bounds(i), area))) drawStroke(c, i, false, area);
-  for (const i of items) if (i.t === 't' && i !== skip) drawText(c, i);
+  for (const i of items) if (i.t === 'g' && !skip?.has(i)) drawTable(c, i);
+  for (const i of items) if (i.t === 's' && !skip?.has(i) && (!area || meet(bounds(i), area))) drawStroke(c, i, false, area);
+  for (const i of items) if (i.t === 't' && !skip?.has(i)) drawText(c, i);
+  for (const i of items) if (i.t === 'k' && !skip?.has(i)) drawTape(c, i);
 }
 
 // ---- Goma ----
