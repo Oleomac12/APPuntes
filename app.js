@@ -15,7 +15,7 @@ const lab = (id, ...text) => [ico(id), ...text], put = (b, id, text) => b.replac
 // Por la clave de cada opción de `menu`, por el texto del botón de aceptar y por «grupo:valor» en las casillas de `choice`.
 const ICON = { edit: 'pen', cover: 'color', star: 'star', dup: 'dup', copy: 'copy', pdf: 'share', old: 'clock', del: 'trash', arch: 'box', qs: 'help', ask: 'help', draft: 'note', scan: 'scan', split: 'split', two: 'two', audio: 'play',
   fit: 'fit', paper: 'p-rayado', clear: 'er', all: 'grid', page: 'page', fingers: 'hand', add: 'plus', new: 'plus', move: 'move', png: 'img', tpl: 'tpl', back: 'undo', ok: 'check', in: 'lasso', out: 'paste' };
-const OKS = { Eliminar: 'trash', 'Eliminar todo': 'trash', Vaciar: 'trash', Crear: 'plus', 'Añadir': 'plus', 'Añadir hoja': 'plus', 'Guardar o compartir': 'share', Recuperar: 'undo', Seguir: 'next', Mover: 'move' };
+const OKS = { Eliminar: 'trash', 'Eliminar todo': 'trash', Vaciar: 'trash', Crear: 'plus', 'Añadir': 'plus', 'Añadir hoja': 'plus', 'Guardar o compartir': 'share', Recuperar: 'undo', Restablecer: 'undo', Seguir: 'next', Mover: 'move' };
 const CHIP = { 'icon:': 'x', 'pat:': 'p-liso', 'pat:rayas': 'p-rayado', 'pat:diagonal': 'p-diagonal', 'pat:puntos': 'p-puntos', 'pat:cuadros': 'p-cuadricula', 'pat:ondas': 'p-ondas', 'pat:degradado': 'p-degradado', 'label:claro': 'tag', 'label:oscuro': 'tag-o', 'label:texto': 'text', 'band:si': 'book', 'band:no': 'vert',
   'turn:v': 'vert', 'turn:h': 'land', 'turn:inf': 'inf', 'as:pdf': 'pdf', 'as:img': 'img', 'which:all': 'grid', 'which:now': 'page', 'which:star': 'star', 'which:some': 'check', 'to:one': 'page', 'to:all': 'book', 'look:limpia': 'page', 'look:foto': 'img',
   ...Object.fromEntries(D.PAPERS.map(([k]) => ['paper:' + k, 'p-' + k])) };
@@ -32,7 +32,16 @@ const setPref = (k, v) => { try { localStorage.setItem('ap-' + k, JSON.stringify
 // Cuando hay dos cuadernos a la vez, el segundo es esta misma app dentro de un marco, con ?libro=…
 const FRAME = window !== window.top && new URLSearchParams(location.search).get('libro');
 if (FRAME) document.documentElement.classList.add('frame');
-const cfg = { undo2: true, hide4: true, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, auto: true, winks: true, num: '', font: '', textFont: '', off: [], ...pref('cfg', {}) };
+const SERIE = { undo2: true, hide4: true, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, auto: true, winks: true, num: '', font: '', textFont: '', off: [], theme: '' }; // los ajustes de serie
+const cfg = { ...SERIE, ...pref('cfg', {}) };
+// Colores de la interfaz: cada uno es un bloque [data-theme=…] de style.css. Un guion de index.html lo pone antes de pintar nada.
+const THEMES = [['', 'Oscuro'], ['negro', 'Negro'], ['azul', 'Noche'], ['verde', 'Bosque'], ['morado', 'Ciruela'], ['cafe', 'Café'], ['claro', 'Claro'], ['crema', 'Crema']];
+const tone = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function lookTheme() {
+  document.documentElement.dataset.theme = THEMES.some(t => t[0] === cfg.theme) ? cfg.theme : '';
+  document.querySelector('meta[name=theme-color]').content = tone('--bg');
+}
+lookTheme();
 
 // Imagen al azar que acompaña a cada aviso (lista en avisos.js). No se repite ninguna hasta que han salido todas,
 // y la siguiente se carga por adelantado para que salga al momento.
@@ -62,16 +71,39 @@ const fail = e => { console.error(e); toast(/quota/i.test(e?.name) ? 'No queda e
 const safe = f => (...a) => Promise.resolve().then(() => f(...a)).catch(fail);
 
 // ---- Ventanas ----
-// Devuelve los valores del formulario, o null si se cancela.
-function sheet({ title, text, wink: k, art, body = [], ok = 'Aceptar', danger, cancel = 'Cancelar' }) {
+// El último botón tocado fuera de la ventana: los menús (`near`) salen a su lado. Si no está claro cuál es, salen en el centro.
+let from = null, fromAt = 0;
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('button'); if (b?.closest('#sheet')) { fromAt = Date.now(); return; }
+  if (!b) from = null; else if (b.offsetParent) { from = b; fromAt = Date.now(); }
+}, true);
+document.addEventListener('touchstart', () => {}, { passive: true }); // sin esto, Safari no marca el botón que se está tocando
+const beside = () => from?.isConnected && from.offsetParent && Date.now() - fromAt < 2500 ? from : null;
+function place(d, b) {
+  const r = b.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight, bar = b.closest('#tools'), top = $('edge').offsetHeight + 8;
+  const x = bar ? (cfg.side === 'der' ? r.left - w - 10 : r.right + 10) : r.left + r.width / 2 > innerWidth / 2 ? r.right - w : r.left;
+  const y = bar ? r.top : r.bottom + 6 + h < innerHeight - 8 ? r.bottom + 6 : r.top - h - 6;
+  d.style.left = Math.max(8, Math.min(innerWidth - w - 8, x)) + 'px'; d.style.top = Math.max(top, Math.min(innerHeight - h - 8, y)) + 'px';
+}
+// Tocar fuera cierra la ventana. El toque tiene que empezar también fuera, para que no cuente el mismo que la ha abierto.
+function tapOut(d, can) {
+  let out = false;
+  const away = e => { const r = d.getBoundingClientRect(); return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+  d.addEventListener('pointerdown', e => { out = away(e); });
+  d.addEventListener('click', e => { if (out && away(e) && can()) d.close(''); out = false; });
+}
+let free = false; tapOut($('sheet'), () => free); tapOut($('prefs'), () => true);
+addEventListener('resize', () => { const d = $('sheet'); if (d.open && d.classList.contains('near')) from?.offsetParent ? place(d, from) : d.classList.remove('near'); });
+// Devuelve los valores del formulario, o null si se cancela. Solo se cierra tocando fuera si no hay nada que aceptar.
+function sheet({ title, text, wink: k, art, body = [], ok = 'Aceptar', danger, cancel = 'Cancelar', near }) {
   return new Promise(done => {
-    const d = $('sheet'), f = d.firstElementChild;
+    const d = $('sheet'), f = d.firstElementChild, by = near && beside(); free = !ok;
     f.replaceChildren(...(art && cfg.winks ? [el('div', { className: 'scene' }, scene())] : []), el('h2', { textContent: title }), ...(text ? [el('p', { textContent: text })] : []), ...(k ? wink(W(k)) : []), ...body);
     const no = el('button', { type: 'button', onclick: () => d.close('') }, ...lab(/^(Entendido|Seguir)$/.test(cancel) ? 'check' : 'x', cancel));
-    f.append(el('div', { className: 'row' }, no, ...(ok ? [el('button', { value: 'ok', className: danger ? 'danger' : 'main' }, ...lab(OKS[ok] || 'check', ok))] : [])));
+    if (!by) f.append(el('div', { className: 'row' }, no, ...(ok ? [el('button', { value: 'ok', className: danger ? 'danger' : 'main' }, ...lab(OKS[ok] || 'check', ok))] : [])));
     d.returnValue = '';
     d.onclose = () => { const v = d.returnValue; done(v === 'ok' ? Object.fromEntries(new FormData(f)) : v || null); };
-    d.showModal();
+    d.classList.toggle('near', !!by); d.style.left = d.style.top = ''; d.showModal(); d.scrollTop = 0; if (by) place(d, by);
   });
 }
 const field = (label, name, value = '', k) => el('label', {}, label, el('input', { name, value, placeholder: k && cfg.winks ? 'Por ejemplo: ' + G.quip(k) : '', required: true, maxLength: 80, autocomplete: 'off' }));
@@ -88,7 +120,7 @@ const folderPick = v => {
 // `base`: icono de las opciones que son cosas de David (cuadernos, plantillas…), que no están en ICON.
 // Lo que borra va en rojizo.
 const menu = (title, items, k, base = 'page') => sheet({
-  title, wink: k, ok: null, cancel: 'Cerrar',
+  title, wink: k, ok: null, cancel: 'Cerrar', near: true,
   body: [el('div', { className: 'list' }, ...items.map(([v, t, cls, now, sub]) => el('button', { value: v, className: cls || (/^(del|clear)$/.test(v) ? 'danger' : ''), onclick: now || null }, ico(cls === 'danger' ? 'trash' : ICON[v] || (base.call ? base(v) : base)), el('span', {}, t, ...wink(sub)))))]
 });
 // El iPad solo deja guardar archivos justo después de un toque, por eso se prepara primero y se ofrece después.
@@ -138,7 +170,7 @@ function praise() {
   clearTimeout(praiseT); if (FRAME || $('home').hidden) return;
   if (!$('toast').hidden || document.querySelector('dialog[open]')) { praiseT = setTimeout(praise, 900); return; }
   const l = G.newAwards(); if (!l.length || !cfg.winks) return;
-  l.length > 1 ? toast(`★ Ya tienes ${l.length} logros secretos.`, 6000, false, 'Míralos en Ajustes, abajo del todo.') : toast(`★ ${l[0][1]}`, 6000, false, `Logro secreto: ${l[0][2].toLowerCase()}`);
+  l.length > 1 ? toast(`★ Ya tienes ${l.length} logros secretos.`, 6000, false, 'Míralos en Ajustes, en «Extras».') : toast(`★ ${l[0][1]}`, 6000, false, `Logro secreto: ${l[0][2].toLowerCase()}`);
 }
 async function awardSheet() {
   const w = G.awards(), n = G.AWARDS.filter(([id]) => w[id]).length;
@@ -176,12 +208,25 @@ function drawHome() {
   const bare = show.length ? '' : q ? 'lost' : 'empty'; if (!still[bare]) still = {};
   if (bare) $('books').append(el('div', { className: 'empty' }, ...(q ? [el('b', { textContent: 'No hay ningún cuaderno con ese nombre ni ese texto' })]
     : folders.length ? [el('b', { textContent: 'Aquí todavía no hay nada' }), 'Crea un cuaderno o añade un PDF.'] : [el('b', { textContent: 'Empieza por una asignatura' }), 'Crea la primera con «Nueva asignatura» y después añade cuadernos dentro.']), ...wink(stay(bare))));
+  // La copia de seguridad solo sale en el inicio cuando toca hacerla; el resto del tiempo está en Ajustes.
   const last = pref('backup', 0), newest = Math.max(0, ...books.map(b => b.updated)), days = Math.floor((Date.now() - last) / 864e5);
   const late = cfg.remind && books.length && newest > last && (!last || days >= cfg.remind);
-  $('backup-info').className = late ? 'warn' : '';
-  $('backup-info').replaceChildren(!last ? (late ? 'Aún no tienes copia de seguridad. Tus apuntes solo están en este dispositivo.' : '') : `Última copia: ${days < 1 ? 'hace menos de un día' : days === 1 ? 'hace 1 día' : `hace ${days} días`}`, ...(late ? wink(lateWink ||= W('late')) : []));
+  $('backup').hidden = !late;
+  if (late) $('backup-info').replaceChildren(last ? lastCopy() : 'Aún no tienes copia de seguridad. Tus apuntes solo están en este dispositivo.', ...wink(lateWink ||= W('late')));
 }
 let lateWink = '';
+const lastCopy = () => { const t = pref('backup', 0), n = Math.floor((Date.now() - t) / 864e5); return t ? `Última copia: ${n < 1 ? 'hace menos de un día' : n === 1 ? 'hace 1 día' : `hace ${n} días`}.` : 'Aún no tienes copia de seguridad.'; };
+// Mantener el dedo en un cuaderno o una asignatura abre sus opciones, como sus tres puntos.
+for (const [box, item] of [['books', '.book'], ['folders', 'nav>div']]) {
+  let t, x, y, held = false; const off = () => clearTimeout(t);
+  $(box).addEventListener('pointerdown', e => {
+    off(); held = false; const b = e.target.closest(item)?.querySelector('.icon'); if (!b || e.button || e.target.closest('.icon')) return;
+    x = e.clientX; y = e.clientY; t = setTimeout(() => { if ($('home').hidden || document.querySelector('dialog[open]')) return; held = true; b.click(); }, 500);
+  });
+  $(box).addEventListener('pointermove', e => { if (Math.hypot(e.clientX - x, e.clientY - y) > 10) off(); });
+  for (const k of ['pointerup', 'pointercancel', 'pointerleave']) $(box).addEventListener(k, off);
+  $(box).addEventListener('click', e => { if (held && e.isTrusted) { held = false; e.stopPropagation(); e.preventDefault(); } }, true); // el toque que lo ha abierto no abre además el cuaderno
+}
 // ---- Portadas ----
 // cover: {film: cartel de carteles.js, pat: dibujo, img: foto, full: la foto es toda la portada, icon, label: 'claro' | 'oscuro' | 'texto', band: goma}. Sin cover, la de siempre.
 const PATTERNS = [['', 'Liso'], ['rayas', 'Rayas'], ['diagonal', 'Diagonales'], ['puntos', 'Puntos'], ['cuadros', 'Cuadros'], ['ondas', 'Círculos'], ['degradado', 'Degradado']];
@@ -228,62 +273,85 @@ const setCfg = (k, v) => { cfg[k] = v; setPref('cfg', cfg); };
 async function prefs(tab = 'ajustes') {
   const d = $('prefs'), sw = swap;
   const list = (label, help, opts, v, set) => { const s = el('select', { ariaLabel: label, onchange: e => set(e.target.value) }, ...opts.map(([value, textContent]) => el('option', { value, textContent }))); s.value = v; return el('label', { className: 'opt' }, el('span', {}, el('b', { textContent: label }), ...(help ? [el('small', { textContent: help })] : [])), s); };
-  const act = (icon, label, f) => el('button', { onclick: () => { d.close(); f(); } }, ...lab(icon, label));
-  const group = (t, ...k) => el('section', {}, el('h3', { textContent: t }), ...k), body = el('div', { className: 'body' });
+  const act = (icon, label, f, stay) => el('button', { onclick: () => { if (!stay) d.close(); f(); } }, ...lab(icon, label));
+  const body = el('div', { className: 'body' });
   if (tab === 'ajustes') {
-    const room = el('p', { textContent: '' });
-    navigator.storage?.estimate?.().then(e => { room.textContent = `Los cuadernos ocupan unos ${Math.max(.1, e.usage / 1e6).toLocaleString('es-ES', { maximumFractionDigits: 1 })} MB en este dispositivo.`; }).catch(() => {});
-    body.append(
-      group('Escribir',
-        sw('Escribir también con el dedo', 'Si está apagado, el dedo mueve la página.', fingers, v => { fingers = v; setPref('fingers', v); }),
-        sw('La goma borra trazos enteros', 'Si está apagado, borra solo lo que toca.', wholeErase, v => { wholeErase = v; onlyHl = false; setPref('whole', v); setPref('onlyhl', false); }),
-        list('Papel de los cuadernos nuevos', '', D.PAPERS, pref('paper', 'rayado'), v => setPref('paper', v)),
-        act('tpl', 'Tus plantillas de papel', safe(templateSheet))),
-      group('Letra',
-        list('Letra de la app', '', [['', 'Redondeada'], ...D.FONTS.slice(1).map(f => f.slice(0, 2))], cfg.font, v => { setCfg('font', v); lookFont(); }),
-        list('Letra de los textos', 'Para lo que escribas con el teclado desde ahora.', D.FONTS.map(f => f.slice(0, 2)), cfg.textFont, v => setCfg('textFont', v))),
-      group('Gestos',
-        sw('Deshacer con dos dedos', 'Dos toques seguidos.', cfg.undo2, v => setCfg('undo2', v)),
-        sw('Ocultar la interfaz con cuatro dedos', '', cfg.hide4, v => setCfg('hide4', v))),
-      group('Cuadernos',
-        sw('Ver dos páginas juntas', '', two, v => { two = v; setPref('two', v); }),
-        sw('Abrir por donde lo dejaste', 'Si está apagado, se abren por la primera página.', cfg.resume, v => setCfg('resume', v)),
-        sw('Mantener la pantalla encendida', 'Mientras tengas un cuaderno abierto.', cfg.awake, v => setCfg('awake', v)),
-        sw('Página nueva automática', 'Al escribir al final de la última página se añade otra.', cfg.auto, v => setCfg('auto', v)),
-        list('Número de página', 'Dentro del margen de abajo, listo para imprimir.', [['', 'No'], ['der', 'Abajo a la derecha'], ['cen', 'Abajo en el centro']], cfg.num, v => setCfg('num', v)),
-        list('Barra de herramientas', '', [['izq', 'A la izquierda'], ['der', 'A la derecha']], cfg.side, v => { setCfg('side', v); dockSide(); }),
-        list('Ordenar los cuadernos', '', [['reciente', 'Último usado'], ['nombre', 'Nombre'], ['creado', 'Más nuevo']], cfg.order, v => { setCfg('order', v); home().catch(fail); })),
-      group('Interfaz', act('eye', 'Elegir qué botones se ven', safe(barSheet))),
-      group('Tus apuntes', room,
-        list('Recordar la copia de seguridad', '', [['7', 'Cada semana'], ['14', 'Cada dos semanas'], ['30', 'Cada mes'], ['0', 'Nunca']], String(cfg.remind), v => { setCfg('remind', +v); drawHome(); }),
-        act('save', 'Hacer copia de seguridad', safe(backup)), act('load', 'Recuperar una copia', () => $('f-bak').click())),
-      group('Aplicación', act('sync', 'Buscar una versión nueva', safe(async () => {
-        const r = await navigator.serviceWorker?.getRegistration(); if (!r) return toast('No se puede comprobar ahora.');
-        try { await r.update(); } catch { return toast('Necesitas internet para buscar una versión nueva.'); }
-        toast(r.installing || r.waiting ? 'Hay una versión nueva. En unos segundos saldrá el botón para actualizar.' : $('update').hidden ? `Ya tienes la última versión, la ${VERSIONS[0][0]}.` : 'Ya puedes tocar el botón de actualizar.', 4500, false, r.installing || r.waiting ? '' : W('current'));
-      }))),
-      group('Extras', sw('Gilipolleces', '', cfg.winks, v => { setCfg('winks', v); still = {}; lateWink = ''; drawHome(); }), act('cup', 'Logros secretos', safe(awardSheet))));
-  } else if (tab === 'info') body.append(...guideList());
-  else for (const [n, date, what, name] of VERSIONS) body.append(group(`Versión ${n}`, el('small', { textContent: cfg.winks ? `${date} · Capítulo ${n}: ${name}` : date }), el('ul', {}, ...what.map(textContent => el('li', { textContent })))));
+    const room = el('p', { textContent: lastCopy() });
+    navigator.storage?.estimate?.().then(e => { room.append(` Los cuadernos ocupan unos ${Math.max(.1, e.usage / 1e6).toLocaleString('es-ES', { maximumFractionDigits: 1 })} MB en este dispositivo.`); }).catch(() => {});
+    // Cada ajuste puede llevar detrás otras palabras con las que encontrarlo en el buscador.
+    body.append(...folds([
+      ['Aspecto', [
+        [themePick(), 'tema modo apariencia fondo'],
+        [list('Letra de la app', '', [['', 'Redondeada'], ...D.FONTS.slice(1).map(f => f.slice(0, 2))], cfg.font, v => { setCfg('font', v); lookFont(); }), 'fuente tipografia'],
+        [list('Barra de herramientas', '', [['izq', 'A la izquierda'], ['der', 'A la derecha']], cfg.side, v => { setCfg('side', v); dockSide(); }), 'zurdo lado'],
+        [act('eye', 'Elegir qué botones se ven', safe(barSheet), true), 'ocultar quitar interfaz']]],
+      ['Escribir', [
+        [sw('Escribir también con el dedo', 'Si está apagado, el dedo mueve la página.', fingers, v => { fingers = v; setPref('fingers', v); })],
+        [sw('La goma borra trazos enteros', 'Si está apagado, borra solo lo que toca.', wholeErase, v => { wholeErase = v; onlyHl = false; setPref('whole', v); setPref('onlyhl', false); })],
+        [list('Letra de los textos', 'Para lo que escribas con el teclado desde ahora.', D.FONTS.map(f => f.slice(0, 2)), cfg.textFont, v => setCfg('textFont', v)), 'fuente tipografia']]],
+      ['Gestos', [
+        [sw('Deshacer con dos dedos', 'Dos toques seguidos.', cfg.undo2, v => setCfg('undo2', v))],
+        [sw('Ocultar la interfaz con cuatro dedos', '', cfg.hide4, v => setCfg('hide4', v))]]],
+      ['Papel y páginas', [
+        [list('Papel de los cuadernos nuevos', '', D.PAPERS, pref('paper', 'rayado'), v => setPref('paper', v)), 'hoja'],
+        [act('tpl', 'Tus plantillas de papel', safe(templateSheet))],
+        [sw('Página nueva automática', 'Al escribir al final de la última página se añade otra.', cfg.auto, v => setCfg('auto', v))],
+        [list('Número de página', 'Dentro del margen de abajo, listo para imprimir.', [['', 'No'], ['der', 'Abajo a la derecha'], ['cen', 'Abajo en el centro']], cfg.num, v => setCfg('num', v)), 'numerar']]],
+      ['Cuadernos', [
+        [sw('Ver dos páginas juntas', '', two, v => { two = v; setPref('two', v); })],
+        [sw('Abrir por donde lo dejaste', 'Si está apagado, se abren por la primera página.', cfg.resume, v => setCfg('resume', v))],
+        [sw('Mantener la pantalla encendida', 'Mientras tengas un cuaderno abierto.', cfg.awake, v => setCfg('awake', v)), 'apagar bloquear'],
+        [list('Ordenar los cuadernos', '', [['reciente', 'Último usado'], ['nombre', 'Nombre'], ['creado', 'Más nuevo']], cfg.order, v => { setCfg('order', v); home().catch(fail); })]]],
+      ['Copia de seguridad', [
+        [room, 'espacio tamaño memoria'],
+        [list('Recordar la copia de seguridad', '', [['7', 'Cada semana'], ['14', 'Cada dos semanas'], ['30', 'Cada mes'], ['0', 'Nunca']], String(cfg.remind), v => { setCfg('remind', +v); drawHome(); }), 'aviso'],
+        [act('save', 'Hacer copia de seguridad', safe(backup)), 'guardar exportar icloud'], [act('load', 'Recuperar una copia', () => $('f-bak').click()), 'restaurar icloud']]],
+      ['Extras', [
+        [sw('Gilipolleces', '', cfg.winks, v => { setCfg('winks', v); still = {}; lateWink = ''; drawHome(); }), 'frases imagenes guiños'],
+        [act('cup', 'Logros secretos', safe(awardSheet), true)],
+        [act('sync', 'Buscar una versión nueva', safe(async () => {
+          const r = await navigator.serviceWorker?.getRegistration(); if (!r) return toast('No se puede comprobar ahora.');
+          try { await r.update(); } catch { return toast('Necesitas internet para buscar una versión nueva.'); }
+          toast(r.installing || r.waiting ? 'Hay una versión nueva. En unos segundos saldrá el botón para actualizar.' : $('update').hidden ? `Ya tienes la última versión, la ${VERSIONS[0][0]}.` : 'Ya puedes tocar el botón de actualizar.', 4500, false, r.installing || r.waiting ? '' : W('current'));
+        })), 'actualizar aplicacion']]]
+    ].map(([t, rows]) => [t, rows.map(([row, more = '']) => ({ row, text: `${row.textContent} ${more}` }))]), 'Buscar en los ajustes', unfolded, { row: act('undo', 'Dejar todo por defecto', safe(factory), true), text: 'dejar todo por defecto restablecer reiniciar ajustes de serie fabrica' }));
+  } else if (tab === 'info') body.append(...folds(GUIDE.map(([t, items]) => [t, items.map(([a, b]) => ({ text: `${a} ${b}`, row: el('div', { className: 'tip' }, el('b', { textContent: a }), el('p', { textContent: b })) }))]), 'Buscar en la información'));
+  else body.append(...VERSIONS.map(([n, date, what, name], i) => el('details', { open: !i }, el('summary', { textContent: `Versión ${n}` }), el('small', { textContent: cfg.winks ? `${date} · Capítulo ${n}: ${name}` : date }), el('ul', {}, ...what.map(textContent => el('li', { textContent }))))));
   const bar = el('div', { className: 'bar' }, ...[['ajustes', 'Ajustes', 'gear'], ['info', 'Información', 'info'], ['versiones', 'Versiones', 'clock']].map(([k, t, i]) => { const b = el('button', { onclick: () => prefs(k) }, ...lab(i, t)); b.setAttribute('aria-pressed', k === tab); return b; }), el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar', onclick: () => d.close() }));
   d.replaceChildren(bar, body);
   if (!d.open) d.showModal();
   bar.querySelector('[aria-pressed=true]').focus();
 }
-// Información: un desplegable por tema. Al buscar quedan abiertos solo los temas con resultados, sin distinguir tildes ni plurales.
-const bareWords = t => t.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-function guideList() {
+// Color de la interfaz. Cada muestra lleva su propio data-theme y por eso se pinta con sus colores.
+function themePick() {
+  const all = THEMES.map(([id, name]) => { const b = el('button', { type: 'button', onclick: () => { setCfg('theme', id); lookTheme(); mark(); } }, el('i', { className: 'i dot' }), name); b.dataset.theme = id; return b; });
+  const mark = () => all.forEach(b => b.setAttribute('aria-pressed', b.dataset.theme === document.documentElement.dataset.theme)); mark();
+  return el('div', { className: 'themes' }, el('b', { textContent: 'Color de la interfaz' }), el('div', {}, ...all));
+}
+// Deja como de serie lo que se elige en Ajustes, y nada más: ni cuadernos, ni portadas, ni logros, ni la fecha de la copia, ni los lápices.
+async function factory() {
+  const r = await sheet({ title: '¿Dejar todo por defecto?', text: 'Los ajustes, el color de la interfaz y los botones a la vista vuelven a estar como al principio. Tus cuadernos, portadas, plantillas, logros y copias no se tocan.', ok: 'Restablecer' }); if (!r) return;
+  Object.assign(cfg, SERIE, { off: [] }); setPref('cfg', cfg);
+  fingers = false; wholeErase = true; onlyHl = false; two = false;
+  for (const [k, v] of [['fingers', fingers], ['whole', wholeErase], ['onlyhl', onlyHl], ['two', two], ['paper', 'rayado']]) setPref(k, v);
+  lookTheme(); lookFont(); dockSide(); barLook(); still = {}; lateWink = ''; $('prefs').close(); await home(); toast('Ajustes por defecto. Tus cuadernos siguen igual.');
+}
+// Ajustes e Información: un desplegable por tema. Al buscar quedan abiertos solo los temas con resultados, sin distinguir tildes ni plurales.
+// `keep` recuerda los que se dejan abiertos; `end` es lo que va suelto al final.
+const bareWords = t => t.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, ''), unfolded = new Set();
+function folds(groups, hint, keep = new Set(), end) {
   const none = el('p', { textContent: 'No hay nada con esas palabras. Prueba con otra.', hidden: true });
-  const all = GUIDE.map(([t, items]) => {
-    const rows = items.map(([a, b]) => ({ text: bareWords(`${t} ${a} ${b}`), row: el('div', {}, el('dt', { textContent: a }), el('dd', { textContent: b })) }));
-    return { rows, box: el('details', {}, el('summary', { textContent: t }), el('dl', {}, ...rows.map(r => r.row))) };
+  const all = groups.map(([t, rows]) => {
+    const box = el('details', { open: keep.has(t) }, el('summary', { textContent: t, onclick: () => { if (!find.value.trim()) box.open ? keep.delete(t) : keep.add(t); } }), ...rows.map(r => r.row));
+    return { t, box, rows: rows.map(r => ({ row: r.row, text: bareWords(`${t} ${r.text}`) })) };
   });
-  const find = el('input', { type: 'search', placeholder: 'Buscar en la información', ariaLabel: 'Buscar en la información', autocomplete: 'off', oninput: () => {
-    const q = bareWords(find.value).split(/\s+/).filter(Boolean).map(w => w.length > 4 ? w.replace(/(es|s)$/, '') : w); let any = false;
-    for (const { rows, box } of all) { let n = 0; for (const { text, row } of rows) if (!(row.hidden = !q.every(w => text.includes(w)))) n++; box.hidden = !n; box.open = !!q.length && !!n; any ||= !!n; }
+  const find = el('input', { type: 'search', placeholder: hint, ariaLabel: hint, autocomplete: 'off', oninput: () => {
+    const q = bareWords(find.value).split(/\s+/).filter(Boolean).map(w => w.length > 4 ? w.replace(/(es|s)$/, '') : w), hit = text => q.every(w => text.includes(w)); let any = false;
+    for (const { t, rows, box } of all) { let n = 0; for (const { text, row } of rows) if (!(row.hidden = !hit(text))) n++; box.hidden = !n; box.open = q.length ? !!n : keep.has(t); any ||= !!n; }
+    if (end) any = !(end.row.hidden = !hit(bareWords(end.text))) || any;
     none.hidden = any;
   } });
-  return [el('div', { className: 'find' }, find), ...all.map(x => x.box), none];
+  return [el('div', { className: 'find' }, find), ...all.map(x => x.box), ...(end ? [end.row] : []), none];
 }
 $('settings').onclick = safe(() => prefs());
 // Botones que se pueden quitar de la vista. Los de la barra pasan a «Más»; los de arriba, a los tres puntos.
@@ -302,7 +370,7 @@ function barLook() {
 const tap_ = id => () => { $('sheet').close(''); $(id).click(); };
 $('rest').onclick = () => {
   const row = ([id, name]) => { const t = TOOLS.some(x => x[0] === id), ic = t ? id : { 'add-table': 'table', 'add-img': 'img', paste: 'paste' }[id]; return el('button', { type: 'button', className: 'with', innerHTML: `<svg><use href="#i-${ic}"/></svg>`, onclick: t ? () => { $('sheet').close(''); pick(id); } : tap_(id) }, name); };
-  sheet({ title: 'Más', ok: null, cancel: 'Cerrar', body: [el('div', { className: 'list' }, ...BAR().filter(x => cfg.off.includes(x[0])).map(row))] });
+  sheet({ title: 'Más', ok: null, near: true, cancel: 'Cerrar', body: [el('div', { className: 'list' }, ...BAR().filter(x => cfg.off.includes(x[0])).map(row))] });
 };
 // ---- Plantillas: una página, una imagen o un PDF tuyos como papel ----
 let tpls = []; const loadTpls = async () => tpls = (await db.templates()).sort(cmp);
@@ -762,7 +830,7 @@ function flush() {
     clearTimeout(retry); clearTimeout(saveT);
     while (dirty.size) {
       const batch = new Map(dirty); dirty.clear();
-      $('status').textContent = 'Guardando…';
+      $('status').textContent = 'Guardando…'; $('status').className = 'busy';
       try { await db.write([...batch.values()]); $('status').textContent = 'Guardado'; $('status').className = ''; if (nb) snap(); }
       catch (e) {
         for (const [k, op] of batch) if (!dirty.has(k)) dirty.set(k, op);
@@ -859,17 +927,17 @@ let bold = false;
 async function styleSheet() {
   const was = style, rows = STYLES.map(([id, name]) => {
     const cv = el('canvas', { width: 360, height: 88 }), c = cv.getContext('2d'); style = id;
-    const s = inkOf('#f2f4f8', 2.6), raw = Array.from({ length: 60 }, (_, i) => [8 + i * 1.75, 22 + 11 * Math.sin(i / 5.2), .5 + .32 * Math.sin(i / 7)]).flat();
+    const s = inkOf(tone('--text'), 2.6), raw = Array.from({ length: 60 }, (_, i) => [8 + i * 1.75, 22 + 11 * Math.sin(i / 5.2), .5 + .32 * Math.sin(i / 7)]).flat();
     c.scale(3, 2.95); c.translate(0, -7); D.drawStroke(c, { ...s, p: D.nib(s, raw), l: 1 }); const b = el('button', { value: id }, el('span', { textContent: name }), cv); if (id === was) b.setAttribute('aria-current', 'true'); return b;
   });
-  style = was; const r = await sheet({ title: 'Tipo de lápiz', ok: null, cancel: 'Cerrar', body: [el('div', { className: 'list pens' }, ...rows)] });
+  style = was; const r = await sheet({ title: 'Tipo de lápiz', ok: null, near: true, cancel: 'Cerrar', body: [el('div', { className: 'list pens' }, ...rows)] });
   if (STYLES.some(x => x[0] === r)) { style = r; setPref('style', r); drawTools(); }
 }
 // Colores pastel, vivos o cualquiera.
 async function colorSheet(now) {
   const d = $('sheet'), grid = (t, list) => [el('p', { textContent: t }), el('div', { className: 'swatches' }, ...list.map(c => { const b = el('button', { value: c, ariaLabel: 'Color ' + c }); b.style.setProperty('--c', c); if (c === now) b.setAttribute('aria-current', 'true'); return b; }))];
   const own = el('input', { type: 'color', value: now || '#000000', ariaLabel: 'Elegir otro color', onchange: e => d.close(e.target.value) });
-  const r = await sheet({ title: 'Colores', ok: null, cancel: 'Cerrar', body: [...grid('Pastel', PASTELS), ...grid('Vivos y oscuros', VIVID), el('label', { className: 'any' }, 'Cualquier otro', own)] });
+  const r = await sheet({ title: 'Colores', ok: null, near: true, cancel: 'Cerrar', body: [...grid('Pastel', PASTELS), ...grid('Vivos y oscuros', VIVID), el('label', { className: 'any' }, 'Cualquier otro', own)] });
   return /^#[0-9a-f]{6}$/i.test(r || '') ? r : null;
 }
 // Con el lápiz o la palma apoyados en la pantalla, Safari no envía el «clic» de un segundo dedo.
@@ -1008,7 +1076,7 @@ function tapAtPage(v, x, y) {
   if (k && tool !== 'lasso') { setItems(v, v.page.items.map(i => i === k ? { ...k, o: k.o ? 0 : 1 } : i)); save(v); soon(v); return true; }
   if (tool !== 'lasso') {
     const q = v.page.items.findLast(i => i.t === 'q' && Math.hypot(x - i.x - i.w, y - i.y) < Math.max(14, 20 / S)); if (!q) return false; // la interrogación
-    menu('Duda', [['ok', 'Ya lo entiendo: quitar la marca']]).then(m => { if (m && view(v.page.id) === v) { const was = v.page.items; setItems(v, was.filter(i => i !== q)); commit(v, was); soon(v); } }); return true;
+    from = null; menu('Duda', [['ok', 'Ya lo entiendo: quitar la marca']]).then(m => { if (m && view(v.page.id) === v) { const was = v.page.items; setItems(v, was.filter(i => i !== q)); commit(v, was); soon(v); } }); return true;
   }
   const i = k || v.page.items.findLast(i => i.t === 'q' && Math.hypot(x - i.x - i.w, y - i.y) < Math.max(14, 20 / S)) || hit(v, x, y) || v.page.items.findLast(i => i.t === 's' && D.touches(i, x, y, 6 / S)); if (i) selectAny(v, [i]);
   return true;

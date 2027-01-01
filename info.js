@@ -4,7 +4,9 @@ export const GUIDE = [
     ['Dos toques con dos dedos', 'Deshacen lo último que hayas hecho en el cuaderno.'],
     ['Un toque con cuatro dedos', 'Oculta la interfaz. Otro toque la devuelve.'],
     ['Separar o juntar dos dedos', 'Acerca o aleja la página.'],
-    ['Un dedo', 'Mueve la página. En Ajustes puedes hacer que también escriba.']]],
+    ['Un dedo', 'Mueve la página. En Ajustes puedes hacer que también escriba.'],
+    ['Mantener el dedo en un cuaderno', 'Abre sus opciones en el inicio. También funciona con las asignaturas.'],
+    ['Tocar fuera', 'Cierra los menús y los Ajustes.']]],
   ['Escribir', [
     ['Bolígrafo y subrayador', 'Cada uno recuerda su color y su grosor. Los porcentajes de la barra son la suavidad del trazo.'],
     ['Tipo de lápiz', 'El último botón de la barra: con presión, uniforme, discontinuo, pluma, lápiz o pincel.'],
@@ -47,12 +49,16 @@ export const GUIDE = [
     ['Exportar', 'En los tres puntos del cuaderno: en PDF o como imagen, todas las páginas, la que ves, las marcadas o las que elijas. Sale siempre con el fondo liso.'],
     ['Versiones anteriores', 'En los tres puntos de un cuaderno, en el inicio. Se guardan solas al escribir: las 4 últimas y una por día, hasta 12.'],
     ['Papelera', 'Los cuadernos y las páginas que eliminas se guardan ahí 30 días.'],
-    ['Copia de seguridad', 'Guárdala en iCloud Drive. Al recuperarla no se borra nada de lo que tengas.']]],
+    ['Copia de seguridad', 'Está en Ajustes, y sale en el inicio cuando toca hacerla. Guárdala en iCloud Drive. Al recuperarla no se borra nada de lo que tengas.']]],
+  ['Ajustes', [
+    ['Color de la interfaz', 'En Ajustes, «Aspecto»: ocho colores. La página sigue siendo blanca.'],
+    ['Dejar todo por defecto', 'Al final de Ajustes. Solo cambia los ajustes: tus cuadernos, portadas, plantillas, logros y copias no se tocan.']]],
   ['Secretos', [
-    ['Logros secretos', 'Se consiguen usando la app. Se ven al final de Ajustes, con una pista de los que faltan.'],
+    ['Logros secretos', 'Se consiguen usando la app. Se ven en Ajustes, en «Extras», con una pista de los que faltan.'],
     ['Palabras secretas', 'El buscador entiende algunas que no son de ningún cuaderno. Habla, amigo, y entra.']]]
 ];
 export const VERSIONS = [
+  [20, '1 de enero de 2027', ['Ocho colores para la interfaz', 'Ajustes en desplegables y con buscador', 'Botón para dejar todo por defecto', 'Los menús salen junto al botón que tocas y se cierran tocando fuera', 'Mantener el dedo en un cuaderno o una asignatura abre sus opciones', 'Inicio y cabecera más limpios: la copia de seguridad solo sale cuando toca'], 'Veinte mil leguas de viaje en cuaderno'],
   [19, '1 de enero de 2027', ['Un PDF se continúa como cualquier cuaderno, con tu papel y página nueva automática', 'Los botones que borran van en rojizo', '«Gilipolleces» apaga también las imágenes de los avisos'], 'La historia interminable'],
   [18, '1 de enero de 2027', ['Cientos de referencias nuevas de pelis, series, juegos y música', 'Más palabras secretas en el buscador', 'La información va en desplegables y tiene buscador', 'Se quita cambiar el icono de la app, que no funcionaba bien'], 'Boyhood: momentos de un cuaderno'],
   [17, '1 de enero de 2027', ['Iconos en los botones y los menús'], 'Un icono vale más que mil palabras'],
