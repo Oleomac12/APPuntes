@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="APPuntes">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#0d0e12">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
@@ -23,6 +23,8 @@
   <symbol id="i-sel" viewBox="0 0 24 24"><path d="M5 3.500l13.500 7.500-5.700 1.600-2.700 5.400L5 3.500z"/></symbol>
   <symbol id="i-img" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="2"/><path d="M4 17l5-5 4 4 3-2.500 4 3.500"/><circle cx="15.500" cy="9.500" r="1.300"/></symbol>
   <symbol id="i-paste" viewBox="0 0 24 24"><path d="M8.500 5H6.500a1.500 1.500 0 00-1.500 1.500v12A1.500 1.500 0 006.500 20h11a1.500 1.500 0 001.500-1.500v-12A1.500 1.500 0 0017.500 5h-2"/><rect x="8.500" y="3.500" width="7" height="3.500" rx="1"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3.5" y="4.500" width="17" height="15" rx="2"/><path d="M3.500 9.500h17M3.500 14.500h17M9.200 4.500v15M14.800 4.500v15"/></symbol>
+  <symbol id="i-two" viewBox="0 0 24 24"><path d="M12 6.500C10 5 7 4.500 3.500 4.500v13.500c3.500 0 6.500.500 8.500 2 2-1.500 5-2 8.500-2V4.500C17 4.500 14 5 12 6.500zM12 6.500V20"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h10a5.500 5.500 0 010 11h-3"/></symbol>
   <symbol id="i-redo" viewBox="0 0 24 24"><path d="M16 5l4 4-4 4M20 9H10a5.500 5.500 0 000 11h3"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.500"/></symbol>
@@ -32,6 +34,7 @@
 <main id="home">
   <aside>
     <h1>APPuntes</h1>
+    <input id="search" type="search" placeholder="Buscar cuaderno" aria-label="Buscar cuaderno" autocomplete="off">
     <nav id="folders" aria-label="Asignaturas"></nav>
     <button id="new-folder" class="ghost">Nueva asignatura</button>
     <button id="update" hidden>Hay una versión nueva: actualizar</button>
@@ -46,7 +49,6 @@
     <header>
       <h2 id="folder-name"></h2>
       <button id="folder-more" class="icon" aria-label="Opciones de la asignatura"><svg><use href="#i-more"/></svg></button>
-      <input id="search" type="search" placeholder="Buscar cuaderno" aria-label="Buscar cuaderno" autocomplete="off">
       <button id="add-pdf">Añadir PDF</button>
       <button id="new-nb" class="main">Nuevo cuaderno</button>
     </header>
@@ -58,22 +60,30 @@
   <header>
     <button id="back" class="icon" aria-label="Volver"><svg><use href="#i-back"/></svg></button>
     <h2 id="nb-name"></h2><span id="status" role="status"></span>
-    <button id="add-img" class="icon" aria-label="Añadir imagen"><svg><use href="#i-img"/></svg></button>
-    <button id="paste" class="icon" aria-label="Pegar"><svg><use href="#i-paste"/></svg></button>
-    <button id="undo" class="icon" aria-label="Deshacer"><svg><use href="#i-undo"/></svg></button>
-    <button id="redo" class="icon" aria-label="Rehacer"><svg><use href="#i-redo"/></svg></button>
+    <button id="two" class="icon" aria-label="Ver dos páginas"><svg><use href="#i-two"/></svg></button>
     <button id="zoom-out" class="icon" aria-label="Alejar">−</button>
     <button id="zoom-in" class="icon" aria-label="Acercar">+</button>
     <button id="page-no" aria-label="Ir a una página"></button>
     <button id="more" class="icon" aria-label="Más opciones"><svg><use href="#i-more"/></svg></button>
   </header>
-  <div id="tools" role="toolbar" aria-label="Herramientas">
-    <span id="tool-list"></span><i></i>
-    <span id="sizes"></span><i></i>
-    <span id="colors"></span><i></i>
-    <span id="smooths" role="group" aria-label="Suavidad del trazo"></span>
+  <div id="desk">
+    <div id="tools" role="toolbar" aria-label="Herramientas" aria-orientation="vertical"><div id="panel">
+      <div>
+        <span id="tool-list"></span><i></i>
+        <button id="add-table" class="icon" aria-label="Añadir tabla"><svg><use href="#i-table"/></svg></button>
+        <button id="add-img" class="icon" aria-label="Añadir imagen"><svg><use href="#i-img"/></svg></button>
+        <button id="paste" class="icon" aria-label="Pegar"><svg><use href="#i-paste"/></svg></button><i></i>
+        <button id="undo" class="icon" aria-label="Deshacer"><svg><use href="#i-undo"/></svg></button>
+        <button id="redo" class="icon" aria-label="Rehacer"><svg><use href="#i-redo"/></svg></button>
+      </div>
+      <div id="options">
+        <span id="colors"></span><i></i>
+        <span id="sizes"></span><i></i>
+        <span id="smooths" role="group" aria-label="Suavidad del trazo"></span>
+      </div>
+    </div></div>
+    <div id="scroll"><div id="pages"></div></div>
   </div>
-  <div id="scroll"><div id="pages"></div></div>
 </main>
 
 <dialog id="sheet"><form method="dialog"></form></dialog>

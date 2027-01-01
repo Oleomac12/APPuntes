@@ -203,6 +203,19 @@ export function drawText(c, t) {
   textLines(t).forEach((l, i) => c.fillText(l, t.x, baseline(t, i)));
 }
 
+// Tabla: {t:'g', x, y, w, h, rows, cols, size: grosor, c: color}. Líneas [x1, y1, x2, y2], comunes a la pantalla y al PDF.
+export function tableLines({ x, y, w, h, rows, cols }) {
+  const o = [];
+  for (let i = 0; i <= rows; i++) o.push([x, y + h * i / rows, x + w, y + h * i / rows]);
+  for (let i = 0; i <= cols; i++) o.push([x + w * i / cols, y, x + w * i / cols, y + h]);
+  return o;
+}
+function drawTable(c, t) {
+  c.save(); c.strokeStyle = t.c; c.lineWidth = t.size; c.lineCap = 'square'; c.beginPath();
+  for (const [a, b, x, y] of tableLines(t)) { c.moveTo(a, b); c.lineTo(x, y); }
+  c.stroke(); c.restore();
+}
+
 // Imágenes ya abiertas, para no leerlas otra vez en cada redibujado.
 const imgs = new Map();
 export function image(id) {
@@ -231,6 +244,7 @@ export function drawItems(c, items, pics, skip, area) {
     if (im) c.drawImage(im, i.x, i.y, i.w, i.h);
     else { c.fillStyle = '#e8ebf3'; c.fillRect(i.x, i.y, i.w, i.h); }
   }
+  for (const i of items) if (i.t === 'g') drawTable(c, i);
   for (const i of items) if (i.t === 's' && (!area || meet(bounds(i), area))) drawStroke(c, i, false, area);
   for (const i of items) if (i.t === 't' && i !== skip) drawText(c, i);
 }

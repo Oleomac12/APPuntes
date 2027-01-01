@@ -189,16 +189,17 @@ $('f-bak').onchange = safe(async () => {
 // ---- Editor ----
 let nb = null, views = [], S = 1, past = [], future = [], sel = null, edit = null, draw = null, io = null;
 let tool = 'pen', fingers = pref('fingers', false), wholeErase = pref('whole', true), smooth = [100, 70, 50].find(x => pref('smooth2', 50) >= x) || 50;
-const size = pref('size', { pen: 1.6, hl: 14, er: 8, text: 16 }), color = pref('color', { pen: INKS[0], hl: MARKS[0], text: INKS[0] });
-const SIZES = { pen: [.9, 1.6, 2.8, 5], hl: [8, 14, 22], er: [4, 8, 18], text: [12, 16, 22, 32] };
-const TOOLS = [['pen', 'Bolígrafo'], ['hl', 'Subrayador'], ['er', 'Goma'], ['text', 'Texto con teclado'], ['sel', 'Mover imágenes y textos']];
+let two = pref('two', false), touched = null; // touched: última página usada, para saber cuál de las dos que se ven es la actual
+const size = { pen: 1.6, hl: 14, er: 8, text: 16, tab: 1.2, ...pref('size', {}) }, color = { pen: INKS[0], hl: MARKS[0], text: INKS[0], tab: INKS[0], ...pref('color', {}) };
+const SIZES = { pen: [.9, 1.6, 2.8, 5], hl: [8, 14, 22], er: [4, 8, 18], text: [12, 16, 22, 32], tab: [.7, 1.2, 2] };
+const TOOLS = [['pen', 'Bolígrafo'], ['hl', 'Subrayador'], ['er', 'Goma'], ['text', 'Texto con teclado'], ['sel', 'Mover imágenes, tablas y textos']];
 const inking = () => tool === 'pen' || tool === 'hl' || tool === 'er';
 const view = id => views.find(v => v.page.id === id);
 
 async function openBook(id) {
   const b = await db.get('notebooks', id), by = new Map((await db.pagesOf(id)).map(p => [p.id, p]));
   nb = { ...b, pageIds: b.pageIds.filter(i => by.has(i)) };
-  past = []; future = []; sel = edit = draw = null;
+  past = []; future = []; sel = edit = draw = touched = null;
   $('home').hidden = true; $('editor').hidden = false;
   $('nb-name').textContent = nb.name; $('status').textContent = ''; $('status').className = '';
   io?.disconnect();
@@ -211,9 +212,15 @@ async function openBook(id) {
 }
 const addBtn = el('button', { id: 'add-page', textContent: 'Añadir página', onclick: safe(() => addPage(views.length)) });
 const mk = page => ({ page, el: el('div', { className: 'page' }), on: false, tick: 0 });
-const fit = () => Math.min(1.7, ($('scroll').clientWidth - 32) / Math.max(...views.map(v => v.page.w), 100));
+// Ancho de la columna izquierda y de la derecha cuando se ven dos páginas.
+const cols = () => { const m = k => Math.max(0, ...views.filter((_, i) => i % 2 === k).map(v => v.page.w)), a = m(0); return [a, m(1) || a]; };
+const fit = () => Math.min(1.7, ($('scroll').clientWidth - 32) / Math.max(two ? cols()[0] + cols()[1] : Math.max(...views.map(v => v.page.w)), 100));
 // Medidas enteras en pantalla: así los píxeles del lienzo caen justo sobre los del iPad.
-function layout() { for (const v of views) { v.el.style.width = Math.round(v.page.w * S) + 'px'; v.el.style.height = Math.round(v.page.h * S) + 'px'; } }
+function layout() { for (const v of views) { v.el.style.width = Math.round(v.page.w * S) + 'px'; v.el.style.height = Math.round(v.page.h * S) + 'px'; }
+  $('pages').classList.toggle('two', two); $('two').setAttribute('aria-pressed', two);
+  $('pages').style.gridTemplateColumns = two ? cols().map(w => Math.round(w * S) + 'px').join(' ') : '';
+  addBtn.classList.toggle('alone', views.length % 2 === 0);
+}
 // La página entera se pinta con la definición de la pantalla mientras quepa en memoria.
 // Con más zoom queda de fondo una versión más ligera y encima va un recorte nítido de lo que se ve.
 const full = () => S * (devicePixelRatio || 1);
@@ -325,6 +332,7 @@ function commit(v, before) {
 }
 function hist() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
 function step(from, to, key) {
+  if (draw) return; // a mitad de un trazo no se deshace nada
   endEdit(); unselect();
   const h = from.pop(), v = h && view(h.id);
   if (!v) return hist();
@@ -336,7 +344,7 @@ $('undo').onclick = () => step(past, future, 'a');
 $('redo').onclick = () => step(future, past, 'b');
 
 // ---- Barra de herramientas ----
-const kind = () => { const i = edit?.item || sel?.item; return i?.t === 't' ? 'text' : tool === 'sel' ? null : tool; };
+const kind = () => { const i = edit?.item || sel?.item; return i?.t === 't' ? 'text' : i?.t === 'g' && tool === 'sel' ? 'tab' : tool === 'sel' ? null : tool; };
 function drawTools() {
   const press = (b, on) => { b.setAttribute('aria-pressed', on); b.onpointerdown = e => e.preventDefault(); return b; };
   $('tool-list').replaceChildren(...TOOLS.map(([t, label]) => press(el('button', { className: 'icon', ariaLabel: label, title: label, innerHTML: `<svg><use href="#i-${t}"/></svg>`, onclick: () => pick(t) }), t === tool)));
@@ -346,18 +354,38 @@ function drawTools() {
     if (k === 'text') { u.textContent = 'A'; u.style.fontSize = 13 + i * 5 + 'px'; } else u.style.width = u.style.height = 5 + i * 5 + 'px';
     return press(el('button', { ariaLabel: `Tamaño ${i + 1}`, onclick: () => { size[k] = s; setPref('size', size); restyle({ size: s }); drawTools(); } }, u), s === (it?.size || size[k]));
   }));
-  if (k === 'er') $('sizes').append(press(el('button', { textContent: 'Trazo entero', style: 'width:auto;padding:0 12px', onclick: () => { wholeErase = !wholeErase; setPref('whole', wholeErase); drawTools(); } }), wholeErase));
-  const list = k === 'hl' ? MARKS : k === 'pen' || k === 'text' ? INKS : [], now = it?.c || color[k];
+  if (k === 'er') $('sizes').append(press(el('button', { textContent: 'Trazo entero', className: 'word', onclick: () => { wholeErase = !wholeErase; setPref('whole', wholeErase); drawTools(); } }), wholeErase));
+  const list = k === 'hl' ? MARKS : k === 'pen' || k === 'text' || k === 'tab' ? INKS : [], now = it?.c || color[k];
   const setC = c => { color[k] = c; setPref('color', color); restyle({ c }); drawTools(); };
   $('colors').replaceChildren(...list.map(c => { const b = press(el('button', { ariaLabel: 'Color ' + c, onclick: () => setC(c) }), c === now); b.style.setProperty('--c', c); return b; }));
   if (list.length) { const l = el('label', { ariaLabel: 'Otro color' }, el('input', { type: 'color', value: now, onchange: e => setC(e.target.value) })); l.setAttribute('aria-pressed', !list.includes(now)); $('colors').append(l); }
   $('smooths').replaceChildren(...(k === 'pen' || k === 'hl' ? [50, 70, 100] : []).map(n => press(el('button', { textContent: n + '%', ariaLabel: `Suavidad ${n} %`, onclick: () => { smooth = n; setPref('smooth2', n); drawTools(); } }), n === smooth)));
+  $('options').hidden = !k;
   hist();
 }
+// Con el lápiz o la palma apoyados en la pantalla, Safari no envía el «clic» de un segundo dedo.
+// Por eso la barra responde al levantar el dedo y descarta el clic que pueda llegar después.
+// Imagen, pegar y «Otro color» necesitan el clic de verdad.
+let tapAt = 0;
+$('tools').addEventListener('pointerdown', e => {
+  const b = e.target.closest('button');
+  if (!b || e.pointerType === 'mouse' || b.id === 'add-img' || b.id === 'paste') return;
+  const off = () => { removeEventListener('pointerup', up, true); removeEventListener('pointercancel', no, true); };
+  const no = u => { if (u.pointerId === e.pointerId) off(); };
+  const up = u => {
+    if (u.pointerId !== e.pointerId) return;
+    off(); if (Math.hypot(u.clientX - e.clientX, u.clientY - e.clientY) > 24) return;
+    tapAt = Date.now(); b.click();
+  };
+  addEventListener('pointerup', up, true); addEventListener('pointercancel', no, true);
+});
+$('tools').addEventListener('click', e => {
+  if (e.isTrusted && Date.now() - tapAt < 600 && e.target.closest('button:not(#add-img,#paste)')) { e.stopPropagation(); e.preventDefault(); }
+}, true);
 function pick(t) { endEdit(); unselect(); tool = t; drawTools(); }
 function restyle(p) {
   if (edit) { change(edit, p); placeArea(); queueText(); }
-  else if (sel?.item.t === 't') { const b = sel.v.page.items; change(sel, p); commit(sel.v, b); soon(sel.v); placeSel(); }
+  else if (sel && (sel.item.t === 't' || kind() === 'tab')) { const b = sel.v.page.items; change(sel, p); commit(sel.v, b); soon(sel.v); placeSel(); }
 }
 function change(h, p) { const n = { ...h.item, ...p }; setItems(h.v, h.v.page.items.map(i => i === h.item ? n : i)); h.item = n; }
 
@@ -370,6 +398,7 @@ sc.addEventListener('pointerdown', e => {
   if (e.target.closest('.sel,textarea,#add-page')) return;
   const pe = e.target.closest('.page'), v = pe && views.find(x => x.el === pe);
   if (e.pointerType === 'pen') penAt = Date.now();
+  if (v) touched = v;
   if (!v || !inking() || draw || pinch || e.button > 0) return;
   if (e.pointerType === 'touch' && (!fingers || Date.now() - penAt < 800)) return;
   e.preventDefault(); unselect();
@@ -459,27 +488,31 @@ sc.addEventListener('pointercancel', e => { if (draw?.id === e.pointerId) endDra
 // Safari desplaza la página también con el lápiz: aquí se le impide solo al lápiz.
 // Mientras escribes, los toques de la palma tampoco mueven nada.
 const mid = t => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2, d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) });
+// Solo cuentan los dedos que están sobre las páginas, no los de la barra de la izquierda.
+const onPages = e => [...e.touches].filter(t => sc.contains(t.target));
 const stylus = e => [...e.changedTouches].some(t => t.touchType === 'stylus');
 sc.addEventListener('touchstart', e => {
   if (e.target.closest('textarea,.sel')) return;
   const pen = stylus(e);
   if (inking() && (pen || draw?.type === 'pen' || (fingers && e.target.closest('.page') && !e.target.closest('button')))) e.preventDefault();
-  if (e.touches.length === 2 && !pen && draw?.type !== 'pen' && Date.now() - penAt > 300) {
+  const ts = onPages(e);
+  if (ts.length === 2 && !pen && draw?.type !== 'pen' && Date.now() - penAt > 300) {
     e.preventDefault(); if (draw) endDraw(true);
-    const m = mid(e.touches); pinch = { ...m, k: 1, mx: m.x, my: m.y };
+    const m = mid(ts); pinch = { ...m, k: 1, mx: m.x, my: m.y };
     const r = $('pages').getBoundingClientRect(); pinch.ox = m.x - r.left; pinch.oy = m.y - r.top;
   }
 }, { passive: false });
 sc.addEventListener('touchmove', e => {
   if (draw && e.cancelable) e.preventDefault();
-  if (!pinch || e.touches.length < 2) return;
+  const ts = onPages(e);
+  if (!pinch || ts.length < 2) return;
   if (e.cancelable) e.preventDefault();
-  const m = mid(e.touches);
+  const m = mid(ts);
   pinch.k = Math.max(.4 / S, Math.min(6 / S, m.d / pinch.d)); pinch.mx = m.x; pinch.my = m.y;
   $('pages').style.transform = `translate(${m.x - pinch.x + pinch.ox * (1 - pinch.k)}px,${m.y - pinch.y + pinch.oy * (1 - pinch.k)}px) scale(${pinch.k})`;
 }, { passive: false });
 const unpinch = e => {
-  if (!pinch || e.touches.length > 1) return;
+  if (!pinch || onPages(e).length > 1) return;
   const p = pinch; pinch = null; $('pages').style.transform = '';
   zoom(S * p.k, p.x, p.y, p.mx, p.my);
 };
@@ -489,7 +522,7 @@ for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, 
 // Cambia el zoom dejando bajo (tx,ty) el punto que estaba en (fx,fy).
 function zoom(ns, fx, fy, tx = fx, ty = fy) {
   ns = Math.max(.4, Math.min(6, ns)); endEdit();
-  const near = views.map(v => [v, v.el.getBoundingClientRect()]).sort((a, b) => gap(a[1], fy) - gap(b[1], fy))[0];
+  const near = views.map(v => [v, v.el.getBoundingClientRect()]).sort((a, b) => gap(a[1], fy) - gap(b[1], fy) || gapX(a[1], fx) - gapX(b[1], fx))[0];
   const [v, r] = near, px = (fx - r.left) / S, py = (fy - r.top) / S;
   S = ns; layout();
   const q = v.el.getBoundingClientRect();
@@ -498,13 +531,14 @@ function zoom(ns, fx, fy, tx = fx, ty = fy) {
   hdSoon(); placeSel(); counter();
 }
 const gap = (r, y) => y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+const gapX = (r, x) => Math.max(0, r.left - x, x - r.right);
 const center = k => { const r = sc.getBoundingClientRect(); zoom(S * k, r.left + r.width / 2, r.top + r.height / 2); };
 $('zoom-in').onclick = () => center(1.25); $('zoom-out').onclick = () => center(.8);
 let rsT; addEventListener('resize', () => { if (!nb || edit) return; clearTimeout(rsT); rsT = setTimeout(() => { if (nb && !edit && !draw) zoom(fit(), innerWidth / 2, sc.getBoundingClientRect().top); }, 150); });
 
 // ---- Textos e imágenes ----
 const box = i => i.t === 't' ? [i.x, i.y, i.w, D.textHeight(i)] : [i.x, i.y, i.w, i.h];
-const hit = (v, x, y) => { const f = t => v.page.items.findLast(i => { if (i.t !== t) return false; const [a, b, w, h] = box(i); return x > a - 6 && x < a + w + 6 && y > b - 6 && y < b + h + 6; }); return f('t') || f('i'); };
+const hit = (v, x, y) => { const f = t => v.page.items.findLast(i => { if (i.t !== t) return false; const [a, b, w, h] = box(i); return x > a - 6 && x < a + w + 6 && y > b - 6 && y < b + h + 6; }); return f('t') || f('i') || f('g'); };
 sc.addEventListener('click', e => {
   if (inking() || e.target.closest('.sel,textarea,#add-page')) return;
   const was = !!(edit || sel); endEdit(); unselect();
@@ -515,12 +549,15 @@ sc.addEventListener('click', e => {
   if (was) return;
   const before = v.page.items, sz = size.text, t = { t: 't', x: r2(Math.min(x, v.page.w - 80)), y: r2(Math.max(0, y - sz * .65)), w: 0, text: '', size: sz, c: color.text };
   t.w = r2(Math.min(360, v.page.w - t.x - 16));
+  const g = before.findLast(i => i.t === 'g' && x > i.x && x < i.x + i.w && y > i.y && y < i.y + i.h);
+  if (g) { const cw = g.w / g.cols, right = g.x + cw * (Math.floor((x - g.x) / cw) + 1) - 4; t.x = r2(Math.max(g.x + 4, Math.min(t.x, right - Math.min(40, cw - 8)))); t.w = r2(right - t.x); } // dentro de su casilla
   setItems(v, [...before, t]); startEdit(v, t, before);
 });
+const MOVE = '<svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>Mover';
 function startEdit(v, item, before) {
   unselect();
   const a = el('textarea', { value: item.text, spellcheck: true, ariaLabel: 'Texto' });
-  const b = el('div', { className: 'sel edit' }), mv = el('button', { className: 'move', innerHTML: '<svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>Mover' }), g = el('span', { className: 'grip' });
+  const b = el('div', { className: 'sel edit' }), mv = el('button', { className: 'move', innerHTML: MOVE }), g = el('span', { className: 'grip' });
   b.append(el('div', {}, mv, el('button', { textContent: 'Eliminar', onpointerdown: e => e.preventDefault(), onclick: () => { a.value = ''; a.oninput(); endEdit(); } })), g);
   edit = { v, item, before, a, b, orig: item };
   grab(mv, edit, false); grab(g, edit, true);
@@ -546,17 +583,26 @@ function endEdit() {
 }
 function select(v, item) {
   unselect();
-  const b = el('div', { className: 'sel' }), bar = el('div');
+  // Con el lápiz en la mano, una tabla recién puesta se ajusta con sus botones y se puede escribir dentro sin más.
+  const free = item.t === 'g' && inking(), b = el('div', { className: free ? 'sel edit' : 'sel' }), bar = el('div'), mv = free && el('button', { className: 'move', innerHTML: MOVE });
+  if (mv) bar.append(mv);
+  if (item.t === 'g') bar.append(el('button', { textContent: 'Filas y columnas', onclick: safe(async () => {
+    const h = sel, i = h.item, r = await tablePicker('Cambiar la tabla', i.rows, i.cols, 'Cambiar');
+    if (!r || sel !== h) return;
+    const was = h.v.page.items;
+    change(h, { ...r, w: r2(Math.min(i.w / i.cols * r.cols, h.v.page.w - Math.max(0, i.x) - 8)), h: r2(Math.min(i.h / i.rows * r.rows, h.v.page.h - Math.max(0, i.y) - 8)) });
+    commit(h.v, was); soon(h.v); placeSel();
+  }) }));
   if (item.t === 't') bar.append(el('button', { textContent: 'Editar', onclick: () => startEdit(sel.v, sel.item, sel.v.page.items) }));
   bar.append(el('button', { textContent: 'Eliminar', onclick: () => { const { v, item } = sel, was = v.page.items; unselect(); setItems(v, was.filter(i => i !== item)); commit(v, was); soon(v); } }));
   const g = el('span', { className: 'grip' }); b.append(bar, g);
   sel = { v, item, b }; v.el.append(b); placeSel(); drawTools();
-  grab(b, sel, false); grab(g, sel, true);
+  grab(mv || b, sel, false); grab(g, sel, true);
 }
 // Arrastrar para mover o cambiar el tamaño, tanto lo seleccionado como el texto que se está escribiendo.
 function grab(handle, h, size) {
   handle.onpointerdown = e => {
-    if (h === sel && e.target.closest('button')) return;
+    if (h === sel && !handle.matches('button') && e.target.closest('button')) return;
     e.preventDefault(); e.stopPropagation(); handle.setPointerCapture(e.pointerId); h.held = true;
     const i0 = h.item, before = h.v.page.items, W = h.v.page.w, H = h.v.page.h, [, , bw, bh] = box(i0);
     handle.onpointermove = m => {
@@ -564,6 +610,7 @@ function grab(handle, h, size) {
       const dx = (m.clientX - e.clientX) / S, dy = (m.clientY - e.clientY) / S;
       if (!size) change(h, { x: r2(Math.max(20 - bw, Math.min(W - 20, i0.x + dx))), y: r2(Math.max(20 - bh, Math.min(H - 20, i0.y + dy))) }), h.item.t === 't' && change(h, { w: r2(Math.max(60, Math.min(i0.w, W - h.item.x - 12))) });
       else if (i0.t === 't') change(h, { w: r2(Math.max(40, i0.w + dx)) });
+      else if (i0.t === 'g') change(h, { w: r2(Math.max(i0.cols * 10, Math.min(W - i0.x, i0.w + dx))), h: r2(Math.max(i0.rows * 8, Math.min(H - i0.y, i0.h + dy))) });
       else { const k = Math.max(24 / Math.min(i0.w, i0.h), (i0.w + dx) / i0.w, .02); change(h, { w: r2(i0.w * k), h: r2(i0.h * k) }); }
       if (h === edit) placeArea(); else { soon(h.v); placeSel(); }
     };
@@ -581,6 +628,39 @@ function placeSel() {
   sel.b.style.cssText = `left:${x * S}px;top:${y * S}px;width:${w * S}px;height:${h * S}px`;
   sel.b.classList.toggle('low', y * S < 60);
 }
+// ---- Tablas ----
+// Se toca o se arrastra sobre la cuadrícula; con − y + se puede pasar de ahí.
+async function tablePicker(title, rows, cols, ok) {
+  const MAX = { rows: 30, cols: 15 }, N = 8, v = { rows, cols }, out = {}, cells = Array.from({ length: N * N }, () => el('i'));
+  const grid = el('div', { className: 'tgrid' }, ...cells);
+  const show = () => { cells.forEach((c, i) => c.classList.toggle('on', i % N < v.cols && Math.floor(i / N) < v.rows)); for (const k in out) { out[k].n.value = v[k]; out[k].t.textContent = v[k]; } };
+  const line = (k, label) => {
+    const n = el('input', { type: 'hidden', name: k }), t = el('output'), b = (s, d, w) => el('button', { type: 'button', className: 'icon', textContent: s, ariaLabel: `${w} ${label.toLowerCase()}`, onclick: () => { v[k] = Math.max(1, Math.min(MAX[k], v[k] + d)); show(); } });
+    out[k] = { n, t }; return el('div', { className: 'count' }, el('b', { textContent: label }), b('−', -1, 'Menos'), t, b('+', 1, 'Más'), n);
+  };
+  const at = e => { const r = grid.getBoundingClientRect(), f = (p, a, s) => Math.max(1, Math.min(N, Math.ceil((p - a) / s * N))); v.cols = f(e.clientX, r.left, r.width); v.rows = f(e.clientY, r.top, r.height); show(); };
+  grid.onpointerdown = e => { e.preventDefault(); grid.setPointerCapture(e.pointerId); at(e); grid.onpointermove = at; };
+  grid.onpointerup = grid.onpointercancel = () => { grid.onpointermove = null; };
+  const body = [grid, line('rows', 'Filas'), line('cols', 'Columnas')]; show();
+  const r = await sheet({ title, body, ok });
+  return r && { rows: +r.rows, cols: +r.cols };
+}
+$('add-table').onclick = safe(async () => {
+  if (draw) return;
+  endEdit(); unselect();
+  const v = here_(), last = pref('table', { rows: 4, cols: 3 }), t = await tablePicker('Nueva tabla', last.rows, last.cols, 'Poner tabla');
+  if (!t || !view(v.page.id)) return;
+  setPref('table', t);
+  // Las casillas siguen las líneas o cuadros del papel.
+  const { w: W, h: H, paper } = v.page, u = paper === 'rayado' ? D.LINE : D.GRID, sq = paper !== 'rayado', snap = n => Math.round(n / u) * u;
+  const rh = Math.min(sq ? u * 2 : u, (H - 2 * u) / t.rows), cw = Math.min(Math.max(sq ? u * 5 : 90, 0), (W - 4 * u) / t.cols), w = cw * t.cols, h = rh * t.rows;
+  const r = v.el.getBoundingClientRect(), s = sc.getBoundingClientRect(), cy = ((Math.max(r.top, s.top) + Math.min(r.bottom, s.bottom)) / 2 - r.top) / S;
+  const x = (W - w) / 2, y = Math.max(u, Math.min(Math.floor((H - h) / u) * u, snap(cy - h / 2)));
+  const g = { t: 'g', x: r2(sq ? Math.max(u, snap(x)) : x), y: r2(y), w: r2(w), h: r2(h), ...t, size: size.tab, c: color.tab }, was = v.page.items;
+  setItems(v, [...was, g]); commit(v, was); soon(v);
+  if (!inking()) pick('sel');
+  select(v, g);
+});
 async function addImages(files) {
   const v = here_(), before = v.page.items; let last, n = 0;
   const r = v.el.getBoundingClientRect(), s = sc.getBoundingClientRect();
@@ -631,16 +711,30 @@ document.addEventListener('keydown', e => {
 function here_() {
   const r = sc.getBoundingClientRect(), y = r.top + r.height * .4;
   let best = views[0], d = Infinity;
-  for (const v of views) { const g = gap(v.el.getBoundingClientRect(), y); if (g < d) { d = g; best = v; } else if (g > d) break; }
+  for (const v of views) { const g = gap(v.el.getBoundingClientRect(), y); if (g < d) { d = g; best = v; } else if (g > d && !two) break; }
+  if (two && touched && views.includes(touched) && row(touched) === row(best)) return touched;
   return best;
 }
-function counter() { if (nb) $('page-no').textContent = `${views.indexOf(here_()) + 1} / ${views.length}`; }
+const row = v => Math.floor(views.indexOf(v) / 2);
+function counter() {
+  if (!nb) return;
+  const v = here_(), a = row(v) * 2 + 1, n = views.length;
+  $('page-no').textContent = `${two && a < n ? `${a}-${a + 1}` : views.indexOf(v) + 1} / ${n}`;
+}
+$('two').onclick = () => {
+  if (draw) return;
+  endEdit(); unselect();
+  const v = here_(); two = !two; setPref('two', two);
+  S = fit(); layout();
+  for (const x of views) if (x.on) paint(x);
+  v.el.scrollIntoView({ block: 'start' }); counter();
+};
 let cT; sc.addEventListener('scroll', () => { cT ??= setTimeout(() => { cT = null; counter(); }, 120); hdSoon(); }, { passive: true });
 function addPage(i) {
   endEdit(); unselect();
   const ref = views[Math.max(0, i - 1)].page, p = blank(nb.id, ref.pdf ? 'liso' : ref.paper, ref.w, ref.h), v = mk(p);
   views.splice(i, 0, v); i < views.length - 1 ? views[i + 1].el.before(v.el) : addBtn.before(v.el);
-  nb.pageIds = views.map(x => x.page.id); layout(); io.observe(v.el); save(v);
+  nb.pageIds = views.map(x => x.page.id); layout(); io.observe(v.el); save(v); touched = v;
   v.el.scrollIntoView({ block: 'start' }); counter();
 }
 $('page-no').onclick = safe(async () => {
@@ -666,7 +760,7 @@ $('more').onclick = safe(async () => {
     if (!await sheet({ title: `¿Eliminar la página ${no}?`, text: 'Se borrará todo lo que tiene. No se puede deshacer.', ok: 'Eliminar', danger: true })) return;
     io.unobserve(v.el); v.on = false; unpaint(v); v.el.remove(); views = views.filter(x => x !== v);
     past = past.filter(h => h.id !== v.page.id); future = future.filter(h => h.id !== v.page.id);
-    nb.pageIds = views.map(x => x.page.id);
+    nb.pageIds = views.map(x => x.page.id); layout();
     dirty.set('p' + v.page.id, ['del', 'pages', v.page.id]); saveNb(); hist(); counter();
   }
 });

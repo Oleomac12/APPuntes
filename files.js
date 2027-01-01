@@ -131,6 +131,11 @@ export async function exportPdf(nb, onStep = () => {}) {
       const im = pics.get(i.blob);
       if (im) page.drawImage(im, { x: i.x, y: H - i.y - i.h, width: i.w, height: i.h });
     }
+    for (const t of pg.items) if (t.t === 'g') {
+      op(P.setStrokingRgbColor(...hex(t.c)), P.setLineCap(2), P.setLineWidth(t.size));
+      for (const [a, b, x, y] of D.tableLines(t)) op(P.moveTo(a, H - b), P.lineTo(x, H - y));
+      op(P.stroke());
+    }
     for (const s of pg.items) if (s.t === 's') {
       const col = hex(s.c);
       if (s.hl) {
