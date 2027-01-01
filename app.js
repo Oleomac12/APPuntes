@@ -76,9 +76,15 @@ function drawHome() {
   const tab = (id, name, color, n) => {
     const i = el('i'); i.style.background = color;
     const b = el('button', { onclick: () => { here = id; setPref('folder', id); $('search').value = ''; drawHome(); } }, i, el('span', { textContent: name }), el('small', { textContent: n }));
-    b.setAttribute('aria-current', here === id); return b;
+    b.setAttribute('aria-current', here === id);
+    return el('div', {}, b);
   };
-  $('folders').replaceChildren(tab(null, 'Todos los cuadernos', '#fff', books.length), ...folders.map(x => tab(x.id, x.name, x.color, books.filter(b => b.folderId === x.id).length)));
+  const folderTab = x => {
+    const t = tab(x.id, x.name, x.color, books.filter(b => b.folderId === x.id).length);
+    t.append(el('button', { className: 'icon', ariaLabel: 'Opciones de ' + x.name, innerHTML: '<svg><use href="#i-more"/></svg>', onclick: safe(() => folderMenu(x)) }));
+    return t;
+  };
+  $('folders').replaceChildren(tab(null, 'Todos los cuadernos', '#fff', books.length), ...folders.map(folderTab));
   $('folder-name').textContent = q ? 'Resultados' : f ? f.name : 'Todos los cuadernos';
   $('folder-more').hidden = !f || !!q;
   $('add-pdf').disabled = $('new-nb').disabled = !folders.length;
@@ -104,18 +110,25 @@ $('new-folder').onclick = safe(async () => {
   await db.put('folders', f); here = f.id; setPref('folder', here); await home();
 });
 const wipe = async nbs => { const ops = []; for (const n of nbs) { ops.push(['del', 'notebooks', n.id]); for (const p of await db.pagesOf(n.id)) ops.push(['del', 'pages', p.id]); } return ops; };
-$('folder-more').onclick = safe(async () => {
-  const f = folders.find(x => x.id === here), m = await menu(f.name, [['edit', 'Cambiar nombre o color'], ['del', 'Eliminar asignatura']]);
+$('folder-more').onclick = safe(() => folderMenu(folders.find(x => x.id === here)));
+async function folderMenu(f) {
+  const m = await menu(f.name, [['edit', 'Cambiar nombre o color'], ['del', 'Eliminar asignatura']]);
   if (m === 'edit') {
     const r = await sheet({ title: 'Asignatura', body: [field('Nombre', 'name', f.name), colors(f.color)], ok: 'Guardar' });
     if (r) await db.put('folders', { ...f, name: r.name.trim() || f.name, color: r.color });
   } else if (m === 'del') {
     const inside = books.filter(b => b.folderId === f.id);
-    const r = await sheet({ title: `¿Eliminar ${f.name}?`, text: inside.length ? `Se borrarán también sus cuadernos (${inside.length}) y todo lo escrito en ellos. No se puede deshacer.` : 'La carpeta está vacía.', ok: 'Eliminar', danger: true });
+    const n = inside.length, names = inside.slice(0, 6).map(b => el('li', { textContent: b.name }));
+    if (n > 6) names.push(el('li', { textContent: `y ${n - 6} más` }));
+    const r = await sheet({
+      title: n ? `¡Atención! ${f.name} no está vacía` : `¿Eliminar ${f.name}?`,
+      text: n ? `Si la eliminas, ${n === 1 ? 'se borrará también este cuaderno' : `se borrarán también estos ${n} cuadernos`} con todo lo escrito. No se puede deshacer.` : 'No tiene ningún cuaderno dentro.',
+      body: n ? [el('ul', {}, ...names)] : [], ok: n ? 'Eliminar todo' : 'Eliminar', danger: true
+    });
     if (r) await db.write([['del', 'folders', f.id], ...await wipe(inside)]);
   }
   await home();
-});
+}
 $('new-nb').onclick = safe(async () => {
   const color = folders.find(f => f.id === here)?.color || COVERS[0];
   const r = await sheet({ title: 'Nuevo cuaderno', body: [field('Nombre', 'name'), folderPick(here), choice('Papel', 'paper', D.PAPERS, pref('paper', 'rayado')), colors(color)], ok: 'Crear' });
@@ -175,7 +188,7 @@ $('f-bak').onchange = safe(async () => {
 
 // ---- Editor ----
 let nb = null, views = [], S = 1, past = [], future = [], sel = null, edit = null, draw = null, io = null;
-let tool = 'pen', fingers = pref('fingers', false), wholeErase = pref('whole', true);
+let tool = 'pen', fingers = pref('fingers', false), wholeErase = pref('whole', true), smooth = pref('smooth', 40);
 const size = pref('size', { pen: 1.6, hl: 14, er: 8, text: 16 }), color = pref('color', { pen: INKS[0], hl: MARKS[0], text: INKS[0] });
 const SIZES = { pen: [.9, 1.6, 2.8, 5], hl: [8, 14, 22], er: [4, 8, 18], text: [12, 16, 22, 32] };
 const TOOLS = [['pen', 'Bolígrafo'], ['hl', 'Subrayador'], ['er', 'Goma'], ['text', 'Texto con teclado'], ['sel', 'Mover imágenes y textos']];
@@ -287,8 +300,16 @@ function drawTools() {
   const setC = c => { color[k] = c; setPref('color', color); restyle({ c }); drawTools(); };
   $('colors').replaceChildren(...list.map(c => { const b = press(el('button', { ariaLabel: 'Color ' + c, onclick: () => setC(c) }), c === now); b.style.setProperty('--c', c); return b; }));
   if (list.length) { const l = el('label', { ariaLabel: 'Otro color' }, el('input', { type: 'color', value: now, onchange: e => setC(e.target.value) })); l.setAttribute('aria-pressed', !list.includes(now)); $('colors').append(l); }
+  const pens = tool === 'pen' || tool === 'hl';
+  $('smooth-btn').hidden = !pens; if (!pens) showSmooth(false);
   hist();
 }
+function showSmooth(on) { $('smooth-box').hidden = !on; $('smooth-btn').setAttribute('aria-pressed', on); }
+$('smooth-btn').onclick = () => showSmooth($('smooth-box').hidden);
+$('smooth-close').onclick = () => showSmooth(false);
+const smoothText = () => { $('smooth-val').textContent = smooth ? smooth + ' %' : 'Desactivada'; };
+$('smooth').value = smooth; smoothText();
+$('smooth').oninput = () => { smooth = +$('smooth').value; setPref('smooth', smooth); smoothText(); };
 function pick(t) { endEdit(); unselect(); tool = t; drawTools(); }
 function restyle(p) {
   if (edit) { change(edit, p); placeArea(); queueText(); }
@@ -334,16 +355,35 @@ function feed(e) {
     if (items !== d.v.page.items) { setItems(d.v, items); soon(d.v); }
     return;
   }
+  steady(d, x, y, e.pointerType === 'mouse' ? .5 : e.pressure || (d.raw ? d.raw[2] : .3), e.timeStamp);
+}
+// Suaviza el pulso: la tinta persigue a la punta con un pequeño retraso, mayor cuanto más alta es la suavidad.
+function steady(d, x, y, pr, time) {
+  if (!d.raw) { d.f = [x, y, x, y, pr]; d.time = time; d.raw = [x, y, pr]; return ink(d, x, y, pr); }
+  const dt = Math.max(2, Math.min(40, time - d.time || 0)), f = d.f, k = smooth ? 1 - Math.exp(-dt / (smooth * .35)) : 1;
+  d.time = time; d.raw = [x, y, pr];
+  f[0] += (x - f[0]) * k; f[1] += (y - f[1]) * k;
+  f[2] += (f[0] - f[2]) * k; f[3] += (f[1] - f[3]) * k;
+  f[4] += (pr - f[4]) * (1 - Math.exp(-dt / 30));
+  ink(d, f[2], f[3], f[4]);
+}
+// Al levantar el lápiz, la tinta llega hasta donde estaba la punta.
+function settle(d) {
+  const [x, y, pr] = d.raw;
+  for (let i = 0; i < 60 && Math.hypot(x - d.f[2], y - d.f[3]) > .3; i++) steady(d, x, y, pr, d.time + 8);
+  if (d.s.p.length > 3 || Math.hypot(x - d.s.p[0], y - d.s.p[1]) > .4) ink(d, x, y, d.f[4], .05);
+}
+function ink(d, x, y, pr, min = .5) {
   const p = d.s.p, n = p.length;
-  let pr = e.pointerType === 'mouse' ? .5 : e.pressure || .3;
-  if (n) { if (Math.hypot(x - p[n - 3], y - p[n - 2]) < .4) return; pr = p[n - 1] * .6 + pr * .4; }
+  if (n && Math.hypot(x - p[n - 3], y - p[n - 2]) < min) return;
   p.push(r2(x), r2(y), r2(pr));
   if (d.s.hl) { d.ctx.clearRect(0, 0, d.v.page.w, d.v.page.h); D.drawStroke(d.ctx, d.s); }
   else if (!n) D.drawStroke(d.ctx, d.s);
   else {
     const mx = (p[n - 3] + p[n]) / 2, my = (p[n - 2] + p[n + 1]) / 2, [ax, ay] = d.mid || [p[0], p[1]];
-    D.drawSeg(d.ctx, [ax, ay, p[n - 3], p[n - 2], mx, my, D.width(d.s, (p[n - 1] + p[n + 2]) / 2)]);
-    d.mid = [mx, my];
+    const w0 = d.w ?? D.width(d.s, p[2]), w1 = D.width(d.s, (p[n - 1] + p[n + 2]) / 2);
+    for (const g of D.taper(ax, ay, p[n - 3], p[n - 2], mx, my, w0, w1)) D.drawSeg(d.ctx, g);
+    d.mid = [mx, my]; d.w = w1;
   }
 }
 sc.addEventListener('pointermove', e => {
@@ -357,6 +397,7 @@ function endDraw(cancel) {
   live.remove();
   if (cancel) { setItems(d.v, d.before); soon(d.v); return; }
   if (d.s) {
+    settle(d);
     setItems(d.v, [...d.v.page.items, d.s]);
     if (d.v.ink && d.v.ink.width === live.width) D.drawStroke(d.v.ink.getContext('2d'), d.s); else soon(d.v);
   }
@@ -580,6 +621,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) leave
 // ---- Arranque ----
 const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 $('install').hidden = installed || !(navigator.standalone === false && navigator.maxTouchPoints > 1);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.error(e));
+if ('serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker, had = !!sw.controller;
+  sw.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(e => console.error(e));
+  sw.addEventListener('controllerchange', () => { if (had) $('update').hidden = false; });
+}
+$('update').onclick = () => location.reload();
 navigator.storage?.persist?.().catch(() => {});
 safe(async () => { await home(); await db.sweep(); })();

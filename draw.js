@@ -32,13 +32,24 @@ export function drawPaper(c, page) {
 export const width = (s, pr) => s.hl ? s.w : s.w * (.45 + 1.1 * pr);
 export function* segments(s) {
   const p = s.p, n = p.length / 3;
-  let ax = p[0], ay = p[1];
+  let ax = p[0], ay = p[1], w0 = width(s, p[2]);
   for (let i = 1; i < n; i++) {
     const x = p[i * 3], y = p[i * 3 + 1], last = i === n - 1;
     const px = p[i * 3 - 3], py = p[i * 3 - 2];
     const bx = last ? x : (px + x) / 2, by = last ? y : (py + y) / 2;
-    yield [ax, ay, px, py, bx, by, width(s, (p[i * 3 - 1] + p[i * 3 + 2]) / 2)];
-    ax = bx; ay = by;
+    const w1 = width(s, (p[i * 3 - 1] + p[i * 3 + 2]) / 2);
+    yield* taper(ax, ay, px, py, bx, by, w0, w1);
+    ax = bx; ay = by; w0 = w1;
+  }
+}
+// Parte una curva en trocitos para que el grosor cambie poco a poco y no a escalones.
+export function* taper(ax, ay, x, y, bx, by, w0, w1) {
+  const n = Math.min(8, Math.ceil(Math.abs(w1 - w0) / .08)) || 1;
+  for (let k = 0; k < n; k++) {
+    const t = 1 / (n - k), cx = ax + (x - ax) * t, cy = ay + (y - ay) * t, dx = x + (bx - x) * t, dy = y + (by - y) * t;
+    const ex = cx + (dx - cx) * t, ey = cy + (dy - cy) * t;
+    yield [ax, ay, cx, cy, ex, ey, w0 + (w1 - w0) * (k + 1) / n];
+    ax = ex; ay = ey; x = dx; y = dy;
   }
 }
 export function drawStroke(c, s) {

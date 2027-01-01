@@ -21,6 +21,7 @@
   <symbol id="i-er" viewBox="0 0 24 24"><path d="M8.5 19.5L4 15a1.5 1.5 0 010-2l8.500-8.500a1.500 1.500 0 012 0l5 5a1.500 1.500 0 010 2l-8 8h-3zM8.500 9l6.500 6.500M8 20h12"/></symbol>
   <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></symbol>
   <symbol id="i-sel" viewBox="0 0 24 24"><path d="M5 3.500l13.500 7.500-5.700 1.600-2.700 5.400L5 3.500z"/></symbol>
+  <symbol id="i-smooth" viewBox="0 0 24 24"><path d="M3 15c3-9 6-9 9-3s6 6 9-3"/></symbol>
   <symbol id="i-img" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="2"/><path d="M4 17l5-5 4 4 3-2.500 4 3.500"/><circle cx="15.500" cy="9.500" r="1.300"/></symbol>
   <symbol id="i-paste" viewBox="0 0 24 24"><path d="M8.500 5H6.500a1.500 1.500 0 00-1.500 1.500v12A1.500 1.500 0 006.500 20h11a1.500 1.500 0 001.500-1.500v-12A1.500 1.500 0 0017.500 5h-2"/><rect x="8.500" y="3.500" width="7" height="3.500" rx="1"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h10a5.500 5.500 0 010 11h-3"/></symbol>
@@ -33,6 +34,7 @@
     <h1>APPuntes</h1>
     <nav id="folders" aria-label="Asignaturas"></nav>
     <button id="new-folder" class="ghost">Nueva asignatura</button>
+    <button id="update" hidden>Hay una versión nueva: actualizar</button>
     <div id="backup">
       <p id="backup-info"></p>
       <button id="do-backup" class="ghost">Hacer copia de seguridad</button>
@@ -67,8 +69,15 @@
     <span id="tool-list"></span><i></i>
     <span id="sizes"></span><i></i>
     <span id="colors"></span><i></i>
+    <button id="smooth-btn" class="icon" aria-label="Suavidad del trazo" aria-pressed="false"><svg><use href="#i-smooth"/></svg></button>
     <button id="add-img" class="icon" aria-label="Añadir imagen"><svg><use href="#i-img"/></svg></button>
     <button id="paste" class="icon" aria-label="Pegar"><svg><use href="#i-paste"/></svg></button>
+  </div>
+  <div id="smooth-box" hidden>
+    <label for="smooth">Suavidad del trazo</label><output id="smooth-val"></output>
+    <button id="smooth-close">Cerrar</button>
+    <input type="range" id="smooth" min="0" max="100" step="5">
+    <p>Escribe para probarla. Cuanto más alta, más liso es el trazo, pero la tinta va un poco por detrás del lápiz.</p>
   </div>
   <div id="scroll"><div id="pages"></div></div>
 </main>
