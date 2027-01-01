@@ -52,23 +52,45 @@ export function* taper(ax, ay, x, y, bx, by, w0, w1) {
     ax = ex; ay = ey; x = dx; y = dy;
   }
 }
-export function drawStroke(c, s) {
-  c.save();
-  c.lineCap = c.lineJoin = 'round'; c.strokeStyle = c.fillStyle = s.c;
-  if (s.hl) { c.globalAlpha = .35; c.globalCompositeOperation = 'multiply'; }
-  if (s.p.length === 3) { c.beginPath(); c.arc(s.p[0], s.p[1], width(s, s.p[2]) / 2, 0, 7); c.fill(); }
-  else if (s.hl) {
-    c.lineWidth = s.w; c.beginPath(); c.moveTo(s.p[0], s.p[1]);
-    for (const [, , x, y, bx, by] of segments(s)) c.quadraticCurveTo(x, y, bx, by);
-    c.stroke();
-  } else {
-    // Los tramos de grosor casi igual se pintan de una vez: más rápido y sin costuras.
-    let w = -9;
-    for (const [ax, ay, x, y, bx, by, n] of segments(s)) {
-      if (Math.abs(n - w) > .06) { if (w > 0) c.stroke(); w = n; c.lineWidth = n; c.beginPath(); c.moveTo(ax, ay); }
-      c.quadraticCurveTo(x, y, bx, by);
+// Parte una curva en rectas cortas.
+export function* bits([ax, ay, x, y, bx, by]) {
+  const n = Math.ceil(Math.max(Math.hypot(x - ax, y - ay), Math.hypot(bx - x, by - y)) / 1.2) || 1;
+  for (let k = 1; k <= n; k++) { const t = k / n, u = 1 - t; yield [u * u * ax + 2 * u * t * x + t * t * bx, u * u * ay + 2 * u * t * y + t * t * by]; }
+}
+// Recorre un trazo como tramos rectos sueltos [x1, y1, x2, y2, grosor].
+// Cada tramo se pinta por separado, con las puntas redondas: en un solo camino grueso que gira
+// sobre sí mismo, el motor gráfico de Apple puede anular zonas solapadas y dejar huecos.
+export function* pieces(s) {
+  if (s.p.length === 3) return yield [s.p[0], s.p[1], s.p[0], s.p[1], width(s, s.p[2])];
+  for (const g of segments(s)) { let [x, y] = g; for (const [u, v] of bits(g)) { yield [x, y, u, v, g[6]]; x = u; y = v; } }
+}
+const line = (c, a, b, x, y, w) => { c.lineWidth = w; c.beginPath(); c.moveTo(a, b); c.lineTo(x, y); c.stroke(); };
+let pad;
+export function drawStroke(c, s, solid) {
+  c.save(); c.lineCap = c.lineJoin = 'round'; c.strokeStyle = c.fillStyle = s.c;
+  if (s.p.length === 3 && !s.hl) { c.beginPath(); c.arc(s.p[0], s.p[1], width(s, s.p[2]) / 2, 0, 7); c.fill(); }
+  else if (!s.hl) for (const g of segments(s)) {
+    const [ax, ay, x, y, bx, by, w] = g;
+    if (w > 3) { let u = ax, v = ay; for (const [m, n] of bits(g)) { line(c, u, v, m, n, w); u = m; v = n; } }
+    else { c.lineWidth = w; c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo(x, y, bx, by); c.stroke(); }
+  } else if (solid) for (const [a, b, x, y, w] of pieces(s)) line(c, a, b, x, y + (a === x && b === y ? .01 : 0), w);
+  else {
+    // El marcador se pinta opaco en un lienzo aparte y se pasa transparente de una vez: color uniforme.
+    const t = c.getTransform(), k = t.a, r = s.w / 2 + 2 / k;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let i = 0; i < s.p.length; i += 3) { x0 = Math.min(x0, s.p[i]); x1 = Math.max(x1, s.p[i]); y0 = Math.min(y0, s.p[i + 1]); y1 = Math.max(y1, s.p[i + 1]); }
+    const X = Math.max(0, Math.floor((x0 - r) * k + t.e)), Y = Math.max(0, Math.floor((y0 - r) * k + t.f));
+    const W = Math.min(c.canvas.width, Math.ceil((x1 + r) * k + t.e)) - X, H = Math.min(c.canvas.height, Math.ceil((y1 + r) * k + t.f)) - Y;
+    if (W > 0 && H > 0) {
+      pad ??= document.createElement('canvas');
+      const g = pad.getContext('2d');
+      if (pad.width < W || pad.height < H || pad.width * pad.height > 4 * W * H + 1e6) { pad.width = W; pad.height = H; }
+      else { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); }
+      g.setTransform(k, 0, 0, k, t.e - X, t.f - Y); g.lineCap = 'round'; g.strokeStyle = s.c;
+      for (const [a, b, x, y, w] of pieces(s)) line(g, a, b, x, y + (a === x && b === y ? .01 : 0), w);
+      c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = .35; c.globalCompositeOperation = 'multiply';
+      c.drawImage(pad, 0, 0, W, H, X, Y, W, H);
     }
-    if (w > 0) c.stroke();
   }
   c.restore();
 }

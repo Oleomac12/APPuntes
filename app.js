@@ -188,7 +188,7 @@ $('f-bak').onchange = safe(async () => {
 
 // ---- Editor ----
 let nb = null, views = [], S = 1, past = [], future = [], sel = null, edit = null, draw = null, io = null;
-let tool = 'pen', fingers = pref('fingers', false), wholeErase = pref('whole', true), smooth = pref('smooth2', 50);
+let tool = 'pen', fingers = pref('fingers', false), wholeErase = pref('whole', true), smooth = [100, 70, 50].find(x => pref('smooth2', 50) >= x) || 50;
 const size = pref('size', { pen: 1.6, hl: 14, er: 8, text: 16 }), color = pref('color', { pen: INKS[0], hl: MARKS[0], text: INKS[0] });
 const SIZES = { pen: [.9, 1.6, 2.8, 5], hl: [8, 14, 22], er: [4, 8, 18], text: [12, 16, 22, 32] };
 const TOOLS = [['pen', 'Bolígrafo'], ['hl', 'Subrayador'], ['er', 'Goma'], ['text', 'Texto con teclado'], ['sel', 'Mover imágenes y textos']];
@@ -333,16 +333,9 @@ function drawTools() {
   const setC = c => { color[k] = c; setPref('color', color); restyle({ c }); drawTools(); };
   $('colors').replaceChildren(...list.map(c => { const b = press(el('button', { ariaLabel: 'Color ' + c, onclick: () => setC(c) }), c === now); b.style.setProperty('--c', c); return b; }));
   if (list.length) { const l = el('label', { ariaLabel: 'Otro color' }, el('input', { type: 'color', value: now, onchange: e => setC(e.target.value) })); l.setAttribute('aria-pressed', !list.includes(now)); $('colors').append(l); }
-  const pens = tool === 'pen' || tool === 'hl';
-  $('smooth-btn').hidden = !pens; if (!pens) showSmooth(false);
+  $('smooths').replaceChildren(...(k === 'pen' || k === 'hl' ? [50, 70, 100] : []).map(n => press(el('button', { textContent: n + '%', ariaLabel: `Suavidad ${n} %`, onclick: () => { smooth = n; setPref('smooth2', n); drawTools(); } }), n === smooth)));
   hist();
 }
-function showSmooth(on) { $('smooth-box').hidden = !on; $('smooth-btn').setAttribute('aria-pressed', on); }
-$('smooth-btn').onclick = () => showSmooth($('smooth-box').hidden);
-$('smooth-close').onclick = () => showSmooth(false);
-const smoothText = () => { $('smooth-val').textContent = smooth ? smooth + ' %' : 'Desactivada'; };
-$('smooth').value = smooth; smoothText();
-$('smooth').oninput = () => { smooth = +$('smooth').value; setPref('smooth2', smooth); smoothText(); };
 function pick(t) { endEdit(); unselect(); tool = t; drawTools(); }
 function restyle(p) {
   if (edit) { change(edit, p); placeArea(); queueText(); }
@@ -351,7 +344,7 @@ function restyle(p) {
 function change(h, p) { const n = { ...h.item, ...p }; setItems(h.v, h.v.page.items.map(i => i === h.item ? n : i)); h.item = n; }
 
 // ---- Lápiz, dedo y ratón ----
-const live = el('canvas'), sc = $('scroll');
+const live = el('canvas'), keep = el('canvas'), sc = $('scroll');
 const at = (v, e) => { const r = v.el.getBoundingClientRect(); return [(e.clientX - r.left) / S, (e.clientY - r.top) / S]; };
 const r2 = n => Math.round(n * 100) / 100;
 let penAt = 0, pinch = null;
@@ -370,7 +363,9 @@ sc.addEventListener('pointerdown', e => {
     const o = v.hd, k = o ? o.k : res(v.page);
     draw.raw = []; draw.ctx = live.getContext('2d');
     live.width = o ? o.bg.width : Math.round(v.page.w * k); live.height = o ? o.bg.height : Math.round(v.page.h * k);
-    live.className = 'live'; live.style.cssText = o ? o.css : '';
+    keep.width = live.width; keep.height = live.height; draw.kctx = keep.getContext('2d'); draw.fix = 0;
+    aim(draw.kctx, o || { k });
+    live.className = draw.s.hl ? 'live hl' : 'live'; live.style.cssText = o ? o.css : '';
     aim(draw.ctx, o || { k });
     v.el.append(live);
   }
@@ -395,12 +390,25 @@ function feed(e) {
   p.push(x, y, pr);
   if (!n) showLive(d);
 }
-// La barra va de 0 a 100; el alcance se mide en pantalla, así que con zoom se alisa igual lo que ves.
+// La suavidad es 50, 70 o 100; el alcance se mide en pantalla, así que con zoom se alisa igual lo que ves.
 const reach = () => 18 * (smooth / 100) ** 1.5 / S;
+// Mientras escribes solo cambia el final del trazo. Lo demás ya está fijo y se guarda en `keep`,
+// para no repintarlo entero en cada movimiento.
 function showLive(d) {
-  d.s.p = D.smoothStroke(d.raw, reach(), 1.5 / S);
-  const c = d.ctx; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, live.width, live.height); c.restore();
-  D.drawStroke(c, d.s);
+  const p = d.s.p = D.smoothStroke(d.raw, reach(), 1.5 / S), r = d.raw, n = r.length, N = p.length / 3, h = 1.5 / S, c = d.ctx;
+  let end = 0;
+  for (let i = Math.max(3, n - 6); i < n; i += 3) end += Math.hypot(r[i] - r[i - 3], r[i + 1] - r[i - 2]);
+  const fix = N * h > 9 * reach() + end ? Math.max(d.fix, N - Math.ceil((6 * reach() + end) / h) - 4) : d.fix;
+  if (d.box) { const [x, y, w, g] = d.box; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(x, y, w, g); c.drawImage(keep, x, y, w, g, x, y, w, g); c.restore(); }
+  const part = (a, b) => ({ ...d.s, p: p.slice(Math.max(0, a - 2) * 3, b * 3) });
+  if (fix > d.fix) { const s = part(d.fix, fix); D.drawStroke(d.kctx, s, true); D.drawStroke(c, s, true); d.fix = fix; }
+  const s = part(d.fix, N), t = c.getTransform(), m = d.s.w * .8 + 2;
+  D.drawStroke(c, s, true);
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (let i = 0; i < s.p.length; i += 3) { x0 = Math.min(x0, s.p[i]); x1 = Math.max(x1, s.p[i]); y0 = Math.min(y0, s.p[i + 1]); y1 = Math.max(y1, s.p[i + 1]); }
+  const X = Math.max(0, Math.floor((x0 - m) * t.a + t.e)), Y = Math.max(0, Math.floor((y0 - m) * t.a + t.f));
+  const W = Math.min(live.width, Math.ceil((x1 + m) * t.a + t.e)) - X, H = Math.min(live.height, Math.ceil((y1 + m) * t.a + t.f)) - Y;
+  d.box = W > 0 && H > 0 ? [X, Y, W, H] : null;
 }
 sc.addEventListener('pointermove', e => {
   if (e.pointerType === 'pen') penAt = Date.now();
@@ -411,7 +419,7 @@ sc.addEventListener('pointermove', e => {
 });
 function endDraw(cancel) {
   const d = draw; if (!d) return; draw = null;
-  live.remove();
+  live.remove(); keep.width = 0;
   if (cancel) { setItems(d.v, d.before); soon(d.v); return; }
   if (d.s) {
     d.s.p = D.smoothStroke(d.raw, reach(), 1.5 / S).map(r2);
@@ -488,20 +496,25 @@ sc.addEventListener('click', e => {
 function startEdit(v, item, before) {
   unselect();
   const a = el('textarea', { value: item.text, spellcheck: true, ariaLabel: 'Texto' });
-  edit = { v, item, before, a, orig: item };
+  const b = el('div', { className: 'sel edit' }), mv = el('button', { className: 'move', innerHTML: '<svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>Mover' }), g = el('span', { className: 'grip' });
+  b.append(el('div', {}, mv, el('button', { textContent: 'Eliminar', onpointerdown: e => e.preventDefault(), onclick: () => { a.value = ''; a.oninput(); endEdit(); } })), g);
+  edit = { v, item, before, a, b, orig: item };
+  grab(mv, edit, false); grab(g, edit, true);
   a.oninput = () => { change(edit, { text: a.value }); placeArea(); queueText(); };
-  a.onblur = () => setTimeout(() => { if (edit?.a === a && document.activeElement !== a && document.hasFocus()) endEdit(); }, 250);
-  v.el.append(a); placeArea(); a.focus({ preventScroll: false }); soon(v); drawTools();
+  a.onblur = () => setTimeout(() => { if (edit?.a === a && !edit.held && document.activeElement !== a && document.hasFocus()) endEdit(); }, 250);
+  v.el.append(a, b); placeArea(); a.focus({ preventScroll: false }); soon(v); drawTools();
 }
 const queueText = () => { if (edit) save(edit.v); };
 function placeArea() {
   const { a, item: i } = edit;
   a.style.cssText = `left:${i.x * S}px;top:${i.y * S}px;width:${i.w * S + 2}px;font-size:${i.size * S}px;color:${i.c};height:0`;
   a.style.height = Math.max(a.scrollHeight, i.size * S * D.LH) + 'px';
+  edit.b.style.cssText = `left:${i.x * S}px;top:${i.y * S}px;width:${i.w * S}px;height:${a.style.height}`;
+  edit.b.classList.toggle('low', i.y * S < 60);
 }
 function endEdit() {
   const e = edit; if (!e) return; edit = null;
-  e.a.onblur = null; e.a.remove();
+  e.a.onblur = null; e.a.remove(); e.b.remove();
   if (!e.item.text.trim()) setItems(e.v, e.v.page.items.filter(i => i !== e.item));
   if (!e.before.includes(e.orig) && !e.item.text.trim()) { setItems(e.v, e.before); save(e.v); }
   else if (e.item !== e.orig) commit(e.v, e.before);
@@ -514,19 +527,27 @@ function select(v, item) {
   bar.append(el('button', { textContent: 'Eliminar', onclick: () => { const { v, item } = sel, was = v.page.items; unselect(); setItems(v, was.filter(i => i !== item)); commit(v, was); soon(v); } }));
   const g = el('span', { className: 'grip' }); b.append(bar, g);
   sel = { v, item, b }; v.el.append(b); placeSel(); drawTools();
-  b.onpointerdown = e => {
-    if (e.target.closest('button')) return;
-    e.preventDefault(); b.setPointerCapture(e.pointerId);
-    const s = sel, i0 = s.item, before = s.v.page.items, size = e.target === g, W = s.v.page.w, H = s.v.page.h;
-    b.onpointermove = m => {
+  grab(b, sel, false); grab(g, sel, true);
+}
+// Arrastrar para mover o cambiar el tamaño, tanto lo seleccionado como el texto que se está escribiendo.
+function grab(handle, h, size) {
+  handle.onpointerdown = e => {
+    if (h === sel && e.target.closest('button')) return;
+    e.preventDefault(); e.stopPropagation(); handle.setPointerCapture(e.pointerId); h.held = true;
+    const i0 = h.item, before = h.v.page.items, W = h.v.page.w, H = h.v.page.h, [, , bw, bh] = box(i0);
+    handle.onpointermove = m => {
       if (m.pointerId !== e.pointerId) return;
       const dx = (m.clientX - e.clientX) / S, dy = (m.clientY - e.clientY) / S;
-      if (!size) { const [, , w, h] = box(i0); change(s, { x: r2(Math.max(20 - w, Math.min(W - 20, i0.x + dx))), y: r2(Math.max(20 - h, Math.min(H - 20, i0.y + dy))) }); }
-      else if (i0.t === 't') change(s, { w: r2(Math.max(40, i0.w + dx)) });
-      else { const k = Math.max(24 / Math.min(i0.w, i0.h), (i0.w + dx) / i0.w, .02); change(s, { w: r2(i0.w * k), h: r2(i0.h * k) }); }
-      soon(s.v); placeSel();
+      if (!size) change(h, { x: r2(Math.max(20 - bw, Math.min(W - 20, i0.x + dx))), y: r2(Math.max(20 - bh, Math.min(H - 20, i0.y + dy))) }), h.item.t === 't' && change(h, { w: r2(Math.max(60, Math.min(i0.w, W - h.item.x - 12))) });
+      else if (i0.t === 't') change(h, { w: r2(Math.max(40, i0.w + dx)) });
+      else { const k = Math.max(24 / Math.min(i0.w, i0.h), (i0.w + dx) / i0.w, .02); change(h, { w: r2(i0.w * k), h: r2(i0.h * k) }); }
+      if (h === edit) placeArea(); else { soon(h.v); placeSel(); }
     };
-    b.onpointerup = b.onpointercancel = u => { if (u.pointerId === e.pointerId) { b.onpointermove = b.onpointerup = b.onpointercancel = null; commit(s.v, before); } };
+    handle.onpointerup = handle.onpointercancel = u => {
+      if (u.pointerId !== e.pointerId) return;
+      handle.onpointermove = handle.onpointerup = handle.onpointercancel = null; h.held = false;
+      if (h === edit) { save(h.v); h.a.focus({ preventScroll: true }); } else if (h === sel) commit(h.v, before);
+    };
   };
 }
 function unselect() { if (!sel) return; sel.b.remove(); sel = null; drawTools(); }

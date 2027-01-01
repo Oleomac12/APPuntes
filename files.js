@@ -122,13 +122,7 @@ export async function exportPdf(nb, onStep = () => {}) {
     const H = pg.h, op = (...o) => page.pushOperators(...o);
     op(P.pushGraphicsState());
     if (ctm) op(P.concatTransformationMatrix(...ctm));
-    if (!pg.pdf) {
-      const { lines, dots } = D.paperMarks(pg.paper, pg.w, pg.h);
-      op(P.setStrokingRgbColor(...hex(D.LINE_COLOR)), P.setLineWidth(.6));
-      for (const [a, b, c, d] of lines) op(P.moveTo(a, H - b), P.lineTo(c, H - d), P.stroke());
-      op(P.setStrokingRgbColor(...hex(D.DOT_COLOR)), P.setLineWidth(1.8), P.setLineCap(1));
-      for (const [x, y] of dots) op(P.moveTo(x, H - y), P.lineTo(x, H - y), P.stroke());
-    }
+    // El papel rayado, cuadriculado o con puntos es solo una guía para escribir: no se exporta.
     for (const i of pg.items) if (i.t === 'i') {
       if (!pics.has(i.blob)) {
         const b = await db.get('blobs', i.blob);
@@ -140,15 +134,21 @@ export async function exportPdf(nb, onStep = () => {}) {
     for (const s of pg.items) if (s.t === 's') {
       const col = hex(s.c);
       if (s.hl) {
-        let d = `M ${s.p[0]} ${s.p[1]}`;
-        for (const [, , x, y, bx, by] of D.segments(s)) d += ` Q ${x} ${y} ${bx} ${by}`;
-        if (s.p.length === 3) d += ` L ${s.p[0]} ${s.p[1]}`;
-        page.drawSvgPath(d, { x: 0, y: H, borderColor: P.rgb(...col), borderWidth: s.w, borderOpacity: .35, borderLineCap: 1, blendMode: 'Multiply' });
+        // Grupo transparente: dentro todo es opaco y se mezcla con la página una sola vez.
+        const ops = [P.setStrokingRgbColor(...col), P.setLineCap(1), P.setLineWidth(s.w)];
+        for (const [a, b, x, y] of D.pieces(s)) ops.push(P.moveTo(a, H - b), P.lineTo(x, H - y), P.stroke());
+        const form = out.context.register(out.context.formXObject(ops, { BBox: [0, 0, pg.w, H], Group: { Type: 'Group', S: 'Transparency', I: true, CS: 'DeviceRGB' } }));
+        const gs = page.node.newExtGState('GS', out.context.obj({ Type: 'ExtGState', ca: .35, CA: .35, BM: 'Multiply' }));
+        op(P.pushGraphicsState(), P.setGraphicsState(gs), P.drawObject(page.node.newXObject('HL', form)), P.popGraphicsState());
       } else {
         op(P.setStrokingRgbColor(...col), P.setLineCap(1), P.setLineJoin(1));
         if (s.p.length === 3) op(P.setLineWidth(D.width(s, s.p[2])), P.moveTo(s.p[0], H - s.p[1]), P.lineTo(s.p[0], H - s.p[1]), P.stroke());
-        for (const [ax, ay, x, y, bx, by, w] of D.segments(s))
-          op(P.setLineWidth(w), P.moveTo(ax, H - ay), P.appendQuadraticCurve(x, H - y, bx, H - by), P.stroke());
+        for (const g of D.segments(s)) {
+          const [ax, ay, x, y, bx, by, w] = g;
+          op(P.setLineWidth(w), P.moveTo(ax, H - ay));
+          if (w > 3) for (const [u, v] of D.bits(g)) op(P.lineTo(u, H - v), P.stroke(), P.moveTo(u, H - v)); else op(P.appendQuadraticCurve(x, H - y, bx, H - by));
+          op(w > 3 ? P.endPath() : P.stroke());
+        }
       }
     }
     for (const t of pg.items) if (t.t === 't') {
