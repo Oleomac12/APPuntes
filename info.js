@@ -32,7 +32,7 @@ export const GUIDE = [
     ['Pestañas', 'Los cuadernos que abres quedan arriba. Toca uno para cambiar, o el + para abrir otro.'],
     ['Dos cuadernos a la vez', 'El botón de la pantalla partida abre otro cuaderno al lado. La barra de la izquierda sirve para los dos y actúa en el que tocaste por última vez.'],
     ['Dos páginas', 'El botón del libro abierto muestra dos páginas juntas. Un trazo puede pasar de una a otra.'],
-    ['Portadas', 'En los tres puntos de un cuaderno, «Personalizar portada»: color, dibujo, icono y título, o una foto que sea toda la portada.'],
+    ['Portadas', 'En los tres puntos de un cuaderno, «Personalizar portada»: color, dibujo, icono y título, una foto que sea toda la portada o una de las portadas de cine, que usan el nombre del cuaderno como título.'],
     ['Páginas', 'Toca el número para verlas todas en pequeño. Ahí puedes marcarlas, moverlas, duplicarlas o eliminarlas.'],
     ['Pizarra sin límite', 'Al crear un cuaderno, elígela en «Hoja». Crece sola hacia donde vayas. En los tres puntos, «Ver toda la pizarra» te enseña todo.'],
     ['Papel', 'Rayado, cuadriculado, puntos, Cornell, pentagrama, milimetrado o isométrico, en cuatro colores.'],
@@ -47,19 +47,24 @@ export const GUIDE = [
     ['Exportar', 'En los tres puntos del cuaderno: en PDF o como imagen, todas las páginas, la que ves, las marcadas o las que elijas. Sale siempre con el fondo liso.'],
     ['Versiones anteriores', 'En los tres puntos de un cuaderno, en el inicio. Se guardan solas al escribir: las 4 últimas y una por día, hasta 12.'],
     ['Papelera', 'Los cuadernos y las páginas que eliminas se guardan ahí 30 días.'],
-    ['Copia de seguridad', 'Guárdala en iCloud Drive. Al recuperarla no se borra nada de lo que tengas.']]]
+    ['Copia de seguridad', 'Guárdala en iCloud Drive. Al recuperarla no se borra nada de lo que tengas.']]],
+  ['Secretos', [
+    ['Guiños', 'Los avisos llevan frases de pelis, series y juegos, que van cambiando. Se apagan en Ajustes.'],
+    ['Logros secretos', 'Se consiguen usando la app. Se ven al final de Ajustes, con una pista de los que faltan.'],
+    ['Palabras secretas', 'El buscador entiende algunas que no son de ningún cuaderno. Habla, amigo, y entra.']]]
 ];
 export const VERSIONS = [
-  [12, '1 de enero de 2027', ['Una foto puede ser toda la portada', 'Elegir el icono de la app', 'Hoja de borrador', 'Pluma, lápiz y pincel', 'Copiar el estilo de un trazo', 'Escanear hojas', 'Marcar dudas y verlas por asignatura', 'Plantillas de papel propias', 'Elegir qué botones se ven', 'Página nueva automática', 'Continuar con el último cuaderno', 'Archivar asignaturas', 'Recuperar versiones anteriores de un cuaderno']],
-  [11, '1 de enero de 2027', ['Pizarra sin límite', 'La goma puede borrar solo el subrayador', 'Exportar solo las páginas que elijas, en PDF o como imágenes']],
-  [10, '1 de enero de 2027', ['El zoom ya no salta a otro sitio', 'Al girar el iPad se respeta el zoom que tuvieras', 'Se quitan las formas perfectas; las que ya habías dibujado se conservan']],
-  [9, '1 de enero de 2027', ['Una sola barra para los dos cuadernos', 'Tablas con el color y el grosor del bolígrafo', 'Colores pastel', 'Lazo para seleccionar, mover, copiar y pegar', 'Formas perfectas', 'Trazo uniforme y discontinuo', 'Cinta para estudiar y puntero láser', 'Vista de todas las páginas, con marcas', 'Papelera de 30 días', 'Grabar la clase', 'Papel Cornell, pentagrama, milimetrado e isométrico, y papel de color', 'Hojas horizontales', 'Buscar también en los textos', 'Favoritos y duplicar cuadernos', 'Exportar una página como imagen', 'Negrita', 'Todos los avisos llevan una imagen']],
-  [8, '1 de enero de 2027', ['Ajustes, información e historial de versiones', 'Trazos largos lisos, sin marcas en los vértices, también en lo que ya estaba escrito', 'Menos cortes al escribir con la mano apoyada', 'Un trazo puede pasar de una página a la otra', 'Portadas personalizables', 'Pestañas para cambiar de cuaderno', 'Dos cuadernos a la vez', 'Cada cuaderno se abre por donde lo dejaste']],
-  [7, '1 de enero de 2027', ['Deshacer con dos toques de dos dedos', 'Ocultar la interfaz con cuatro dedos', 'Goma rápida', 'Un grosor más', 'Colores usados anteriormente']],
-  [6, '1 de enero de 2027', ['Interfaz oscura', 'Herramientas a la izquierda', 'Vista de dos páginas', 'Tablas']],
-  [5, '1 de enero de 2027', ['Escritura, zoom y desplazamiento más rápidos']],
-  [4, '1 de enero de 2027', ['Subrayador sin huecos', 'Suavidad de 50, 70 y 100 %', 'PDF con fondo liso', 'Mover textos mientras se escriben']],
-  [3, '1 de enero de 2027', ['Máxima definición al hacer zoom', 'Trazo más suave']],
-  [2, '1 de enero de 2027', ['Barra de suavidad', 'Aviso antes de eliminar una asignatura con cuadernos']],
-  [1, '1 de enero de 2027', ['Primera versión: asignaturas, cuadernos, lápiz, subrayador, goma, texto, imágenes, PDF y copias de seguridad']]
+  [13, '1 de enero de 2027', ['Portadas de cine', 'Logros secretos', 'Palabras y gestos secretos', 'Guiños de pelis, series y juegos en los avisos'], 'La comunidad del apunte'],
+  [12, '1 de enero de 2027', ['Una foto puede ser toda la portada', 'Elegir el icono de la app', 'Hoja de borrador', 'Pluma, lápiz y pincel', 'Copiar el estilo de un trazo', 'Escanear hojas', 'Marcar dudas y verlas por asignatura', 'Plantillas de papel propias', 'Elegir qué botones se ven', 'Página nueva automática', 'Continuar con el último cuaderno', 'Archivar asignaturas', 'Recuperar versiones anteriores de un cuaderno'], 'Una nueva portada'],
+  [11, '1 de enero de 2027', ['Pizarra sin límite', 'La goma puede borrar solo el subrayador', 'Exportar solo las páginas que elijas, en PDF o como imágenes'], 'El hombre que borró a Liberty Valance'],
+  [10, '1 de enero de 2027', ['El zoom ya no salta a otro sitio', 'Al girar el iPad se respeta el zoom que tuvieras', 'Se quitan las formas perfectas; las que ya habías dibujado se conservan'], 'Tranquilo, que no se mueve'],
+  [9, '1 de enero de 2027', ['Una sola barra para los dos cuadernos', 'Tablas con el color y el grosor del bolígrafo', 'Colores pastel', 'Lazo para seleccionar, mover, copiar y pegar', 'Formas perfectas', 'Trazo uniforme y discontinuo', 'Cinta para estudiar y puntero láser', 'Vista de todas las páginas, con marcas', 'Papelera de 30 días', 'Grabar la clase', 'Papel Cornell, pentagrama, milimetrado e isométrico, y papel de color', 'Hojas horizontales', 'Buscar también en los textos', 'Favoritos y duplicar cuadernos', 'Exportar una página como imagen', 'Negrita', 'Todos los avisos llevan una imagen'], 'La tabla redonda'],
+  [8, '1 de enero de 2027', ['Ajustes, información e historial de versiones', 'Trazos largos lisos, sin marcas en los vértices, también en lo que ya estaba escrito', 'Menos cortes al escribir con la mano apoyada', 'Un trazo puede pasar de una página a la otra', 'Portadas personalizables', 'Pestañas para cambiar de cuaderno', 'Dos cuadernos a la vez', 'Cada cuaderno se abre por donde lo dejaste'], 'Ajuste de cuentas'],
+  [7, '1 de enero de 2027', ['Deshacer con dos toques de dos dedos', 'Ocultar la interfaz con cuatro dedos', 'Goma rápida', 'Un grosor más', 'Colores usados anteriormente'], 'Con dos dedos basta'],
+  [6, '1 de enero de 2027', ['Interfaz oscura', 'Herramientas a la izquierda', 'Vista de dos páginas', 'Tablas'], 'El caballero oscuro'],
+  [5, '1 de enero de 2027', ['Escritura, zoom y desplazamiento más rápidos'], 'A todo gas'],
+  [4, '1 de enero de 2027', ['Subrayador sin huecos', 'Suavidad de 50, 70 y 100 %', 'PDF con fondo liso', 'Mover textos mientras se escriben'], 'El color de la tinta'],
+  [3, '1 de enero de 2027', ['Máxima definición al hacer zoom', 'Trazo más suave'], 'Alta definición'],
+  [2, '1 de enero de 2027', ['Barra de suavidad', 'Aviso antes de eliminar una asignatura con cuadernos'], 'La cruel tutela de la barra'],
+  [1, '1 de enero de 2027', ['Primera versión: asignaturas, cuadernos, lápiz, subrayador, goma, texto, imágenes, PDF y copias de seguridad'], 'En un agujero en el suelo…']
 ];
