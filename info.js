@@ -19,9 +19,7 @@ export const GUIDE = [
     ['Lazo', 'Rodea lo que quieras, o tócalo. Luego puedes moverlo, agrandarlo, cambiarle el color, copiarlo, duplicarlo o eliminarlo.'],
     ['Copiar y pegar', 'Lo que copias con el lazo se puede pegar en otra página o en otro cuaderno.']]],
   ['Estudiar', [
-    ['Cinta', 'Tapa una respuesta. Tócala con el dedo para verla y vuelve a tocarla para taparla. No sale en los PDF.'],
-    ['Dudas', 'En los tres puntos, «Marcar una duda» y rodea lo que no entiendas. En los tres puntos de la asignatura las ves todas juntas. Toca la interrogación con el dedo para quitarla.'],
-    ['Grabaciones', 'El micrófono de arriba graba la clase y la guarda en el cuaderno. Mantén la app abierta mientras grabas.']]],
+    ['Dudas', 'En los tres puntos, «Marcar una duda» y rodea lo que no entiendas. En los tres puntos de la asignatura las ves todas juntas. Toca la interrogación con el dedo para quitarla.']]],
   ['Añadir', [
     ['Tablas', 'Arrastra sobre la cuadrícula para elegir filas y columnas. Las líneas salen con el color y el grosor del bolígrafo. El punto azul cambia el ancho y el alto.'],
     ['Imágenes', 'Desde la galería, o copiadas de otra app con «Pegar».'],
@@ -35,6 +33,8 @@ export const GUIDE = [
     ['Portadas', 'En los tres puntos de un cuaderno, «Personalizar portada»: color, dibujo, icono y título, una foto que sea toda la portada o una de las portadas de cine, que usan el nombre del cuaderno como título.'],
     ['Páginas', 'Toca el número para verlas todas en pequeño. Ahí puedes marcarlas, moverlas, duplicarlas o eliminarlas.'],
     ['Pizarra sin límite', 'Al crear un cuaderno, elígela en «Hoja». Crece sola hacia donde vayas. En los tres puntos, «Ver toda la pizarra» te enseña todo.'],
+    ['Número de página', 'En Ajustes: pequeño, abajo a la derecha o en el centro. También sale al exportar. Los PDF que añades no lo llevan, porque suelen traer el suyo.'],
+    ['Letra', 'En Ajustes eliges la de la app y la de los textos que escribas con el teclado.'],
     ['Papel', 'Rayado, cuadriculado, puntos, Cornell, pentagrama, milimetrado o isométrico, en cuatro colores.'],
     ['Plantillas', 'Usa de papel una página tuya, una imagen o la primera página de un PDF. Se añaden en Ajustes o en las opciones de una página, y salen con los demás papeles.'],
     ['Página automática', 'Al escribir al final de la última página se añade otra. Se puede apagar en Ajustes.'],
@@ -54,6 +54,7 @@ export const GUIDE = [
     ['Palabras secretas', 'El buscador entiende algunas que no son de ningún cuaderno. Habla, amigo, y entra.']]]
 ];
 export const VERSIONS = [
+  [14, '1 de enero de 2027', ['Elegir la letra de la app y la de los textos', 'Número de página', 'Se quitan las grabaciones y la cinta; lo que ya habías grabado o tapado se conserva', 'Inicio más rápido y con menos memoria cuando hay muchos cuadernos', 'Repaso general de errores'], 'El montaje del director'],
   [13, '1 de enero de 2027', ['Portadas de cine', 'Logros secretos', 'Palabras y gestos secretos', 'Guiños de pelis, series y juegos en los avisos'], 'La comunidad del apunte'],
   [12, '1 de enero de 2027', ['Una foto puede ser toda la portada', 'Elegir el icono de la app', 'Hoja de borrador', 'Pluma, lápiz y pincel', 'Copiar el estilo de un trazo', 'Escanear hojas', 'Marcar dudas y verlas por asignatura', 'Plantillas de papel propias', 'Elegir qué botones se ven', 'Página nueva automática', 'Continuar con el último cuaderno', 'Archivar asignaturas', 'Recuperar versiones anteriores de un cuaderno'], 'Una nueva portada'],
   [11, '1 de enero de 2027', ['Pizarra sin límite', 'La goma puede borrar solo el subrayador', 'Exportar solo las páginas que elijas, en PDF o como imágenes'], 'El hombre que borró a Liberty Valance'],

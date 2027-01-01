@@ -37,8 +37,6 @@ export const QUIPS = {
   tpls: ['¿Qué compras, forastero?', 'El armario de Batman, pero en papel.', 'Como elegir varita: la hoja elige al alumno.'],
   scan: ['Enfoca. Gira. Mejora la imagen.', 'Ya no es un replicante: es un original.', 'De este lado del espejo, como Alicia.', 'El T-800 ha identificado la hoja.', 'Digitalizado. Bienvenido a Tron.'],
   scanning: ['Consultando a los precogs…', 'Afinando la máquina Voight-Kampff…', 'Poniendo orden como el señor Miyagi…'],
-  rec: ['La conversación, toma uno.', 'Este mensaje no se autodestruirá.', 'Diane, son las 11:30 de la mañana…', 'El micro está abierto, buenos días, Vietnam.', 'Códec en la frecuencia 140.85.', 'La vida de los otros, versión clase.', 'Cinta encontrada en una cabaña del bosque.'],
-  recEnd: ['¡Corten! Es buena.', 'Y el Óscar al mejor sonido…', 'Cinta a buen recaudo, agente Cooper.', 'Eso es todo, amigos.', 'Buenas noches y buena suerte.'],
   arch: ['Lo tienen los mejores. Los mejores.', 'Almacén 51, pasillo 9, caja 906753.', 'Congelada en carbonita.', 'Retirada en la Comarca.', 'Nos vemos en la próxima temporada.', 'Criogenizada hasta el año 3000, como Fry.', 'Su guardia ha terminado.'],
   unarch: ['La banda vuelve a juntarse.', 'Descongelada, como el Capitán América.', 'Me sacaron otra vez, diría Michael Corleone.', 'Regresa para una última misión.', 'Estreno de la nueva temporada.'],
   old: ['¿Carreteras? Adonde vamos no necesitamos carreteras.', '¡Gran Scott! 1,21 gigavatios.', 'No hables con tu yo del pasado.', 'La última cruzada por tus apuntes.', 'Doctor Strange ha mirado 14 000 605 versiones.', 'Lo que pasó, pasó.', 'Atrapado en el tiempo, pero a propósito.', 'Rebobina, sé amable.'],
@@ -89,12 +87,10 @@ export const AWARDS = [
   ['cine', 'El director’s cut', 'Poner una portada de cine.', 'Luces, cámara…'],
   ['infinito', 'Hasta el infinito y más allá', 'Crear una pizarra sin límite.', 'Sin bordes ni horizonte.'],
   ['watson', 'Elemental, querido Watson', 'Marcar 5 dudas.', 'Pregunta mucho.'],
-  ['caja', '¿Qué hay en la caja?', 'Tapar algo con cinta.', 'Esconde la respuesta.'],
   ['sable', 'Un arma elegante', 'Usar el puntero láser.', 'Para tiempos más civilizados.'],
   ['ripley', 'El talento de Mr. Ripley', 'Copiar el estilo de un trazo.', 'Imita a la perfección.'],
   ['bucle', 'Vivir. Morir. Repetir.', 'Deshacer 20 veces seguidas.', 'Arrepiéntete mucho, muy seguido.'],
   ['mejora', 'Mejora la imagen', 'Escanear una hoja.', 'Como en las series de policías.'],
-  ['conversacion', 'La conversación', 'Grabar una clase.', 'Alguien escucha.'],
   ['grindhouse', 'Programa doble', 'Abrir dos cuadernos a la vez.', 'Dos por el precio de uno.'],
   ['tetris', 'Todo encaja', 'Añadir una tabla.', 'Piezas, filas y columnas.'],
   ['sigilo', 'Modo sigilo', 'Ocultar la interfaz.', 'Desaparece con cuatro dedos.'],
@@ -122,9 +118,10 @@ export function newAwards() {
 // Los que salen de lo que ya hay guardado; así cuentan también los apuntes de antes.
 export function review({ folders, books, pages }) {
   const by = new Map(pages.filter(p => !p.trash).map(p => [p.id, p])), count = { page: 0, ink: 0, doubt: 0 }, yes = (id, ok) => ok && award(id); let most = 0;
-  for (const b of books) { let full = 0; for (const id of b.pageIds) { const it = by.get(id)?.items; if (!it?.length) continue; full++; for (const i of it) { if (i.t === 's') count.ink++; if (i.t === 'q') count.doubt++; if (i.t === 'k') award('caja'); if (i.t === 'g') award('tetris'); } } count.page += full; most = Math.max(most, full); }
+  for (const b of books) { let full = 0; for (const id of b.pageIds) { const p = by.get(id); if (!p?.n) continue; full++; count.ink += p.ink; count.doubt += p.qs.length; if (p.table) award('tetris'); } count.page += full; most = Math.max(most, full); }
   yes('viaje', books.length); yes('anillo', most >= 20); yes('tiburon', books.length >= 10); yes('siete', folders.length >= 7); yes('soledad', count.page >= 100); yes('goku', count.ink > 9000); yes('watson', count.doubt >= 5);
-  yes('tesoro', books.some(b => b.star)); yes('cine', books.some(b => b.cover?.film)); yes('infinito', books.some(b => b.board)); yes('conversacion', books.some(b => b.audio?.length)); yes('arca', folders.some(f => f.arch));
+  yes('tesoro', books.some(b => b.star)); yes('cine', books.some(b => b.cover?.film)); yes('infinito', books.some(b => b.board)); yes('arca', folders.some(f => f.arch));
+  const w = won(); yes('platino', AWARDS.every(([x]) => x === 'platino' || w[x]));
 }
 let lastDay = '';
 export function wrote() {

@@ -1,6 +1,10 @@
 // Dibujo de páginas. Todas las medidas van en puntos PDF (A4 = 595 x 842).
 import * as db from './db.js';
 export const A4 = [595, 842], LH = 1.3, FONT = 'Helvetica, Arial, sans-serif';
+// Letras que trae el iPad. La primera es la de siempre; un texto sin `f` la usa.
+export const FONTS = [['', 'Helvetica', FONT], ['avenir', 'Avenir', '"Avenir Next", Avenir, "Segoe UI", sans-serif'], ['futura', 'Futura', 'Futura, "Century Gothic", sans-serif'], ['georgia', 'Georgia', 'Georgia, serif'], ['palatino', 'Palatino', 'Palatino, "Palatino Linotype", serif'], ['times', 'Times', '"Times New Roman", Times, serif'],
+  ['maquina', 'Máquina de escribir', '"American Typewriter", "Courier New", monospace'], ['codigo', 'Código', 'Menlo, Consolas, monospace'], ['tiza', 'Tiza', '"Chalkboard SE", "Comic Sans MS", cursive'], ['mano', 'A mano', 'Noteworthy, "Segoe Print", cursive']];
+export const family = id => FONTS.find(f => f[0] === id)?.[2] || FONT;
 export const GRID = 18, LINE = 24;
 export const PAPERS = [['liso', 'Liso'], ['rayado', 'Rayado'], ['cuadricula', 'Cuadriculado'], ['puntos', 'Con puntos'], ['cornell', 'Cornell'], ['pentagrama', 'Pentagrama'], ['milimetrado', 'Milimetrado'], ['isometrico', 'Isométrico']];
 export const TINTS = [['', 'Blanco'], ['#fdf6e3', 'Crema'], ['#eef5ec', 'Verde claro'], ['#eaf2fb', 'Azul claro']];
@@ -75,28 +79,6 @@ function grain(c, color) {
     g.putImageData(d, 0, 0); if (grains.size > 30) grains.clear(); grains.set(color, t);
   }
   const f = c.createPattern(t, 'repeat'); f.setTransform(new DOMMatrix().scale(.45)); return f;
-}
-export function* segments(s) {
-  const p = s.p, n = p.length / 3;
-  let ax = p[0], ay = p[1], w0 = width(s, p[2]);
-  for (let i = 1; i < n; i++) {
-    const x = p[i * 3], y = p[i * 3 + 1], last = i === n - 1;
-    const px = p[i * 3 - 3], py = p[i * 3 - 2];
-    const bx = last ? x : (px + x) / 2, by = last ? y : (py + y) / 2;
-    const w1 = width(s, (p[i * 3 - 1] + p[i * 3 + 2]) / 2);
-    yield* taper(ax, ay, px, py, bx, by, w0, w1);
-    ax = bx; ay = by; w0 = w1;
-  }
-}
-// Parte una curva en trocitos para que el grosor cambie poco a poco y no a escalones.
-export function* taper(ax, ay, x, y, bx, by, w0, w1) {
-  const n = Math.min(8, Math.ceil(Math.abs(w1 - w0) / .08)) || 1;
-  for (let k = 0; k < n; k++) {
-    const t = 1 / (n - k), cx = ax + (x - ax) * t, cy = ay + (y - ay) * t, dx = x + (bx - x) * t, dy = y + (by - y) * t;
-    const ex = cx + (dx - cx) * t, ey = cy + (dy - cy) * t;
-    yield [ax, ay, cx, cy, ex, ey, w0 + (w1 - w0) * (k + 1) / n];
-    ax = ex; ay = ey; x = dx; y = dy;
-  }
 }
 // Parte una curva en rectas cortas.
 export function* bits([ax, ay, x, y, bx, by], step = 1.2) {
@@ -247,7 +229,7 @@ export function smoothStroke(raw, sigma, h) {
 }
 
 const mc = document.createElement('canvas').getContext('2d');
-const font = t => `${t.b ? 'bold ' : ''}${t.size}px ${FONT}`;
+const font = t => `${t.b ? 'bold ' : ''}${t.size}px ${family(t.f)}`;
 export function textLines(t) {
   mc.font = font(t);
   const out = [];
@@ -267,7 +249,16 @@ export function textLines(t) {
   return out;
 }
 export const textHeight = t => textLines(t).length * t.size * LH;
-export const baseline = (t, i) => t.y + t.size * (LH * i + (LH - 1) / 2 + .87);
+// Cada letra tiene su altura: se mide para que el texto no se mueva al dejar de escribir.
+const rise = new Map();
+function ascent(t) {
+  if (!t.f) return .87; let a = rise.get(t.f);
+  if (!a) { mc.font = font({ f: t.f, size: 100 }); const m = mc.measureText('x'); rise.set(t.f, a = (1 + (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 100) / 2); }
+  return a;
+}
+export const baseline = (t, i) => t.y + t.size * (LH * i + (LH - 1) / 2 + ascent(t));
+// Número de página, pequeño y gris, en el margen de abajo. where: 'der' o 'cen'.
+export function drawNumber(c, { w, h }, n, where) { c.save(); c.font = `9px ${FONT}`; c.fillStyle = '#8a90a3'; c.textBaseline = 'alphabetic'; c.textAlign = where === 'cen' ? 'center' : 'right'; c.fillText(n, where === 'cen' ? w / 2 : w - 16, h - 9); c.restore(); }
 export function drawText(c, t) {
   c.font = font(t); c.fillStyle = t.c; c.textBaseline = 'alphabetic';
   textLines(t).forEach((l, i) => c.fillText(l, t.x, baseline(t, i)));

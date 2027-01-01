@@ -21,12 +21,12 @@ const setPref = (k, v) => { try { localStorage.setItem('ap-' + k, JSON.stringify
 // Cuando hay dos cuadernos a la vez, el segundo es esta misma app dentro de un marco, con ?libro=…
 const FRAME = window !== window.top && new URLSearchParams(location.search).get('libro');
 if (FRAME) document.documentElement.classList.add('frame');
-const cfg = { undo2: true, hide4: true, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, auto: true, winks: true, off: [], ...pref('cfg', {}) };
+const cfg = { undo2: true, hide4: true, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, auto: true, winks: true, num: '', font: '', textFont: '', off: [], ...pref('cfg', {}) };
 
 // Imagen que acompaña a todos los avisos. Se carga al abrir para que salga al momento, también sin internet.
 new Image().src = 'aviso.jpg';
 const scene = () => el('img', { className: 'art', src: 'aviso.jpg', alt: '' });
-const WARN = /espacio|no se ha podido|no se ha guardado|todavía no se|micrófono|está vacía|internet|no se puede|única página|ningún otro cuaderno|no se ha pegado|ninguna imagen ni texto/i;
+const WARN = /espacio|no se ha podido|no se ha guardado|todavía no se|está vacía|internet|no se puede|única página|ningún otro cuaderno|no se ha pegado|ninguna imagen ni texto/i;
 // Un guiño va siempre aparte, debajo del texto que informa. Se apagan en Ajustes.
 const W = k => cfg.winks ? G.quip(k) : '', wink = t => t ? [el('small', { className: 'wink', textContent: t })] : [];
 const hey = (msg, k, ms) => toast(msg, ms, false, W(k));
@@ -92,18 +92,19 @@ let folders = [], shelf = [], books = [], texts = [], doubts = [], // shelf: asi
 const cmp = (a, b) => a.name.localeCompare(b.name, 'es', { numeric: true });
 const subject = id => [...folders, ...shelf].find(f => f.id === id), kept = b => shelf.some(f => f.id === b.folderId);
 async function home() {
-  const [fs, ns, ps] = await Promise.all([db.all('folders'), db.all('notebooks'), db.all('pages')]), live = new Set(ns.filter(n => !n.trash).map(n => n.id));
+  const [fs, ns] = await Promise.all([db.all('folders'), db.all('notebooks')]), live = new Set(ns.filter(n => !n.trash).map(n => n.id));
   folders = fs.filter(f => !f.trash && !f.arch); shelf = fs.filter(f => !f.trash && f.arch).sort(cmp); books = ns.filter(n => !n.trash);
-  const gone = ns.length - books.length + ps.filter(p => p.trash && live.has(p.nb)).length;
-  $('trash').hidden = !gone; $('trash').textContent = `Papelera (${gone})`;
-  // Textos escritos con el teclado, para encontrarlos con el buscador.
-  const no = new Map(books.flatMap(b => b.pageIds.map((id, i) => [id, [b.id, i]])));
-  texts = ps.flatMap(p => p.trash || !no.has(p.id) ? [] : p.items.filter(i => i.t === 't').map(i => ({ nb: no.get(p.id)[0], n: no.get(p.id)[1], text: i.text })));
-  doubts = ps.flatMap(p => p.trash || !no.has(p.id) ? [] : p.items.flatMap((i, at) => i.t === 'q' ? [{ nb: no.get(p.id)[0], n: no.get(p.id)[1], page: p, i, at }] : [])).sort((a, b) => a.n - b.n);
   $('shelf').hidden = !shelf.length; $('shelf').textContent = `Archivadas (${shelf.length})`;
   folders.sort(cmp); books.sort(cfg.order === 'nombre' ? cmp : cfg.order === 'creado' ? (a, b) => b.created - a.created : (a, b) => b.updated - a.updated);
   books.sort((a, b) => !!b.star - !!a.star);
   if (!subject(here)) here = null;
+  if (!db.indexed()) drawHome(); // los cuadernos salen ya; lo que depende de mirar dentro, en cuanto se pueda
+  const ps = [...(await db.pageIndex()).values()], gone = ns.length - ns.filter(n => live.has(n.id)).length + ps.filter(p => p.trash && live.has(p.nb)).length;
+  $('trash').hidden = !gone; $('trash').textContent = `Papelera (${gone})`;
+  // Textos escritos con el teclado, para encontrarlos con el buscador, y dudas.
+  const no = new Map(ns.filter(n => live.has(n.id)).flatMap(b => b.pageIds.map((id, i) => [id, [b.id, i]]))), seen = ps.filter(p => !p.trash && no.has(p.id));
+  texts = seen.flatMap(p => p.texts.map(text => ({ nb: no.get(p.id)[0], n: no.get(p.id)[1], text })));
+  doubts = seen.flatMap(p => p.qs.map(q => ({ nb: no.get(p.id)[0], n: no.get(p.id)[1], page: p.id, ...q }))).sort((a, b) => a.n - b.n);
   drawHome();
   G.review({ folders: fs.filter(f => !f.trash), books, pages: ps }); praise();
 }
@@ -214,6 +215,9 @@ async function prefs(tab = 'ajustes') {
         sw('La goma borra trazos enteros', 'Si está apagado, borra solo lo que toca.', wholeErase, v => { wholeErase = v; onlyHl = false; setPref('whole', v); setPref('onlyhl', false); }),
         list('Papel de los cuadernos nuevos', '', D.PAPERS, pref('paper', 'rayado'), v => setPref('paper', v)),
         act('Tus plantillas de papel', safe(templateSheet))),
+      group('Letra',
+        list('Letra de la app', '', [['', 'Redondeada'], ...D.FONTS.slice(1).map(f => f.slice(0, 2))], cfg.font, v => { setCfg('font', v); lookFont(); }),
+        list('Letra de los textos', 'Para lo que escribas con el teclado desde ahora.', D.FONTS.map(f => f.slice(0, 2)), cfg.textFont, v => setCfg('textFont', v))),
       group('Gestos',
         sw('Deshacer con dos dedos', 'Dos toques seguidos.', cfg.undo2, v => setCfg('undo2', v)),
         sw('Ocultar la interfaz con cuatro dedos', '', cfg.hide4, v => setCfg('hide4', v))),
@@ -222,6 +226,7 @@ async function prefs(tab = 'ajustes') {
         sw('Abrir por donde lo dejaste', 'Si está apagado, se abren por la primera página.', cfg.resume, v => setCfg('resume', v)),
         sw('Mantener la pantalla encendida', 'Mientras tengas un cuaderno abierto.', cfg.awake, v => setCfg('awake', v)),
         sw('Página nueva automática', 'Al escribir al final de la última página se añade otra.', cfg.auto, v => setCfg('auto', v)),
+        list('Número de página', 'Pequeño, en el margen de abajo. También sale al exportar.', [['', 'No'], ['der', 'Abajo a la derecha'], ['cen', 'Abajo en el centro']], cfg.num, v => setCfg('num', v)),
         list('Barra de herramientas', '', [['izq', 'A la izquierda'], ['der', 'A la derecha']], cfg.side, v => { setCfg('side', v); dockSide(); }),
         list('Ordenar los cuadernos', '', [['reciente', 'Último usado'], ['nombre', 'Nombre'], ['creado', 'Más nuevo']], cfg.order, v => { setCfg('order', v); home().catch(fail); })),
       group('Interfaz', act('Elegir qué botones se ven', safe(barSheet)), act('Icono de la app', safe(iconSheet))),
@@ -244,7 +249,7 @@ async function prefs(tab = 'ajustes') {
 $('settings').onclick = safe(() => prefs());
 // Botones que se pueden quitar de la vista. Los de la barra pasan a «Más»; los de arriba, a los tres puntos.
 const BAR = () => [...TOOLS.slice(1).map(([id, name]) => [id, name]), ['add-table', 'Añadir tabla'], ['add-img', 'Añadir imagen'], ['paste', 'Pegar']];
-const HEAD = [['mic', 'Grabaciones'], ['split', 'Abrir otro cuaderno al lado'], ['two', 'Ver dos páginas'], ['zoom', 'Acercar y alejar']];
+const HEAD = [['split', 'Abrir otro cuaderno al lado'], ['two', 'Ver dos páginas'], ['zoom', 'Acercar y alejar']];
 async function barSheet() {
   const row = ([id, name]) => swap(name, '', !cfg.off.includes(id), null, id);
   const r = await sheet({ title: 'Botones a la vista', text: 'Lo que apagues no se pierde: queda en «Más» o en los tres puntos.', body: [el('h3', { textContent: 'Barra de herramientas' }), ...BAR().map(row), el('h3', { textContent: 'Arriba' }), ...HEAD.map(row)], ok: 'Guardar' });
@@ -253,7 +258,7 @@ async function barSheet() {
 function barLook() {
   const off = id => cfg.off.includes(id);
   for (const id of ['add-table', 'add-img', 'paste', 'split', 'two']) $(id).hidden = off(id);
-  $('mic').hidden = off('mic') && !rec; $('zoom-in').hidden = $('zoom-out').hidden = off('zoom');
+  $('zoom-in').hidden = $('zoom-out').hidden = off('zoom');
 }
 const tap_ = id => () => { $('sheet').close(''); $(id).click(); };
 $('rest').onclick = () => {
@@ -302,6 +307,8 @@ $('f-tpl').onchange = safe(async () => {
   else { const m = await F.storeImage(f, 2400), k = D.A4[1] / Math.max(m.w, m.h), w = r2(m.w * k), h = r2(m.h * k); t = { w, h, paper: 'liso', under: [{ t: 'i', blob: m.blob, x: 0, y: 0, w, h }] }; }
   await addTemplate(t, f.name.replace(/\.\w+$/, '').slice(0, 80));
 });
+const lookFont = () => cfg.font ? document.documentElement.style.setProperty('--font', D.family(cfg.font)) : document.documentElement.style.removeProperty('--font');
+lookFont();
 const dockSide = () => $('desk').classList.toggle('right', cfg.side === 'der');
 dockSide();
 // Algunas palabras del buscador esconden algo. Se espera a que se deje de escribir, para no saltar a mitad de otra palabra.
@@ -309,7 +316,7 @@ let spellT;
 $('search').oninput = () => {
   drawHome(); G.hush(); clearTimeout(spellT);
   spellT = setTimeout(() => {
-    if ($('home').hidden) return; const now = books.filter(b => !kept(b)), line = G.secret($('search').value, { books: now.length, names: now.slice(0, 3).map(b => b.name), roman: 'XIII' },
+    if ($('home').hidden) return; const now = books.filter(b => !kept(b)), line = G.secret($('search').value, { books: now.length, names: now.slice(0, 3).map(b => b.name), roman: 'XIV' },
       () => { if (!document.querySelector('#books .book')) { $('search').value = ''; drawHome(); } }); // sin resultados, vuelven los cuadernos
     if (line !== null) { if (line) toast(line, 4500, false); praise(); }
   }, 700);
@@ -324,7 +331,7 @@ $('new-folder').onclick = safe(async () => {
 });
 const bin = nbs => { const trash = Date.now(); return nbs.map(n => ['put', 'notebooks', { ...n, trash }]); };
 $('trash').onclick = safe(async () => {
-  const [fs, ns, ps] = await Promise.all([db.all('folders'), db.all('notebooks'), db.all('pages')]), by = new Map(ns.map(n => [n.id, n])), days = t => plural(Math.max(1, 30 - Math.floor((Date.now() - t) / 864e5)), 'día', 'días');
+  const [fs, ns, ix] = await Promise.all([db.all('folders'), db.all('notebooks'), db.pageIndex()]), ps = [...ix.values()], by = new Map(ns.map(n => [n.id, n])), days = t => plural(Math.max(1, 30 - Math.floor((Date.now() - t) / 864e5)), 'día', 'días');
   const m = await menu('Papelera', [...ns.filter(n => n.trash).sort((a, b) => b.trash - a.trash).map(n => ['n' + n.id, `${n.name} · quedan ${days(n.trash)}`]),
     ...ps.filter(p => p.trash && by.get(p.nb) && !by.get(p.nb).trash).sort((a, b) => b.trash - a.trash).map(p => ['p' + p.id, `Página de ${by.get(p.nb).name} · quedan ${days(p.trash)}`]), ['all', 'Vaciar la papelera', 'danger']], 'trash');
   if (!m) return;
@@ -332,7 +339,7 @@ $('trash').onclick = safe(async () => {
   const id = m.slice(1), n = m[0] === 'n' && by.get(id), p = m[0] === 'p' && ps.find(x => x.id === id);
   const a = await menu(n ? n.name : 'Página eliminada', [['back', 'Recuperar'], ['del', 'Eliminar para siempre', 'danger']]);
   if (a === 'back') {
-    const { trash, at, ...x } = n || p;
+    const { trash, at, ...x } = n || await db.get('pages', id);
     if (n) { const f = fs.find(f => f.id === n.folderId), ops = [['put', 'notebooks', x]]; if (f?.trash) { const { trash, ...g } = f; ops.push(['put', 'folders', g]); } await db.write(ops); }
     else { const b = by.get(p.nb), ids = [...b.pageIds]; ids.splice(Math.min(at ?? ids.length, ids.length), 0, id); await db.write([['put', 'pages', x], ['put', 'notebooks', { ...b, pageIds: ids, updated: Date.now() }]]); }
     G.award('fenix'); hey(n ? 'Cuaderno recuperado.' : `Página recuperada en ${by.get(p.nb).name}.`, 'back');
@@ -351,11 +358,11 @@ async function piece(page, cv, k, x = 0, y = 0) {
 // Dudas de una asignatura, todas juntas. Al tocar una se abre por su sitio.
 async function doubtSheet(f) {
   const name = new Map(books.filter(b => b.folderId === f.id).map(b => [b.id, b.name])), list = doubts.filter(d => name.has(d.nb));
-  const cards = list.map((d, n) => { const cv = el('canvas', { width: 640 }), w = Math.max(240, d.i.w + 50), x = d.i.x + d.i.w / 2 - w / 2, h = Math.min(d.i.h + 40, w * .8); cv.height = Math.round(640 * h / w); d.draw = () => piece(d.page, cv, 640 / w, x, d.i.y - 20); return el('button', { className: 'doubt', value: 'd' + n }, cv, el('span', { textContent: `${name.get(d.nb)} · página ${d.n + 1}` })); });
+  const cards = list.map((d, n) => { const cv = el('canvas', { width: 640 }), w = Math.max(240, d.i.w + 50), x = d.i.x + d.i.w / 2 - w / 2, h = Math.min(d.i.h + 40, w * .8); cv.height = Math.round(640 * h / w); d.draw = async () => { const p = await db.get('pages', d.page); if (p) await piece(p, cv, 640 / w, x, d.i.y - 20); }; return el('button', { className: 'doubt', value: 'd' + n }, cv, el('span', { textContent: `${name.get(d.nb)} · página ${d.n + 1}` })); });
   const open = sheet({ title: `Dudas de ${f.name}`, wink: 'doubts', text: 'Toca una para ir a ella.', ok: null, cancel: 'Cerrar', body: cards });
   (async () => { for (const d of list) { if (!$('sheet').open) return; await d.draw(); } })().catch(console.error);
   const d = list[(await open)?.slice(1)]; if (!d) return false;
-  await openBook(d.nb, d.n); const v = views.find(v => v.page.id === d.page.id), i = v?.page.items[d.at], s = sc.getBoundingClientRect();
+  await openBook(d.nb, d.n); const v = views.find(v => v.page.id === d.page), i = v?.page.items[d.at], s = sc.getBoundingClientRect();
   if (i) zoom(S, s.left + s.width / 2, s.top + s.height * .25, [v, i.x + i.w / 2, i.y]); return true;
 }
 async function folderMenu(f) {
@@ -443,10 +450,10 @@ async function doExport(b, ids, as) {
   const name = fileName(b.name), files = [], line = W('load');
   if (as === 'pdf') {
     toast('Preparando el PDF…', 0, false, line);
-    files.push(new File([await F.exportPdf({ ...b, pageIds: ids }, (i, n) => toast(`Preparando el PDF: página ${i} de ${n}`, 0, false, line))], name + '.pdf', { type: 'application/pdf' }));
+    files.push(new File([await F.exportPdf({ ...b, pageIds: ids }, (i, n) => toast(`Preparando el PDF: página ${i} de ${n}`, 0, false, line), p => cfg.num ? numberOf(p, b.pageIds.indexOf(p.id)) : '', cfg.num)], name + '.pdf', { type: 'application/pdf' }));
   } else for (const [n, id] of ids.entries()) {
     toast(ids.length > 1 ? `Preparando la imagen ${n + 1} de ${ids.length}` : 'Preparando la imagen…', 0, false, line);
-    const p = await db.get('pages', id); if (p) files.push(new File([await pageImage(p)], b.board ? name + '.png' : `${name} - página ${b.pageIds.indexOf(id) + 1}.png`, { type: 'image/png' }));
+    const p = await db.get('pages', id); if (p) files.push(new File([await pageImage(p, numberOf(p, b.pageIds.indexOf(id)))], b.board ? name + '.png' : `${name} - página ${b.pageIds.indexOf(id) + 1}.png`, { type: 'image/png' }));
   }
   $('toast').hidden = true;
   const sent = await offer(files, as === 'pdf' ? 'Elige «Guardar en Archivos» para dejarlo en el iPad o en iCloud Drive.' : 'Puedes guardarlo en Fotos o enviarlo.', 'export');
@@ -490,12 +497,12 @@ let nb = null, views = [], S = 1, past = [], future = [], sel = null, edit = nul
 let tool = 'pen', fingers = pref('fingers', false), wholeErase = pref('whole', true), onlyHl = pref('onlyhl', false), smooth = [100, 70, 50].find(x => pref('smooth2', 50) >= x) || 50;
 const BOARD = D.PAPERS.filter(p => ['liso', 'cuadricula', 'puntos'].includes(p[0]));
 let two = pref('two', false), touched = null; // touched: última página usada, para saber cuál de las dos que se ven es la actual
-const size = { pen: 1.6, hl: 14, er: 8, text: 16, ...pref('size', {}) }, color = { pen: INKS[0], hl: MARKS[0], text: INKS[0], tape: PASTELS[3], ...pref('color', {}) };
+const size = { pen: 1.6, hl: 14, er: 8, text: 16, ...pref('size', {}) }, color = { pen: INKS[0], hl: MARKS[0], text: INKS[0], ...pref('color', {}) };
 const SIZES = { pen: [.9, 1.6, 2.8, 5, 8], hl: [8, 14, 22, 32], er: [4, 8, 18], text: [12, 16, 22, 32], tab: [.9, 1.6, 2.8, 5, 8] };
 let style = pref('style', 'pluma');
 const STYLES = [['pluma', 'Trazo con presión'], ['boli', 'Trazo uniforme'], ['raya', 'Trazo discontinuo'], ['fuente', 'Pluma'], ['grafito', 'Lápiz'], ['pincel', 'Pincel']];
 const inkOf = (c, w) => ({ t: 's', c, w: r2(w * (D.NIB[style] || 1)), ...(D.NIB[style] ? { k: style } : style === 'pluma' ? {} : { u: 1, ...(style === 'raya' ? { d: 1 } : {}) }) });
-const TOOLS = [['pen', 'Bolígrafo'], ['hl', 'Subrayador'], ['er', 'Goma'], ['text', 'Texto con teclado'], ['lasso', 'Lazo para seleccionar'], ['tape', 'Cinta para tapar'], ['laser', 'Puntero láser']];
+const TOOLS = [['pen', 'Bolígrafo'], ['hl', 'Subrayador'], ['er', 'Goma'], ['text', 'Texto con teclado'], ['lasso', 'Lazo para seleccionar'], ['laser', 'Puntero láser']];
 // Paleta: los últimos colores usados. Uno nuevo ocupa el sitio del que lleva más tiempo sin usarse; los demás no se mueven.
 // Los colores de serie solo rellenan los huecos mientras no haya bastantes usados.
 let pal = pref('pal', null);
@@ -593,7 +600,7 @@ function reflow(change) {
 }
 $('split').onclick = once(async () => {
   if (side) return void await closeSide();
-  const id = await bookPick('Abrir al lado', [nb.id, rec?.nb]); if (!id || !nb) return;
+  const id = await bookPick('Abrir al lado', [nb.id]); if (!id || !nb) return;
   const f = el('iframe', { title: 'Segundo cuaderno', src: './?libro=' + encodeURIComponent(id), allow: 'clipboard-read; clipboard-write; web-share; screen-wake-lock' });
   G.award('grindhouse'); side = { id, f }; $('split').setAttribute('aria-pressed', true);
   reflow(() => { document.body.append(f); document.body.classList.add('split'); });
@@ -614,7 +621,7 @@ if (FRAME) { window.apClose = closeBook; $('close-side').hidden = false; $('clos
 // Pantalla encendida mientras hay un cuaderno abierto, si está activado en Ajustes.
 let lock = null;
 function stayAwake() {
-  const want = (cfg.awake || rec) && nb && !document.hidden;
+  const want = cfg.awake && nb && !document.hidden;
   if (want && !lock) navigator.wakeLock?.request('screen').then(l => { lock = l; l.onrelease = () => { lock = null; }; if (!nb) l.release(); }).catch(() => {});
   if (!want && lock) lock.release().catch(() => {});
 }
@@ -623,11 +630,14 @@ const mk = page => ({ page, el: el('div', { className: 'page' }), on: false, tic
 // Ancho de la columna izquierda y de la derecha cuando se ven dos páginas.
 const cols = () => { const m = k => Math.max(0, ...views.filter((_, i) => i % 2 === k).map(v => v.page.w)), a = m(0); return [a, m(1) || a]; };
 const fit = () => nb?.board ? 1 : Math.min(1.7, ($('scroll').clientWidth - 32) / Math.max(two ? cols()[0] + cols()[1] : Math.max(...views.map(v => v.page.w)), 100));
+// Los PDF añadidos no llevan número: suelen traer el suyo.
+const numberOf = (p, i) => p.inf || p.pdf && !p.tpl ? '' : i + 1;
 let fitS = 0, wide = 0; // ajuste y ancho de la última vez, para saber si al girar hay que volver a ajustar
 // Medidas enteras en pantalla: así los píxeles del lienzo caen justo sobre los del iPad.
 function layout() { for (const v of views) { v.el.style.width = Math.round(v.page.w * S) + 'px'; v.el.style.height = Math.round(v.page.h * S) + 'px'; }
   $('pages').classList.toggle('two', two); $('two').setAttribute('aria-pressed', two);
   $('pages').style.gridTemplateColumns = two ? cols().map(w => Math.round(w * S) + 'px').join(' ') : '';
+  $('pages').dataset.num = nb.board ? '' : cfg.num; $('pages').style.setProperty('--s', S); views.forEach((v, i) => { v.el.dataset.n = numberOf(v.page, i); });
   if (nb.board) views[0].el.style.cssText += paperCss(views[0].page);
   addBtn.classList.toggle('alone', views.length % 2 === 0); fitS = fit(); wide = sc.clientWidth;
 }
@@ -755,7 +765,7 @@ function commit(v, before) {
 }
 // Página nueva automática: al escribir en la parte de abajo de la última.
 function grow(v) {
-  if (!cfg.auto || nb.board || nb.isPdf || v !== views.at(-1) || D.itemBox(v.page.items.at(-1))[3] < v.page.h * .75) return;
+  if (!cfg.auto || tool === 'er' || nb.board || nb.isPdf || v !== views.at(-1) || D.itemBox(v.page.items.at(-1))[3] < v.page.h * .75) return;
   const n = mk({ ...next(v.page), auto: 1 }); views.push(n); addBtn.before(n.el); nb.pageIds = views.map(x => x.page.id); layout(); io.observe(n.el); save(n); counter();
 }
 // Una página en blanco como otra: mismo tamaño, papel y plantilla.
@@ -790,7 +800,7 @@ const mine = {
     setPref('color', color); setPref('size', size); useColor(tool, i.c); drawTools(); G.award('ripley'); hey('Color y grosor copiados.', 'style', 2200);
   }
 };
-window.ap = mine;
+window.ap = mine; window.apWrote = db.note; if (FRAME) db.link.tell = ops => parent.apWrote(ops); // el inicio se entera de lo que se escribe en el otro lado
 const other = () => side?.f.contentWindow?.ap, target = () => active && other() || mine, sides = () => [mine, other()].filter(Boolean);
 function activate(on) {
   if (!side) on = false;
@@ -902,7 +912,7 @@ sc.addEventListener('pointerdown', e => {
   try { sc.setPointerCapture(e.pointerId); } catch {}
   const before = v.page.items; if (tool === 'er') erasedAt = Date.now();
   draw = { id: e.pointerId, v, before, type: e.pointerType };
-  if (tool === 'lasso' || tool === 'tape' || tool === 'laser') {
+  if (tool === 'lasso' || tool === 'laser') {
     draw.as = tool; draw.p = []; draw.cv = tool === 'laser' ? el('canvas') : live; draw.ctx = lay(draw.cv, v, false);
   } else if (tool !== 'er') {
     draw.s = tool === 'hl' ? { t: 's', c: color.hl, w: size.hl, p: [], hl: 1 } : { ...inkOf(color.pen, size.pen), p: [] };
@@ -953,21 +963,15 @@ function feed(e) {
   p.push(x, y, pr);
   if (!n) showLive(d);
 }
-// Lazo, cinta y puntero: se ven mientras se dibujan, pero no son trazos.
+// Lazo y puntero: se ven mientras se dibujan, pero no son trazos.
 function guide(d, x, y) {
   const p = d.p, n = p.length, c = d.ctx; if (n && Math.hypot(x - p[n - 2], y - p[n - 1]) * S < 1) return;
   p.push(x, y); c.save();
-  if (d.as === 'tape') {
-    c.clearRect(-9, -9, d.v.page.w + 18, d.v.page.h + 18); c.fillStyle = color.tape; c.globalAlpha = .8; c.fillRect(...tapeBox(p));
-  } else {
-    const red = d.as === 'laser'; c.lineCap = c.lineJoin = 'round'; c.strokeStyle = red ? '#ff2d2d' : '#2f6fe0'; c.lineWidth = (red ? 4 : 1.6) / S; if (!red) c.setLineDash([6 / S, 5 / S]);
+  const red = d.as === 'laser'; c.lineCap = c.lineJoin = 'round'; c.strokeStyle = red ? '#ff2d2d' : '#2f6fe0'; c.lineWidth = (red ? 4 : 1.6) / S; if (!red) c.setLineDash([6 / S, 5 / S]);
     c.clearRect(-9, -9, d.v.page.w + 18, d.v.page.h + 18); c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); if (n < 2) c.lineTo(x + .01, y);
     if (red) { c.shadowColor = '#ff2d2d'; c.shadowBlur = 12; } c.stroke(); if (red) { c.shadowBlur = 0; c.strokeStyle = '#fff'; c.lineWidth = 1.4 / S; c.stroke(); }
-  }
   c.restore();
 }
-// Una pasada horizontal del lápiz da una cinta del alto de una línea; en diagonal, el rectángulo entero.
-function tapeBox(p) { const a = p[0], b = p[1], x = p.at(-2), y = p.at(-1), h = Math.abs(y - b); return h < 14 ? [Math.min(a, x), b - 11, Math.abs(x - a), 22] : [Math.min(a, x), Math.min(b, y), Math.abs(x - a), h]; }
 let guideAt = 0;
 function endGuide(d, cancel) {
   const { v, p } = d; guideAt = Date.now();
@@ -980,12 +984,9 @@ function endGuide(d, cancel) {
     return hey('Duda marcada. Las verás juntas en los tres puntos de la asignatura.', 'doubt', 4000);
   }
   if (r * S < 9) return tapAtPage(v, p[0], p[1]); // ha sido un toque
-  if (d.as === 'tape') {
-    const [x, y, w, h] = tapeBox(p), was = v.page.items; setItems(v, [...was, { t: 'k', x: r2(x), y: r2(y), w: r2(w), h: r2(h), c: color.tape }]); commit(v, was); return soon(v);
-  }
   const L = v.page.items.filter(i => D.inLasso(i, p)); if (L.length) selectAny(v, L);
 }
-// Un toque: levanta o baja la cinta; con el lazo, selecciona lo que hay debajo.
+// Un toque: levanta o baja una cinta (las de antes de la versión 14); con el lazo, selecciona lo que hay debajo.
 function tapAtPage(v, x, y) {
   const k = v.page.items.findLast(i => i.t === 'k' && x > i.x && x < i.x + i.w && y > i.y && y < i.y + i.h);
   if (k && tool !== 'lasso') { setItems(v, v.page.items.map(i => i === k ? { ...k, o: k.o ? 0 : 1 } : i)); save(v); soon(v); return true; }
@@ -1259,7 +1260,7 @@ sc.addEventListener('click', e => {
   const [x, y] = at(v, e), i = hit(v, x, y);
   if (i?.t === 't') return startEdit(v, i, v.page.items);
   if (was) return;
-  const before = v.page.items, sz = size.text, t = { t: 't', x: r2(Math.min(x, v.page.w - 80)), y: r2(Math.max(0, y - sz * .65)), w: 0, text: '', size: sz, c: color.text, ...(bold ? { b: 1 } : {}) };
+  const before = v.page.items, sz = size.text, t = { t: 't', x: r2(Math.min(x, v.page.w - 80)), y: r2(Math.max(0, y - sz * .65)), w: 0, text: '', size: sz, c: color.text, ...(bold ? { b: 1 } : {}), ...(cfg.textFont ? { f: cfg.textFont } : {}) };
   t.w = r2(Math.min(360, v.page.w - t.x - 16));
   const g = before.findLast(i => i.t === 'g' && x > i.x && x < i.x + i.w && y > i.y && y < i.y + i.h);
   if (g) { const cw = g.w / g.cols, right = g.x + cw * (Math.floor((x - g.x) / cw) + 1) - 4; t.x = r2(Math.max(g.x + 4, Math.min(t.x, right - Math.min(40, cw - 8)))); t.w = r2(right - t.x); } // dentro de su casilla
@@ -1280,7 +1281,7 @@ function startEdit(v, item, before) {
 const queueText = () => { if (edit) save(edit.v); };
 function placeArea() {
   const { a, item: i } = edit;
-  a.style.cssText = `left:${i.x * S}px;top:${i.y * S}px;width:${i.w * S + 2}px;font-size:${i.size * S}px;color:${i.c};font-weight:${i.b ? 700 : 400};height:0`;
+  a.style.cssText = `left:${i.x * S}px;top:${i.y * S}px;width:${i.w * S + 2}px;font-size:${i.size * S}px;color:${i.c};font-weight:${i.b ? 700 : 400};height:0`; a.style.fontFamily = D.family(i.f);
   a.style.height = Math.max(a.scrollHeight, i.size * S * D.LH) + 'px';
   edit.b.style.cssText = `left:${i.x * S}px;top:${i.y * S}px;width:${i.w * S}px;height:${a.style.height}`;
   edit.b.classList.toggle('low', i.y * S < 60);
@@ -1441,7 +1442,7 @@ async function addImages(files) {
 function addText(text) {
   const v = here_(), was = v.page.items, r = v.el.getBoundingClientRect(), s = sc.getBoundingClientRect();
   const [X, , X2] = nb.board ? shownRect(v) : [0, 0, v.page.w];
-  const t = { t: 't', x: r2(X + 60), y: r2(Math.max(40, (s.top - r.top) / S + 60)), w: r2(Math.max(80, Math.min(nb.board ? 475 : 1e9, X2 - X - 120))), text: text.replace(/\r\n?/g, '\n').slice(0, 20000), size: size.text, c: color.text };
+  const t = { t: 't', x: r2(X + 60), y: r2(Math.max(40, (s.top - r.top) / S + 60)), w: r2(Math.max(80, Math.min(nb.board ? 475 : 1e9, X2 - X - 120))), text: text.replace(/\r\n?/g, '\n').slice(0, 20000), size: size.text, c: color.text, ...(cfg.textFont ? { f: cfg.textFont } : {}) };
   setItems(v, [...was, t]); commit(v, was); pick('lasso'); soon(v); select(v, t);
 }
 let imgTo = mine;
@@ -1524,11 +1525,11 @@ async function delPage(v) {
   return true;
 }
 const asTemplate = p => addTemplate({ w: p.w, h: p.h, paper: p.paper, tint: p.tint || '', ...(p.pdf ? { pdf: p.pdf } : {}), under: D.printed(p) }, nb.name);
-async function pageImage(page) {
+async function pageImage(page, n) {
   const p = page.inf ? D.crop(page) : page, k = p.inf ? Math.min(3, 8000 / Math.max(p.w, p.h), Math.sqrt(16e6 / (p.w * p.h))) : Math.min(3, 4000 / Math.max(p.w, p.h)), cv = el('canvas', { width: Math.round(p.w * k), height: Math.round(p.h * k) }), c = cv.getContext('2d');
   c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
   if (p.pdf) await F.renderPdfPage(p.pdf, cv, k);
-  const L = D.printed(p), pics = await D.loadImages(L); c.setTransform(k, 0, 0, k, 0, 0); D.drawItems(c, L, pics);
+  const L = D.printed(p), pics = await D.loadImages(L); c.setTransform(k, 0, 0, k, 0, 0); D.drawItems(c, L, pics); if (cfg.num && n) D.drawNumber(c, p, n, cfg.num);
   const blob = await new Promise(r => cv.toBlob(r, 'image/png')); cv.width = 0;
   if (!blob) throw new Error('No se ha podido preparar esa imagen.');
   return blob;
@@ -1580,29 +1581,11 @@ function pickBar(list) {
 }
 $('page-no').onclick = safe(overview);
 
-// ---- Grabaciones ----
-// Cada minuto se guarda lo que va grabado: si la app se cierra, no se pierde la clase.
-let rec = null;
+// ---- Grabaciones antiguas ----
+// Ya no se puede grabar; las que se hicieron antes se siguen pudiendo escuchar o eliminar.
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-async function editNb(id, f) { if (nb?.id === id) { nb = f(nb); saveNb(); } else { const b = await db.get('notebooks', id); if (b) await db.put('notebooks', f(b)); } }
-async function keepAudio(r) { const b = new Blob(r.parts, { type: r.type }); await db.put('blobs', { id: r.blob, type: r.type, data: await b.arrayBuffer() }); const dur = (Date.now() - r.t0) / 1000; await editNb(r.nb, n => ({ ...n, audio: (n.audio || []).map(a => a.blob === r.blob ? { ...a, dur } : a) })); }
-async function startRec() {
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('Este dispositivo no deja grabar desde la app.');
-  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { throw new Error('No hay permiso para usar el micrófono. Actívalo en los ajustes del iPad para esta app.'); }
-  const mime = ['audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t)), m = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 64000 });
-  const r = rec = { nb: nb.id, blob: db.uid(), type: (m.mimeType || mime || 'audio/mp4').split(';')[0], parts: [], t0: Date.now(), m, last: Date.now() };
-  await editNb(r.nb, n => ({ ...n, audio: [...(n.audio || []), { blob: r.blob, made: r.t0, dur: 0 }] }));
-  await keepAudio(r);
-  m.ondataavailable = e => { if (e.data.size) r.parts.push(e.data); if (rec === r && Date.now() - r.last > 60000) { r.last = Date.now(); keepAudio(r).catch(fail); } };
-  r.end = new Promise(ok => { m.onstop = async () => { clearInterval(r.tick); stream.getTracks().forEach(t => t.stop()); if (rec === r) rec = null; micLook(); await keepAudio(r).catch(fail); ok(); }; });
-  stream.getTracks()[0].onended = () => { if (m.state !== 'inactive') m.stop(); };
-  m.start(5000); r.tick = setInterval(micLook, 1000); micLook(); stayAwake();
-}
-async function stopRec() { const r = rec; if (!r) return; if (r.m.state !== 'inactive') r.m.stop(); await r.end; stayAwake(); }
-function micLook() { barLook(); $('mic').classList.toggle('on', !!rec); $('rec-time').hidden = !rec; $('mic').ariaLabel = rec ? 'Parar la grabación' : 'Grabaciones'; if (rec) $('rec-time').textContent = clock((Date.now() - rec.t0) / 1000); }
-$('mic').onclick = once(async () => {
-  if (rec) { await stopRec(); return hey('Grabación guardada en el cuaderno.', 'recEnd'); }
-  const open = [], list = (nb.audio || []).map((a, i) => {
+async function oldAudio() {
+  const open = [], list = nb.audio.map((a, i) => {
     const box = el('div', { className: 'take' }), play = el('button', { type: 'button', textContent: 'Escuchar', onclick: safe(async () => {
       const b = await db.get('blobs', a.blob); if (!b?.data.byteLength) return toast('Esa grabación está vacía.');
       const u = URL.createObjectURL(new Blob([b.data], { type: b.type })), au = el('audio', { controls: true, src: u }); open.push(u); play.replaceWith(au); au.play().catch(() => {});
@@ -1610,22 +1593,23 @@ $('mic').onclick = once(async () => {
     box.append(el('b', { textContent: `Grabación ${i + 1}` }), el('small', { textContent: `${new Date(a.made).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${clock(a.dur)}` }), play, el('button', { value: 'x' + a.blob, className: 'icon', textContent: '×', ariaLabel: `Eliminar la grabación ${i + 1}` }));
     return box;
   });
-  const r = await sheet({ title: 'Grabaciones', wink: 'rec', text: list.length ? '' : 'Graba la clase mientras tomas apuntes. Mantén la app abierta y la pantalla encendida.', body: list, ok: 'Grabar', cancel: 'Cerrar' });
+  const r = await sheet({ title: 'Grabaciones antiguas', body: list, ok: null, cancel: 'Cerrar' });
   open.forEach(u => URL.revokeObjectURL(u));
-  if (typeof r === 'string' && r[0] === 'x') { if (await sheet({ title: '¿Eliminar la grabación?', art: true, wink: 'gone', text: 'No se puede deshacer.', ok: 'Eliminar', danger: true })) await editNb(nb.id, n => ({ ...n, audio: n.audio.filter(a => a.blob !== r.slice(1)) })); }
-  else if (r) await startRec();
-});
+  if (r?.[0] === 'x' && await sheet({ title: '¿Eliminar la grabación?', art: true, wink: 'gone', text: 'No se puede deshacer.', ok: 'Eliminar', danger: true })) { nb = { ...nb, audio: nb.audio.filter(a => a.blob !== r.slice(1)) }; saveNb(); }
+}
 $('more').onclick = safe(async () => {
   endEdit(); unselect();
   const v = here_(), no = views.indexOf(v) + 1, lastTool = tool;
-  const hand = ['fingers', fingers ? 'Dejar de escribir con el dedo' : 'Escribir también con el dedo'], off = HEAD.filter(([id]) => cfg.off.includes(id) && id !== 'zoom' && !(FRAME && id !== 'two') && !(nb.board && id === 'two')).map(([id, t]) => ['x', id === 'two' && two ? 'Ver una sola página' : t, '', tap_(id)]);
+  const hand = ['fingers', fingers ? 'Dejar de escribir con el dedo' : 'Escribir también con el dedo'], off = HEAD.filter(([id]) => cfg.off.includes(id) && id !== 'zoom' && !(FRAME && id === 'split') && !(nb.board && id === 'two')).map(([id, t]) => ['x', id === 'two' && two ? 'Ver una sola página' : t, '', tap_(id)]);
   const extra = [['ask', 'Marcar una duda'], ['draft', 'Hoja de borrador'], ['scan', 'Escanear una hoja', '', () => $('f-scan').click()]];
+  if (nb.audio?.length) off.push(['audio', 'Grabaciones antiguas']);
   let m = await menu(nb.name, [...extra, ...off, ...(nb.board ? [['fit', 'Ver toda la pizarra'], ['paper', 'Cambiar el papel'], ['pdf', 'Exportar'], hand, ['clear', 'Borrar toda la pizarra']]
     : [['all', 'Ver todas las páginas'], ['page', `Opciones de la página ${no}`], ['pdf', 'Exportar'], ['fit', 'Ajustar al ancho'], hand])]);
   if (m === 'page') m = await menu(`Página ${no}`, [['add', 'Añadir página después'], ['star', v.page.star ? 'Quitar la marca' : 'Marcar esta página'], ...((v.page.pdf || v.page.under) && !v.page.tpl ? [] : [['paper', 'Cambiar el papel']]), ['tpl', 'Usar como plantilla'], ['clear', 'Borrar todo lo escrito'], ['del', 'Eliminar la página']]);
   if (!nb) return;
   if (m === 'ask') { pick('lasso'); P.apAsk = lastTool; hey('Rodea con el lápiz lo que no entiendas.', 'ask', 3500); }
   if (m === 'draft') P.apDraft();
+  if (m === 'audio') await oldAudio();
   if (m === 'tpl') await asTemplate(v.page);
   if (m === 'add') addPage(no);
   if (m === 'all') await overview();
@@ -1692,14 +1676,13 @@ window.apDraft = () => {
 function closeDraft() { draft?.remove(); draft = null; }
 async function leaveBook() {
   closeDraft();
-  await stopRec();
   if (!await closeSide() || !await closeBook()) return false;
   $('editor').hidden = true; $('home').hidden = false;
   await home(); return true;
 }
 $('back').onclick = once(leaveBook);
 // Al salir de la app se guarda lo que estuviera a medias.
-const leave = () => { if (!nb) return; if (draw) endDraw(); if (edit) save(edit.v); savePos(); flush(); if (rec) keepAudio(rec).catch(() => {}); };
+const leave = () => { if (!nb) return; if (draw) endDraw(); if (edit) save(edit.v); savePos(); flush(); };
 addEventListener('pagehide', leave);
 document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); stayAwake(); });
 

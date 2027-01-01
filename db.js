@@ -31,19 +31,43 @@ export const pagesOf = async nb => wrap((await open()).transaction('pages').obje
 // ops: [['put', store, value] | ['del', store, id]]
 export async function write(ops) {
   const db = await open();
-  return new Promise((ok, ko) => {
+  await new Promise((ok, ko) => {
     const t = db.transaction(STORES, 'readwrite');
     t.oncomplete = () => ok();
     t.onerror = t.onabort = () => ko(t.error || new Error('No se pudo guardar'));
     for (const [op, s, v] of ops) op === 'put' ? t.objectStore(s).put(v) : t.objectStore(s).delete(v);
   });
+  link.tell(ops);
+}
+// Resumen de cada página, para no volver a leer todos los apuntes cada vez que se pasa por el inicio.
+// Se hace una vez al abrir, por tandas, y luego lo ponen al día las propias escrituras (también las del segundo cuaderno).
+let idx = null, job = null, late = null;
+const brief = p => {
+  const o = { id: p.id, nb: p.nb, trash: p.trash, n: p.items.length, ink: 0, table: 0, texts: [], qs: [], blobs: pageBlobs(p) };
+  p.items.forEach((i, at) => { if (i.t === 's') o.ink++; else if (i.t === 't') o.texts.push(i.text); else if (i.t === 'g') o.table = 1; else if (i.t === 'q') o.qs.push({ i: { ...i }, at }); });
+  return o;
+};
+export const note = ops => { if (!idx) return; for (const [op, s, v] of ops) if (s === 'pages') { const id = op === 'put' ? v.id : v; late?.add(id); op === 'put' ? idx.set(id, brief(v)) : idx.delete(id); } };
+export const link = { tell: note };
+export const indexed = () => !!idx && !job;
+export function pageIndex() {
+  if (job) return job; if (idx) return Promise.resolve(idx);
+  idx = new Map(); late = new Set();
+  return job = (async () => {
+    for (let last = null; ;) {
+      const some = await wrap((await open()).transaction('pages').objectStore('pages').getAll(last === null ? null : IDBKeyRange.lowerBound(last, true), 40));
+      for (const p of some) if (!late.has(p.id)) idx.set(p.id, brief(p));
+      if (some.length < 40) break; last = some.at(-1).id;
+    }
+    return idx;
+  })().catch(e => { idx = null; throw e; }).finally(() => { job = late = null; });
 }
 export const put = (s, v) => write([['put', s, v]]);
 export const uid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
 
 // Vacía de la papelera lo que lleve más de 30 días (o todo). Una página eliminada sigue guardada con `trash`, fuera de pageIds.
 export async function purge(before = Date.now() - 30 * 864e5) {
-  const [fs, ns, ps] = await Promise.all([all('folders'), all('notebooks'), all('pages')]), old = x => x.trash && x.trash < before, dead = new Set(ns.filter(old).map(n => n.id));
+  const [fs, ns, ix] = await Promise.all([all('folders'), all('notebooks'), pageIndex()]), ps = [...ix.values()], old = x => x.trash && x.trash < before, dead = new Set(ns.filter(old).map(n => n.id));
   const keep = new Set(ns.filter(n => !dead.has(n.id)).map(n => n.folderId));
   const ops = [...[...dead].map(id => ['del', 'notebooks', id]), ...ps.filter(p => dead.has(p.nb) || old(p)).map(p => ['del', 'pages', p.id]), ...fs.filter(f => old(f) && !keep.has(f.id)).map(f => ['del', 'folders', f.id])];
   if (ops.length) await write(ops);
@@ -84,9 +108,7 @@ export async function keepVersion(nb, pages) {
 // cuando todavía no hay historial de deshacer que pueda necesitarlos.
 export async function sweep() {
   const used = new Set();
-  for (const p of await all('pages')) {
-    for (const b of pageBlobs(p)) used.add(b);
-  }
+  for (const p of (await pageIndex()).values()) for (const b of p.blobs) used.add(b);
   const nbs = await all('notebooks'), ids = new Set(nbs.map(n => n.id)), refs = await xall('refs'), lost = refs.filter(r => !ids.has(r.id[0]));
   if (lost.length) await xtx(['versions', 'refs'], t => { for (const r of lost) for (const s of ['versions', 'refs']) t.objectStore(s).delete(r.id); });
   for (const r of refs) if (ids.has(r.id[0])) for (const b of r.blobs) used.add(b);

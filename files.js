@@ -112,7 +112,8 @@ function fillOps(P, s, H, ops) {
   ops.push(P.fill());
 }
 
-export async function exportPdf(nb, onStep = () => {}) {
+// number(página): el número que lleva abajo, o nada.
+export async function exportPdf(nb, onStep = () => {}, number = () => '', where = 'der') {
   const P = await pdfLib(), out = await P.PDFDocument.create();
   const font = await out.embedFont(P.StandardFonts.Helvetica), bold = await out.embedFont(P.StandardFonts.HelveticaBold);
   const srcs = new Map(), pics = new Map();
@@ -181,7 +182,7 @@ export async function exportPdf(nb, onStep = () => {}) {
     }
     for (const t of pg.items) if (t.t === 't') {
       const lines = D.textLines(t).map(l => l.trimEnd().replace(/\t/g, '    '));
-      let ok = true;
+      let ok = !t.f; // las demás letras van como imagen: el PDF no las tiene
       try { lines.forEach(l => font.encodeText(l)); } catch { ok = false; }
       if (ok) lines.forEach((l, n) => l && page.drawText(l, { x: t.x, y: H - D.baseline(t, n), size: t.size, font: t.b ? bold : font, color: P.rgb(...hex(t.c)) }));
       else { // símbolos o emojis que la letra del PDF no tiene: van como imagen
@@ -192,6 +193,8 @@ export async function exportPdf(nb, onStep = () => {}) {
         page.drawImage(await out.embedPng(cv.toDataURL('image/png')), { x: t.x - pad, y: H - t.y - h + pad, width: w, height: h });
       }
     }
+    const no = String(number(own) || '');
+    if (no) { const w = font.widthOfTextAtSize(no, 9); page.drawText(no, { x: where === 'cen' ? (pg.w - w) / 2 : pg.w - 16 - w, y: 9, size: 9, font, color: P.rgb(.54, .565, .64) }); }
     op(P.popGraphicsState());
     onStep(++done, nb.pageIds.length);
     await new Promise(r => setTimeout(r));
