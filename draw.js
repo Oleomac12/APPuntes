@@ -123,10 +123,16 @@ function dashes(s) {
   if (ink && run.length > 2) out.push(run);
   return out;
 }
-function fillStroke(c, s, area) {
-  c.beginPath();
-  shape(s, { quad(a, b, d, e, f, g, h, i) { c.moveTo(a, b); c.lineTo(d, e); c.lineTo(f, g); c.lineTo(h, i); c.closePath(); }, disc(x, y, r) { c.moveTo(x + r, y); c.arc(x, y, r, 0, 2 * Math.PI); c.closePath(); } }, area);
-  c.fill();
+// Lo ya escrito guarda su figura hecha y así repintar al mover o acercar la página es más rápido (`forget` la suelta con la página).
+const figs = new WeakMap();
+const trace = (c, s, area) => shape(s, { quad(a, b, d, e, f, g, h, i) { c.moveTo(a, b); c.lineTo(d, e); c.lineTo(f, g); c.lineTo(h, i); c.closePath(); }, disc(x, y, r) { c.moveTo(x + r, y); c.arc(x, y, r, 0, 2 * Math.PI); c.closePath(); } }, area);
+export const forget = items => { for (const i of items) figs.delete(i); };
+function fillStroke(c, s, area, solid) {
+  if (solid || s.p.length > 3000) { c.beginPath(); trace(c, s, area); return c.fill(); } // el que se está escribiendo cambia a cada instante
+  let f = figs.get(s);
+  if (!f) { let a = 1e9, b = 1e9, d = -1e9, e = -1e9; for (let i = 0; i < s.p.length; i += 3) { a = Math.min(a, s.p[i]); d = Math.max(d, s.p[i]); b = Math.min(b, s.p[i + 1]); e = Math.max(e, s.p[i + 1]); } const w = s.w * 2 + 1; f = { box: [a - w, b - w, d + w, e + w] }; figs.set(s, f); }
+  const o = f.box; if (area && (o[0] < area[0] || o[1] < area[1] || o[2] > area[2] || o[3] > area[3])) { c.beginPath(); trace(c, s, area); return c.fill(); } // solo se ve un trozo
+  if (!f.path) trace(f.path = new Path2D(), s); c.fill(f.path);
 }
 // Quita los puntos que no cambian el dibujo (menos de 0,015 puntos de desvío, invisible aun con
 // el zoom máximo). Un trazo pasa de cientos de puntos a unos pocos: menos que pintar y que guardar.
@@ -174,7 +180,7 @@ let pad;
 // solid: el marcador se pinta opaco (la capa en la que se escribe ya es transparente). area: pinta solo lo que cae dentro.
 export function drawStroke(c, s, solid, area) {
   c.save(); c.fillStyle = s.k === 'grafito' ? grain(c, s.c) : s.c;
-  if (!s.hl || solid) fillStroke(c, s, area);
+  if (!s.hl || solid) fillStroke(c, s, area, solid);
   else {
     // El marcador se pinta opaco en un lienzo aparte y se pasa transparente de una vez: color uniforme.
     const t = c.getTransform(), k = t.a, q = bounds(s), z = area ? [Math.max(q[0], area[0]), Math.max(q[1], area[1]), Math.min(q[2], area[2]), Math.min(q[3], area[3])] : q;

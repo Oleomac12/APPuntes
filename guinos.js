@@ -168,7 +168,7 @@ export function wrote() {
 }
 
 // ---- Palabras secretas del buscador ----
-const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+const calm = () => document.documentElement.classList.contains('eco') || matchMedia('(prefers-reduced-motion:reduce)').matches;
 // Un lienzo encima de todo que no estorba: no recibe toques y se quita solo.
 let scene = null;
 function stage(ms, draw) {

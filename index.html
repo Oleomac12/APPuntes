@@ -11,8 +11,17 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
-<script>try{document.documentElement.dataset.theme=JSON.parse(localStorage.getItem("ap-cfg")).theme||""}catch{}</script>
+<script>try{const c=JSON.parse(localStorage.getItem("ap-cfg"));document.documentElement.dataset.theme=c.eco?"negro":c.theme||""}catch{}</script>
 <link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="app.js">
+<link rel="modulepreload" href="draw.js">
+<link rel="modulepreload" href="db.js">
+<link rel="modulepreload" href="files.js">
+<link rel="modulepreload" href="carteles.js">
+<link rel="modulepreload" href="dibujos.js">
+<link rel="modulepreload" href="guinos.js">
+<link rel="modulepreload" href="info.js">
+<link rel="modulepreload" href="scan.js">
 </head>
 <body>
 <svg hidden>
@@ -59,6 +68,8 @@
   <symbol id="i-sync" viewBox="0 0 24 24"><path d="M19.500 11A7.700 7.700 0 005.500 8M5 4v4.500h4.500M4.500 13a7.700 7.700 0 0014 3M19 20v-4.500h-4.500"/></symbol>
   <symbol id="i-note" viewBox="0 0 24 24"><path d="M4.500 4.500h15V14L14 19.500H4.500zM19.500 14H14v5.500M8 9h8M8 12.500h4"/></symbol>
   <symbol id="i-posit" viewBox="0 0 24 24"><path d="M4.500 4.500h15V14L14 19.500H4.500zM19.500 14H14v5.500M9.800 7.500v6M6.800 10.500h6"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 4a8 8 0 108 8h-4.500a3.500 3.500 0 01-3.500-3.500zM12 4l8 8M8.500 11h.01M9 15q2.500 2 5 .5"/></symbol>
+  <symbol id="i-dice" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.500 8.500h.01M15.500 8.500h.01M12 12h.01M8.500 15.500h.01M15.500 15.500h.01" stroke-width="2.600"/></symbol>
   <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M7.500 12h9"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.500" height="6.500" rx="1"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1"/></symbol>
   <symbol id="i-page" viewBox="0 0 24 24"><path d="M6 3.500h8l4.500 4.500v12.500H6zM14 3.500V8h4.500"/></symbol>

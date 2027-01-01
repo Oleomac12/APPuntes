@@ -25,6 +25,7 @@ export const GUIDE = [
   ['Añadir', [
     ['Tablas', 'Arrastra sobre la cuadrícula para elegir filas y columnas. Las líneas salen con el color y el grosor del bolígrafo. El punto azul cambia el ancho y el alto.'],
     ['Pósits', 'Con su botón de la barra. Escribe encima con el lápiz o con el teclado. Para moverlo con todo lo que lleva, arrástralo por la franja de arriba, con el dedo o el lápiz. Al tocarlo salen sus opciones. Tapa lo que hay debajo, sin borrarlo.'],
+    ['Pegatinas', 'En los tres puntos del cuaderno, «Poner una pegatina». Luego se mueven y se agrandan como una imagen.'],
     ['Imágenes', 'Desde la galería, o copiadas de otra app con «Pegar».'],
     ['Cambiar lo que ya está puesto', 'Toca el lazo de la barra y luego la imagen, la tabla o el texto.'],
     ['Escanear una hoja', 'En los tres puntos del cuaderno. Haz la foto, ajusta las esquinas y se añade como página, recta y sin sombras.'],
@@ -33,7 +34,8 @@ export const GUIDE = [
     ['Pestañas', 'Los cuadernos que abres quedan arriba. Toca uno para cambiar, o el + para abrir otro.'],
     ['Dos cuadernos a la vez', 'El botón de la pantalla partida abre otro cuaderno al lado. La barra de la izquierda sirve para los dos y actúa en el que tocaste por última vez.'],
     ['Dos páginas', 'El botón del libro abierto muestra dos páginas juntas. Un trazo puede pasar de una a otra.'],
-    ['Portadas', 'En los tres puntos de un cuaderno, «Personalizar portada»: color, dibujo, icono y título, una foto que sea toda la portada o una de las portadas de cine, que usan el nombre del cuaderno como título.'],
+    ['Portadas', 'En los tres puntos de un cuaderno, «Personalizar portada»: una de las 91 ilustradas, que usan el nombre del cuaderno como título; un color con estampado y dibujo; o una foto tuya.'],
+    ['Dibujos', 'Hay 117, con buscador y por temas. En una asignatura, en «Cambiar nombre, color o dibujo». En un pósit, en «Personalizar».'],
     ['Páginas', 'Toca el número para verlas todas en pequeño. Ahí puedes marcarlas, moverlas, duplicarlas o eliminarlas.'],
     ['Varios cuadernos o páginas a la vez', 'En los tres puntos de un cuaderno, «Seleccionar varios». Dentro de un cuaderno, toca el número de página y luego «Seleccionar». Después, en «Opciones», eliges qué hacer con todos.'],
     ['Pizarra sin límite', 'Al crear un cuaderno, elígela en «Hoja». Crece sola hacia donde vayas. En los tres puntos, «Ver toda la pizarra» te enseña todo.'],
@@ -54,12 +56,17 @@ export const GUIDE = [
     ['Copia de seguridad', 'Está en Ajustes, y sale en el inicio cuando toca hacerla. Guárdala en iCloud Drive. Al recuperarla no se borra nada de lo que tengas.']]],
   ['Ajustes', [
     ['Color de la interfaz', 'En Ajustes, «Aspecto»: ocho colores. La página sigue siendo blanca.'],
+    ['Entrar en Ajustes', 'Con su botón del inicio o en los tres puntos de un cuaderno abierto.'],
+    ['Inicio a tu gusto', 'En Ajustes, «Inicio y portadas»: fondo con dibujos, tamaño de las portadas y cómo nacen los cuadernos nuevos. En «Aspecto», el color de los botones.'],
+    ['Ahorro de batería', 'En Ajustes, «Batería». Interfaz en negro, sin animaciones y con menos nitidez en pantalla; lo que guardas y exportas sale igual. Lo que más gasta es el brillo del iPad: bajarlo ayuda más que nada.'],
     ['Dejar todo por defecto', 'Al final de Ajustes. Solo cambia los ajustes: tus cuadernos, portadas, plantillas, logros y copias no se tocan.']]],
   ['Secretos', [
     ['Logros secretos', 'Se consiguen usando la app. Se ven en Ajustes, en «Extras», con una pista de los que faltan.'],
     ['Palabras secretas', 'El buscador entiende algunas que no son de ningún cuaderno. Habla, amigo, y entra.']]]
 ];
+// [número, fecha, novedades, título del capítulo, nombre que se ve]. Hasta la 22 fueron versiones de prueba.
 export const VERSIONS = [
+  [23, '2 de enero de 2027', ['75 portadas ilustradas nuevas: ya son 91', '117 dibujos para usar de pegatina, en los pósits, en las asignaturas y en las portadas', 'Los avisos llevan dibujos en vez de fotos', 'Ahorro de batería', 'Ajustes también desde dentro de un cuaderno', 'Color de los botones, fondo del inicio, tamaño de las portadas y portada de los cuadernos nuevos', 'App más rápida y ligera'], 'Uno punto cero: el estreno', '1.0'],
   [22, '2 de enero de 2027', ['El pósit se arrastra por su franja, con el dedo o el lápiz', 'Botón de pósit en la barra', 'Seleccionar varios cuadernos o varias páginas para exportarlos, moverlos, duplicarlos o eliminarlos a la vez'], 'Los Vengadores: selección múltiple'],
   [21, '2 de enero de 2027', ['Pósits de seis colores: se escribe encima y se mueven con lo que llevan'], 'Salvar al pósit Ryan'],
   [20, '1 de enero de 2027', ['Ocho colores para la interfaz', 'Ajustes en desplegables y con buscador', 'Botón para dejar todo por defecto', 'Los menús salen junto al botón que tocas y se cierran tocando fuera', 'Mantener el dedo en un cuaderno o una asignatura abre sus opciones', 'Inicio y cabecera más limpios: la copia de seguridad solo sale cuando toca'], 'Veinte mil leguas de viaje en cuaderno'],
