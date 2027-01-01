@@ -8,7 +8,6 @@ export const GUIDE = [
   ['Escribir', [
     ['Bolígrafo y subrayador', 'Cada uno recuerda su color y su grosor. Los porcentajes de la barra son la suavidad del trazo.'],
     ['Tipo de trazo', 'El último botón de la barra cambia entre trazo con presión, uniforme y discontinuo.'],
-    ['Formas perfectas', 'Dibuja una recta, un círculo, un triángulo o un rectángulo y deja el lápiz quieto un momento.'],
     ['Colores', 'Salen los últimos que has usado. El círculo de colores abre los pastel, los vivos y cualquier otro.'],
     ['Goma', 'Borra trazos enteros o solo la parte que tocas, según «Trazo entero».'],
     ['Goma rápida', 'Mantén el dedo en la goma mientras borras. Al soltarla vuelve lo que estuvieras usando.'],
@@ -41,6 +40,7 @@ export const GUIDE = [
     ['Copia de seguridad', 'Guárdala en iCloud Drive. Al recuperarla no se borra nada de lo que tengas.']]]
 ];
 export const VERSIONS = [
+  [10, '1 de enero de 2027', ['El zoom ya no salta a otro sitio', 'Al girar el iPad se respeta el zoom que tuvieras', 'Se quitan las formas perfectas; las que ya habías dibujado se conservan']],
   [9, '1 de enero de 2027', ['Una sola barra para los dos cuadernos', 'Tablas con el color y el grosor del bolígrafo', 'Colores pastel', 'Lazo para seleccionar, mover, copiar y pegar', 'Formas perfectas', 'Trazo uniforme y discontinuo', 'Cinta para estudiar y puntero láser', 'Vista de todas las páginas, con marcas', 'Papelera de 30 días', 'Grabar la clase', 'Papel Cornell, pentagrama, milimetrado e isométrico, y papel de color', 'Hojas horizontales', 'Buscar también en los textos', 'Favoritos y duplicar cuadernos', 'Exportar una página como imagen', 'Negrita', 'Todos los avisos llevan una imagen']],
   [8, '1 de enero de 2027', ['Ajustes, información e historial de versiones', 'Trazos largos lisos, sin marcas en los vértices, también en lo que ya estaba escrito', 'Menos cortes al escribir con la mano apoyada', 'Un trazo puede pasar de una página a la otra', 'Portadas personalizables', 'Pestañas para cambiar de cuaderno', 'Dos cuadernos a la vez', 'Cada cuaderno se abre por donde lo dejaste']],
   [7, '1 de enero de 2027', ['Deshacer con dos toques de dos dedos', 'Ocultar la interfaz con cuatro dedos', 'Goma rápida', 'Un grosor más', 'Colores usados anteriormente']],

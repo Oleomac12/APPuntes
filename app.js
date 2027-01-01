@@ -2,7 +2,6 @@ import * as db from './db.js';
 import * as D from './draw.js';
 import * as F from './files.js';
 import { GUIDE, VERSIONS } from './info.js';
-import { recognise, line } from './shapes.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -19,7 +18,7 @@ const setPref = (k, v) => { try { localStorage.setItem('ap-' + k, JSON.stringify
 // Cuando hay dos cuadernos a la vez, el segundo es esta misma app dentro de un marco, con ?libro=…
 const FRAME = window !== window.top && new URLSearchParams(location.search).get('libro');
 if (FRAME) document.documentElement.classList.add('frame');
-const cfg = { undo2: true, hide4: true, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, shapes: true, ...pref('cfg', {}) };
+const cfg = { undo2: true, hide4: true, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, ...pref('cfg', {}) };
 
 // Imagen que acompaña a todos los avisos. Se carga al abrir para que salga al momento, también sin internet.
 new Image().src = 'aviso.jpg';
@@ -174,7 +173,6 @@ async function prefs(tab = 'ajustes') {
       group('Escribir',
         sw('Escribir también con el dedo', 'Si está apagado, el dedo mueve la página.', fingers, v => { fingers = v; setPref('fingers', v); }),
         sw('La goma borra trazos enteros', 'Si está apagado, borra solo lo que toca.', wholeErase, v => { wholeErase = v; setPref('whole', v); }),
-        sw('Formas perfectas', 'Dibuja una forma y deja el lápiz quieto un momento.', cfg.shapes, v => setCfg('shapes', v)),
         list('Papel de los cuadernos nuevos', '', D.PAPERS, pref('paper', 'rayado'), v => setPref('paper', v))),
       group('Gestos',
         sw('Deshacer con dos dedos', 'Dos toques seguidos.', cfg.undo2, v => setCfg('undo2', v)),
@@ -443,11 +441,12 @@ const mk = page => ({ page, el: el('div', { className: 'page' }), on: false, tic
 // Ancho de la columna izquierda y de la derecha cuando se ven dos páginas.
 const cols = () => { const m = k => Math.max(0, ...views.filter((_, i) => i % 2 === k).map(v => v.page.w)), a = m(0); return [a, m(1) || a]; };
 const fit = () => Math.min(1.7, ($('scroll').clientWidth - 32) / Math.max(two ? cols()[0] + cols()[1] : Math.max(...views.map(v => v.page.w)), 100));
+let fitS = 0, wide = 0; // ajuste y ancho de la última vez, para saber si al girar hay que volver a ajustar
 // Medidas enteras en pantalla: así los píxeles del lienzo caen justo sobre los del iPad.
 function layout() { for (const v of views) { v.el.style.width = Math.round(v.page.w * S) + 'px'; v.el.style.height = Math.round(v.page.h * S) + 'px'; }
   $('pages').classList.toggle('two', two); $('two').setAttribute('aria-pressed', two);
   $('pages').style.gridTemplateColumns = two ? cols().map(w => Math.round(w * S) + 'px').join(' ') : '';
-  addBtn.classList.toggle('alone', views.length % 2 === 0);
+  addBtn.classList.toggle('alone', views.length % 2 === 0); fitS = fit(); wide = sc.clientWidth;
 }
 // La página entera se pinta con la definición de la pantalla mientras quepa en memoria.
 // Con más zoom queda de fondo una versión más ligera y encima va un recorte nítido de lo que se ve.
@@ -674,7 +673,7 @@ sc.addEventListener('pointerdown', e => {
   if (v) touched = v;
   if (e.pointerType === 'pen') { // el lápiz manda sobre la palma: ni un zoom ni un trazo del dedo lo dejan sin escribir
     if (draw && (draw.via || draw.type === 'touch')) endDraw(draw.type === 'touch');
-    if (pinch) { pinch = null; $('pages').style.transform = ''; }
+    endPinch();
   }
   if (!v || tool === 'text' || draw || pinch || e.button > 0) return;
   if (e.pointerType === 'touch' && (!fingers || Date.now() - penAt < 800)) return;
@@ -706,10 +705,6 @@ function lay(cv, v, hl, ox = 0, oy = 0) {
 function feed(e) {
   const d = draw, [x, y] = at(d.v, e);
   if (d.as) return guide(d, x, y);
-  if (d.s && cfg.shapes) { // quieto un momento: se convierte en una forma exacta
-    if (d.fix) { if (d.fix.a && Math.hypot(x - d.hold[0], y - d.hold[1]) * S > 6) { d.s.p = line(d.fix.a, [x, y]); showFix(d); } return; }
-    if (!d.hold || Math.hypot(x - d.hold[0], y - d.hold[1]) * S > 5) { d.hold = [x, y]; clearTimeout(d.ht); d.ht = setTimeout(() => snap(d), 550); }
-  }
   if (!d.s) {
     const r = size.er / 2, [lx, ly] = d.last || [x, y], n = Math.max(1, Math.ceil(Math.hypot(x - lx, y - ly) / Math.max(1.5, r)));
     let items = d.v.page.items, area = null; const was = items;
@@ -731,11 +726,6 @@ function feed(e) {
   p.push(x, y, pr);
   if (!n) showLive(d);
 }
-function snap(d) {
-  const f = draw === d && !d.fix && recognise(d.raw); if (!f) return;
-  wipeLive(d); d.fix = f; d.s = { ...d.s, p: f.p, l: 1 }; d.all = null; showFix(d);
-}
-function showFix(d) { wipeLive(d); d.s = { ...d.s }; d.all = D.bounds(d.s); D.drawStroke(d.ctx, d.s, true); }
 // Lazo, cinta y puntero: se ven mientras se dibujan, pero no son trazos.
 function guide(d, x, y) {
   const p = d.p, n = p.length, c = d.ctx; if (n && Math.hypot(x - p[n - 2], y - p[n - 1]) * S < 1) return;
@@ -813,17 +803,16 @@ sc.addEventListener('pointermove', e => {
   if (draw?.id !== e.pointerId) return;
   const all = e.getCoalescedEvents?.() || [];
   for (const q of all.length ? all : [e]) feed(q);
-  if (draw.s && !draw.fix) showLive(draw);
+  if (draw.s) showLive(draw);
 });
 function endDraw(cancel) {
   const d = draw; if (!d) return; draw = null;
-  clearTimeout(d.ht); if (d.as) return endGuide(d, cancel);
+  if (d.as) return endGuide(d, cancel);
   if (d.s) wipeLive(d);
   if (cancel) { setItems(d.v, d.before); soon(d.v); return; }
   if (d.s) {
-    if (d.fix) d.s = { ...d.s, p: d.s.p.map(r2), l: 1 };
-    else { d.s.p = D.smoothStroke(d.raw, reach(), Math.max(1.5 / S, reach() / 3.5)); d.s = { ...d.s, p: D.simplify(D.toLines(d.s)).map(r2), l: 1 }; }
-    if (d.o && !d.fix) {
+    d.s.p = D.smoothStroke(d.raw, reach(), Math.max(1.5 / S, reach() / 3.5)); d.s = { ...d.s, p: D.simplify(D.toLines(d.s)).map(r2), l: 1 };
+    if (d.o) {
       const o = d.o, was = o.page.items, mine = within(d.s, d.v.page.w, d.v.page.h, 0, 0), his = within(d.s, o.page.w, o.page.h, d.ox, d.oy);
       setItems(d.v, [...d.v.page.items, ...mine]); setItems(o, [...was, ...his]); soon(d.v); soon(o);
       past.push({ id: d.v.page.id, a: d.before, b: d.v.page.items, more: { id: o.page.id, a: was, b: o.page.items } }); if (past.length > 200) past.shift();
@@ -846,7 +835,7 @@ const rest = e => {
   if (e.type === 'touchcancel') return;
   const d = draw; feed({ clientX: t.clientX, clientY: t.clientY, pressure: t.force, pointerType: 'pen', type: e.type === 'touchend' ? 'pointerup' : 'pointermove' });
   if (e.type === 'touchend') { clearTimeout(d.end); return endDraw(); }
-  if (d.s && !d.fix) showLive(d); wait(d);
+  if (d.s) showLive(d); wait(d);
 };
 for (const t of ['touchmove', 'touchend']) sc.addEventListener(t, rest, { passive: true });
 
@@ -890,48 +879,70 @@ sc.addEventListener('touchstart', e => {
   const pen = stylus(e);
   if (tool !== 'text' && (pen || draw?.type === 'pen' || Date.now() - penAt < 250 || (fingers && e.target.closest('.page') && !e.target.closest('button')))) e.preventDefault();
   const ts = onPages(e);
-  if (ts.length === 2 && !pen && draw?.type !== 'pen' && Date.now() - penAt > 300) {
-    e.preventDefault(); if (draw) endDraw(true);
-    const m = mid(ts); pinch = { ...m, k: 1, mx: m.x, my: m.y };
-    const r = $('pages').getBoundingClientRect(); pinch.ox = m.x - r.left; pinch.oy = m.y - r.top;
-  }
+  if (ts.length === 1) hold(false);
+  if (ts.length === 2 && !pinch && !pen && draw?.type !== 'pen' && Date.now() - penAt > 300) { e.preventDefault(); if (draw) endDraw(true); startPinch(ts); }
 }, { passive: false });
 sc.addEventListener('touchmove', e => {
   if (draw && e.cancelable) e.preventDefault();
-  const ts = onPages(e);
-  if (!pinch || ts.length < 2) return;
+  if (!pinch) { if (held && e.cancelable) e.preventDefault(); return; }
   if (e.cancelable) e.preventDefault();
+  const ts = pinch.ids.map(i => [...e.touches].find(t => t.identifier === i)); if (!ts[0] || !ts[1]) return;
   const m = mid(ts);
-  if (tap && !tap.moved) return; // todavía puede ser un toque y no un zoom
-  if (!pinch.go) { const r = $('pages').getBoundingClientRect(); pinch = { ...m, k: 1, mx: m.x, my: m.y, ox: m.x - r.left, oy: m.y - r.top, go: true }; }
-  pinch.k = Math.max(.4 / S, Math.min(6 / S, m.d / pinch.d)); pinch.mx = m.x; pinch.my = m.y;
-  $('pages').style.transform = `translate(${m.x - pinch.x + pinch.ox * (1 - pinch.k)}px,${m.y - pinch.y + pinch.oy * (1 - pinch.k)}px) scale(${pinch.k})`;
+  if (!pinch.go) { if (tap && !tap.moved) return; startPinch(ts); pinch.go = true; } // hasta que no se mueven puede ser un toque y no un zoom
+  const p = pinch, s = sc.getBoundingClientRect(), k = p.k = Math.max(.4 / S, Math.min(6 / S, m.d / p.d)), cw = sc.clientWidth;
+  p.mx = m.x; p.my = m.y;
+  // Los mismos topes que tendrá la página al soltar: así no se recoloca sola al levantar los dedos.
+  const wide = p.pw * k + 32, left = s.left + p.bx, top = s.top + p.by, side = (p.w - p.pw) / 2 * k - 16;
+  const x = wide <= cw ? s.left + (cw - p.w * k) / 2 : Math.max(s.left + cw - wide - side, Math.min(s.left - side, m.x - p.ox * k));
+  const y = Math.max(s.top + sc.clientHeight - p.pad - (p.h - p.pad) * k, Math.min(s.top, m.y - p.oy * k));
+  $('pages').style.transform = `translate(${x - left}px,${y - top}px) scale(${k})`;
 }, { passive: false });
-const unpinch = e => {
-  if (!pinch || onPages(e).length > 1) return;
-  const p = pinch; pinch = null; $('pages').style.transform = '';
+// Mientras dura el gesto se para el desplazamiento de Safari, que con su inercia se llevaba la página a otro sitio.
+let held = false;
+function hold(on) { if (held !== on) { held = on; sc.style.overflow = on ? 'hidden' : ''; } }
+function startPinch(ts) {
+  hold(true);
+  const m = mid(ts), g = $('pages'), r = g.getBoundingClientRect(), s = sc.getBoundingClientRect(), pw = two ? cols()[0] + cols()[1] : Math.max(...views.map(v => v.page.w));
+  pinch = { ids: ts.map(t => t.identifier), d: m.d || 1, k: 1, mx: m.x, my: m.y, ox: m.x - r.left, oy: m.y - r.top, bx: r.left - s.left, by: r.top - s.top, w: r.width, h: r.height, pw: pw * S, pad: parseFloat(getComputedStyle(g).paddingBottom) };
+}
+// Se queda exactamente lo que se estaba viendo: se mide con la página todavía ampliada.
+function endPinch() {
+  if (!pinch) return; const p = pinch; pinch = null;
   if (!p.go) return;
-  zoom(S * p.k, p.x, p.y, p.mx, p.my);
+  const a = spotAt(p.mx, p.my, S * p.k); $('pages').style.transform = ''; zoom(S * p.k, p.mx, p.my, a);
+}
+const unpinch = e => {
+  const ts = onPages(e);
+  if (pinch && !pinch.ids.every(i => ts.some(t => t.identifier === i))) { endPinch(); if (ts.length > 1 && !stylus(e)) { startPinch(ts); pinch.go = true; } }
+  if (!ts.length) hold(false);
 };
 sc.addEventListener('touchend', unpinch); sc.addEventListener('touchcancel', unpinch);
 for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, e => e.preventDefault());
 
-// Cambia el zoom dejando bajo (tx,ty) el punto que estaba en (fx,fy).
-function zoom(ns, fx, fy, tx = fx, ty = fy) {
-  ns = Math.max(.4, Math.min(6, ns)); endEdit();
-  const near = views.map(v => [v, v.el.getBoundingClientRect()]).sort((a, b) => gap(a[1], fy) - gap(b[1], fy) || gapX(a[1], fx) - gapX(b[1], fx))[0];
-  const [v, r] = near, px = (fx - r.left) / S, py = (fy - r.top) / S;
-  S = ns; layout();
+// Página y punto de la página que hay en un sitio de la pantalla, con el tamaño k al que se ve.
+function spotAt(x, y, k) {
+  const [v, r] = views.map(v => [v, v.el.getBoundingClientRect()]).sort((a, b) => gap(a[1], y) - gap(b[1], y) || gapX(a[1], x) - gapX(b[1], x))[0];
+  return [v, (x - r.left) / k, (y - r.top) / k];
+}
+// Cambia el zoom sin mover lo que hay en (x, y).
+function zoom(ns, x, y, spot = spotAt(x, y, S)) {
+  const [v, px, py] = spot, was = held; endEdit(); hold(true);
+  S = Math.max(.4, Math.min(6, ns)); layout();
   const q = v.el.getBoundingClientRect();
-  sc.scrollLeft += q.left + px * S - tx; sc.scrollTop += q.top + py * S - ty;
-  for (const x of views) if (x.on) paint(x);
+  sc.scrollLeft += q.left + px * S - x; sc.scrollTop += q.top + py * S - y;
+  if (!was) hold(false);
+  for (const o of views) if (o.on) paint(o);
   hdSoon(); placeSel(); counter();
 }
 const gap = (r, y) => y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
 const gapX = (r, x) => Math.max(0, r.left - x, x - r.right);
 const center = k => { const r = sc.getBoundingClientRect(); zoom(S * k, r.left + r.width / 2, r.top + r.height / 2); };
 $('zoom-in').onclick = () => center(1.25); $('zoom-out').onclick = () => center(.8);
-let rsT; addEventListener('resize', () => { if (!nb || edit) return; clearTimeout(rsT); rsT = setTimeout(() => { if (nb && !edit && !draw) zoom(fit(), innerWidth / 2, sc.getBoundingClientRect().top); }, 150); });
+// Al girar el iPad se reajusta solo si estaba ajustada al ancho; si habías ampliado, se respeta tu zoom.
+let rsT; addEventListener('resize', () => { if (!nb || edit) return; clearTimeout(rsT); rsT = setTimeout(() => {
+  if (!nb || edit || draw || pinch) return; if (sc.clientWidth === wide) return hdSoon();
+  const r = sc.getBoundingClientRect(); zoom(Math.abs(S - fitS) < .01 ? fit() : S, r.left + r.width / 2, r.top);
+}, 150); });
 
 // ---- Textos e imágenes ----
 const box = i => i.t === 't' ? [i.x, i.y, i.w, D.textHeight(i)] : [i.x, i.y, i.w, i.h];
