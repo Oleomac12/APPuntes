@@ -5,6 +5,7 @@ import { corners, straighten } from './scan.js';
 import { GUIDE, VERSIONS } from './info.js';
 import { FILMS, filmOf, filmUrl } from './carteles.js';
 import * as G from './guinos.js';
+import './avisos.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -23,9 +24,20 @@ const FRAME = window !== window.top && new URLSearchParams(location.search).get(
 if (FRAME) document.documentElement.classList.add('frame');
 const cfg = { undo2: true, hide4: true, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, auto: true, winks: true, num: '', font: '', textFont: '', off: [], ...pref('cfg', {}) };
 
-// Imagen que acompaña a todos los avisos. Se carga al abrir para que salga al momento, también sin internet.
-new Image().src = 'aviso.jpg';
-const scene = () => el('img', { className: 'art', src: 'aviso.jpg', alt: '' });
+// Imagen al azar que acompaña a cada aviso (lista en avisos.js). No se repite ninguna hasta que han salido todas,
+// y la siguiente se carga por adelantado para que salga al momento.
+let { bag = [], last } = pref('avisos', {});
+bag = bag.filter(f => AVISOS.includes(f));
+const nextArt = () => {
+  if (!bag.length) {
+    bag = [...AVISOS];
+    for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+    if (bag.at(-1) === last) bag.unshift(bag.pop());
+  }
+  return el('img', { className: 'art', src: bag.at(-1), alt: '' });
+};
+let art1 = nextArt();
+const scene = () => { const i = art1; last = bag.pop(); setPref('avisos', { bag, last }); art1 = nextArt(); return i; };
 const WARN = /espacio|no se ha podido|no se ha guardado|todavía no se|está vacía|internet|no se puede|única página|ningún otro cuaderno|no se ha pegado|ninguna imagen ni texto/i;
 // Un guiño va siempre aparte, debajo del texto que informa. Se apagan en Ajustes.
 const W = k => cfg.winks ? G.quip(k) : '', wink = t => t ? [el('small', { className: 'wink', textContent: t })] : [];

@@ -49,11 +49,12 @@ export const GUIDE = [
     ['Papelera', 'Los cuadernos y las páginas que eliminas se guardan ahí 30 días.'],
     ['Copia de seguridad', 'Guárdala en iCloud Drive. Al recuperarla no se borra nada de lo que tengas.']]],
   ['Secretos', [
-    ['Guiños', 'Los avisos llevan frases de pelis, series y juegos, que van cambiando. Se apagan en Ajustes.'],
+    ['Guiños', 'Los avisos llevan una imagen al azar y frases de pelis, series y juegos, que van cambiando. Las frases se apagan en Ajustes.'],
     ['Logros secretos', 'Se consiguen usando la app. Se ven al final de Ajustes, con una pista de los que faltan.'],
     ['Palabras secretas', 'El buscador entiende algunas que no son de ningún cuaderno. Habla, amigo, y entra.']]]
 ];
 export const VERSIONS = [
+  [16, '1 de enero de 2027', ['Cada aviso lleva una imagen distinta, al azar'], 'Reparto coral'],
   [15, '1 de enero de 2027', ['El número de página va dentro de un margen de 2 cm, listo para imprimir'], 'Corten, se imprime'],
   [14, '1 de enero de 2027', ['Elegir la letra de la app y la de los textos', 'Número de página', 'Se quitan las grabaciones y la cinta; lo que ya habías grabado o tapado se conserva', 'Inicio más rápido y con menos memoria cuando hay muchos cuadernos', 'Repaso general de errores'], 'El montaje del director'],
   [13, '1 de enero de 2027', ['Portadas de cine', 'Logros secretos', 'Palabras y gestos secretos', 'Guiños de pelis, series y juegos en los avisos'], 'La comunidad del apunte'],
