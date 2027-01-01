@@ -61,17 +61,18 @@ const menu = (title, items) => sheet({
   body: [el('div', { className: 'list' }, ...items.map(([v, t, cls]) => el('button', { value: v, textContent: t, className: cls || '' })))]
 });
 // El iPad solo deja guardar archivos justo después de un toque, por eso se prepara primero y se ofrece después.
-async function offer(blob, name, text) {
-  const file = new File([blob], name, { type: blob.type });
-  const r = await sheet({ title: 'Archivo listo', text, body: [el('p', { textContent: `${name} (${(blob.size / 1e6).toFixed(1)} MB)` })], ok: 'Guardar o compartir', cancel: 'Ahora no' });
+async function offer(files, text) {
+  const r = await sheet({ title: files.length > 1 ? 'Archivos listos' : 'Archivo listo', text, body: [el('p', { textContent: `${files.length > 1 ? `${files.length} archivos` : files[0].name} (${(files.reduce((a, f) => a + f.size, 0) / 1e6).toFixed(1)} MB)` })], ok: 'Guardar o compartir', cancel: 'Ahora no' });
   if (!r) return false;
-  if (navigator.maxTouchPoints > 0 && navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return true; }
+  if (navigator.maxTouchPoints > 0 && navigator.canShare?.({ files })) {
+    try { await navigator.share({ files }); return true; }
     catch (e) { if (e.name === 'AbortError') return false; }
   }
-  const url = URL.createObjectURL(file);
-  el('a', { href: url, download: name }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  for (const f of files) {
+    const url = URL.createObjectURL(f);
+    el('a', { href: url, download: f.name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000); if (files.length > 1) await new Promise(ok => setTimeout(ok, 250));
+  }
   return true;
 }
 const fileName = s => s.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'cuaderno';
@@ -117,7 +118,7 @@ function drawHome() {
     const o = el('button', { className: 'open', onclick: once(() => openBook(b.id, found.get(b.id)?.n)) }, ...(b.star ? [el('i', { className: 'star', textContent: '★', ariaLabel: 'Favorito' })] : []), ...(b.isPdf ? [el('em', { textContent: 'PDF' })] : []));
     dress(o, b);
     const n = b.pageIds.length;
-    return el('div', { className: 'book' }, o, el('p', {}, el('span', { textContent: found.has(b.id) ? `En la página ${found.get(b.id).n + 1}` : plural(n, 'página', 'páginas') }), el('button', { className: 'icon', ariaLabel: 'Opciones de ' + b.name, innerHTML: '<svg><use href="#i-more"/></svg>', onclick: safe(() => bookMenu(b)) })));
+    return el('div', { className: 'book' }, o, el('p', {}, el('span', { textContent: found.has(b.id) ? `En la página ${found.get(b.id).n + 1}` : b.board ? 'Pizarra' : plural(n, 'página', 'páginas') }), el('button', { className: 'icon', ariaLabel: 'Opciones de ' + b.name, innerHTML: '<svg><use href="#i-more"/></svg>', onclick: safe(() => bookMenu(b)) })));
   }));
   if (!show.length) $('books').append(el('div', { className: 'empty' }, ...(q ? [el('b', { textContent: 'No hay ningún cuaderno con ese nombre ni ese texto' })]
     : folders.length ? [el('b', { textContent: 'Aquí todavía no hay nada' }), 'Crea un cuaderno o añade un PDF.'] : [el('b', { textContent: 'Empieza por una asignatura' }), 'Crea la primera con «Nueva asignatura» y después añade cuadernos dentro.'])));
@@ -172,7 +173,7 @@ async function prefs(tab = 'ajustes') {
     body.append(
       group('Escribir',
         sw('Escribir también con el dedo', 'Si está apagado, el dedo mueve la página.', fingers, v => { fingers = v; setPref('fingers', v); }),
-        sw('La goma borra trazos enteros', 'Si está apagado, borra solo lo que toca.', wholeErase, v => { wholeErase = v; setPref('whole', v); }),
+        sw('La goma borra trazos enteros', 'Si está apagado, borra solo lo que toca.', wholeErase, v => { wholeErase = v; onlyHl = false; setPref('whole', v); setPref('onlyhl', false); }),
         list('Papel de los cuadernos nuevos', '', D.PAPERS, pref('paper', 'rayado'), v => setPref('paper', v))),
       group('Gestos',
         sw('Deshacer con dos dedos', 'Dos toques seguidos.', cfg.undo2, v => setCfg('undo2', v)),
@@ -247,17 +248,22 @@ async function folderMenu(f) {
 }
 $('new-nb').onclick = safe(async () => {
   const color = folders.find(f => f.id === here)?.color || COVERS[0];
-  const r = await sheet({ title: 'Nuevo cuaderno', body: [field('Nombre', 'name'), folderPick(here), choice('Papel', 'paper', D.PAPERS, pref('paper', 'rayado')), choice('Color del papel', 'tint', D.TINTS, pref('tint', '')), choice('Hoja', 'turn', [['v', 'Vertical'], ['h', 'Horizontal']], 'v'), colors(color)], ok: 'Crear' });
+  const papers = choice('Papel', 'paper', D.PAPERS, pref('paper', 'rayado')), turn = choice('Hoja', 'turn', [['v', 'Vertical'], ['h', 'Horizontal'], ['inf', 'Pizarra sin límite']], 'v');
+  turn.onchange = e => { // en la pizarra solo caben los papeles que se repiten en todas direcciones
+    const inf = e.target.value === 'inf', all = [...papers.querySelectorAll('input')], fits = i => !inf || BOARD.some(b => b[0] === i.value);
+    for (const i of all) i.parentNode.hidden = !fits(i); if (!fits(all.find(i => i.checked))) all.find(i => i.value === 'puntos').checked = true;
+  };
+  const r = await sheet({ title: 'Nuevo cuaderno', body: [field('Nombre', 'name'), folderPick(here), turn, papers, choice('Color del papel', 'tint', D.TINTS, pref('tint', '')), colors(color)], ok: 'Crear' });
   if (!r) return;
-  setPref('paper', r.paper); setPref('tint', r.tint);
-  const now = Date.now(), id = db.uid(), p = { ...blank(id, r.paper, ...(r.turn === 'h' ? [...D.A4].reverse() : D.A4)), ...(r.tint ? { tint: r.tint } : {}) };
-  await db.write([['put', 'notebooks', { id, folderId: r.folderId, name: r.name.trim() || 'Cuaderno', color: r.color, paper: r.paper, pageIds: [p.id], created: now, updated: now }], ['put', 'pages', p]]);
+  const inf = r.turn === 'inf'; if (!inf) setPref('paper', r.paper); setPref('tint', r.tint);
+  const now = Date.now(), id = db.uid(), p = { ...blank(id, r.paper, ...(r.turn === 'h' ? [...D.A4].reverse() : D.A4)), ...(r.tint ? { tint: r.tint } : {}), ...(inf ? { inf: 1 } : {}) };
+  await db.write([['put', 'notebooks', { ...(inf ? { board: 1 } : {}), id, folderId: r.folderId, name: r.name.trim() || 'Cuaderno', color: r.color, paper: r.paper, pageIds: [p.id], created: now, updated: now }], ['put', 'pages', p]]);
   await openBook(id);
 });
 const blank = (nb, paper, w = D.A4[0], h = D.A4[1]) => ({ id: db.uid(), nb, w, h, paper, items: [] });
 async function bookMenu(b) {
-  const m = await menu(b.name, [['edit', 'Cambiar nombre, asignatura o color'], ['cover', 'Personalizar portada'], ['star', b.star ? 'Quitar de favoritos' : 'Añadir a favoritos'], ['dup', 'Duplicar'], ['pdf', 'Exportar a PDF'], ['del', 'Eliminar cuaderno']]);
-  if (m === 'pdf') return doExport(b);
+  const m = await menu(b.name, [['edit', 'Cambiar nombre, asignatura o color'], ['cover', 'Personalizar portada'], ['star', b.star ? 'Quitar de favoritos' : 'Añadir a favoritos'], ['dup', 'Duplicar'], ['pdf', 'Exportar'], ['del', 'Eliminar cuaderno']]);
+  if (m === 'pdf') return exportSheet(b);
   if (m === 'cover') await coverSheet(b);
   if (m === 'star') await db.put('notebooks', { ...b, star: !b.star });
   if (m === 'dup') {
@@ -270,11 +276,27 @@ async function bookMenu(b) {
   } else if (m === 'del' && await sheet({ title: `¿Eliminar ${b.name}?`, art: true, text: 'Irá a la papelera. Podrás recuperarlo durante 30 días.', ok: 'Eliminar', danger: true })) await db.write(bin([b]));
   await home();
 }
-async function doExport(b) {
-  toast('Preparando el PDF…', 0);
-  const blob = await F.exportPdf(b, (i, n) => toast(`Preparando el PDF: página ${i} de ${n}`, 0));
+// Exportar: todas las páginas, la que se está viendo, las marcadas o las que se elijan; en PDF o como imágenes.
+const FORMATS = [['pdf', 'PDF'], ['img', 'Imagen']];
+async function exportSheet(b, now) {
+  const by = new Map((await db.pagesOf(b.id)).map(p => [p.id, p])), all = b.pageIds.filter(i => by.has(i)), star = all.filter(i => by.get(i).star);
+  const opts = [['all', `Todas (${all.length})`], ...(now ? [['now', `Solo la ${all.indexOf(now) + 1}`]] : []), ...(star.length ? [['star', `Las marcadas (${star.length})`]] : []), ['some', 'Elegir páginas']];
+  const r = await sheet({ title: 'Exportar', body: [choice('Formato', 'as', FORMATS, 'pdf'), ...(all.length > 1 ? [choice('Páginas', 'which', opts, 'all')] : [])], ok: 'Seguir' });
+  if (!r) return;
+  if (r.which === 'some') { if (nb?.id !== b.id) await openBook(b.id); picked = new Set(); pickAs = r.as; return overview(); }
+  await doExport(b, r.which === 'now' ? [now] : r.which === 'star' ? star : all, r.as);
+}
+async function doExport(b, ids, as) {
+  const name = fileName(b.name), files = [];
+  if (as === 'pdf') {
+    toast('Preparando el PDF…', 0);
+    files.push(new File([await F.exportPdf({ ...b, pageIds: ids }, (i, n) => toast(`Preparando el PDF: página ${i} de ${n}`, 0))], name + '.pdf', { type: 'application/pdf' }));
+  } else for (const [n, id] of ids.entries()) {
+    toast(ids.length > 1 ? `Preparando la imagen ${n + 1} de ${ids.length}` : 'Preparando la imagen…', 0);
+    const p = await db.get('pages', id); if (p) files.push(new File([await pageImage(p)], b.board ? name + '.png' : `${name} - página ${b.pageIds.indexOf(id) + 1}.png`, { type: 'image/png' }));
+  }
   $('toast').hidden = true;
-  await offer(blob, fileName(b.name) + '.pdf', 'Elige «Guardar en Archivos» para dejarlo en el iPad o en iCloud Drive.');
+  await offer(files, as === 'pdf' ? 'Elige «Guardar en Archivos» para dejarlo en el iPad o en iCloud Drive.' : 'Puedes guardarlo en Fotos o enviarlo.');
 }
 $('add-pdf').onclick = () => $('f-pdf').click();
 const take = inp => { const f = [...inp.files]; inp.value = ''; return f; };
@@ -294,7 +316,7 @@ $('do-backup').onclick = safe(async () => {
   toast('Preparando la copia…', 0);
   const at = Date.now(), blob = await F.makeBackup();
   $('toast').hidden = true;
-  if (await offer(blob, `appuntes-${today()}.apuntes`, 'Guárdala fuera de la app, por ejemplo en iCloud Drive. Así podrás recuperarla si pierdes el iPad o borras la app.')) { setPref('backup', at); drawHome(); }
+  if (await offer([new File([blob], `appuntes-${today()}.apuntes`, { type: blob.type })], 'Guárdala fuera de la app, por ejemplo en iCloud Drive. Así podrás recuperarla si pierdes el iPad o borras la app.')) { setPref('backup', at); drawHome(); }
 });
 $('f-bak').onchange = safe(async () => {
   const [f] = take($('f-bak')); if (!f) return;
@@ -309,7 +331,8 @@ $('f-bak').onchange = safe(async () => {
 
 // ---- Editor ----
 let nb = null, views = [], S = 1, past = [], future = [], sel = null, edit = null, draw = null, io = null;
-let tool = 'pen', fingers = pref('fingers', false), wholeErase = pref('whole', true), smooth = [100, 70, 50].find(x => pref('smooth2', 50) >= x) || 50;
+let tool = 'pen', fingers = pref('fingers', false), wholeErase = pref('whole', true), onlyHl = pref('onlyhl', false), smooth = [100, 70, 50].find(x => pref('smooth2', 50) >= x) || 50;
+const BOARD = D.PAPERS.filter(p => ['liso', 'cuadricula', 'puntos'].includes(p[0]));
 let two = pref('two', false), touched = null; // touched: última página usada, para saber cuál de las dos que se ven es la actual
 const size = { pen: 1.6, hl: 14, er: 8, text: 16, ...pref('size', {}) }, color = { pen: INKS[0], hl: MARKS[0], text: INKS[0], tape: PASTELS[3], ...pref('color', {}) };
 const SIZES = { pen: [.9, 1.6, 2.8, 5, 8], hl: [8, 14, 22, 32], er: [4, 8, 18], text: [12, 16, 22, 32], tab: [.9, 1.6, 2.8, 5, 8] };
@@ -343,21 +366,23 @@ const view = id => views.find(v => v.page.id === id);
 async function openBook(id, page) {
   const b = await db.get('notebooks', id), by = new Map((await db.pagesOf(id)).map(p => [p.id, p]));
   nb = { ...b, pageIds: b.pageIds.filter(i => by.has(i)) };
-  past = []; future = []; sel = edit = draw = touched = null;
+  past = []; future = []; sel = edit = draw = touched = null; two = !nb.board && pref('two', false);
+  $('editor').classList.toggle('board', !!nb.board); $('pages').classList.toggle('board', !!nb.board);
+  const look = nb.board && trim(by);
   $('home').hidden = true; $('editor').hidden = false; $('editor').classList.remove('bare'); document.body.classList.remove('clear');
   $('nb-name').textContent = nb.name; $('status').textContent = ''; $('status').className = '';
   io?.disconnect();
   io = new IntersectionObserver(es => { for (const e of es) { const v = views.find(x => x.el === e.target); if (!v) continue; v.on = e.isIntersecting; v.on ? paint(v) : unpaint(v); } }, { root: $('scroll'), rootMargin: '60% 0px' });
   views = nb.pageIds.map(i => mk(by.get(i)));
   $('pages').replaceChildren(...views.map(v => v.el), addBtn);
-  S = fit(); layout(); $('scroll').scrollTo(0, 0);
-  const go = views[page ?? (cfg.resume && pref('pos', {})[id] || 0)]; if (go && go !== views[0]) go.el.scrollIntoView({ block: 'start' });
+  S = fit(); layout(); $('scroll').scrollTo(0, 0); if (look) openBoard(look);
+  const go = !look && views[page ?? (cfg.resume && pref('pos', {})[id] || 0)]; if (go && go !== views[0]) go.el.scrollIntoView({ block: 'start' });
   for (const v of views) io.observe(v.el);
   drawTools(); counter(); stayAwake();
   if (!FRAME) { if (!tabs.includes(id)) tabs = [...tabs, id].slice(-8); await drawTabs(); }
 }
 // Recuerda la página en la que estabas.
-function savePos() { if (!nb || !views.length) return; const p = pref('pos', {}); p[nb.id] = views.indexOf(here_()); setPref('pos', p); }
+function savePos() { if (!nb || !views.length) return; if (nb.board) return saveSpot(); const p = pref('pos', {}); p[nb.id] = views.indexOf(here_()); setPref('pos', p); }
 // Guarda y cierra el cuaderno abierto. Devuelve false si no se ha podido guardar.
 async function closeBook() {
   if (!nb) return true;
@@ -440,20 +465,25 @@ const addBtn = el('button', { id: 'add-page', textContent: 'Añadir página', on
 const mk = page => ({ page, el: el('div', { className: 'page' }), on: false, tick: 0 });
 // Ancho de la columna izquierda y de la derecha cuando se ven dos páginas.
 const cols = () => { const m = k => Math.max(0, ...views.filter((_, i) => i % 2 === k).map(v => v.page.w)), a = m(0); return [a, m(1) || a]; };
-const fit = () => Math.min(1.7, ($('scroll').clientWidth - 32) / Math.max(two ? cols()[0] + cols()[1] : Math.max(...views.map(v => v.page.w)), 100));
+const fit = () => nb?.board ? 1 : Math.min(1.7, ($('scroll').clientWidth - 32) / Math.max(two ? cols()[0] + cols()[1] : Math.max(...views.map(v => v.page.w)), 100));
 let fitS = 0, wide = 0; // ajuste y ancho de la última vez, para saber si al girar hay que volver a ajustar
 // Medidas enteras en pantalla: así los píxeles del lienzo caen justo sobre los del iPad.
 function layout() { for (const v of views) { v.el.style.width = Math.round(v.page.w * S) + 'px'; v.el.style.height = Math.round(v.page.h * S) + 'px'; }
   $('pages').classList.toggle('two', two); $('two').setAttribute('aria-pressed', two);
   $('pages').style.gridTemplateColumns = two ? cols().map(w => Math.round(w * S) + 'px').join(' ') : '';
+  if (nb.board) views[0].el.style.cssText += paperCss(views[0].page);
   addBtn.classList.toggle('alone', views.length % 2 === 0); fitS = fit(); wide = sc.clientWidth;
 }
 // La página entera se pinta con la definición de la pantalla mientras quepa en memoria.
 // Con más zoom queda de fondo una versión más ligera y encima va un recorte nítido de lo que se ve.
 const full = () => S * (devicePixelRatio || 1);
-const res = p => full() ** 2 * p.w * p.h <= 7e6 ? full() : Math.sqrt(3e6 / (p.w * p.h));
+const res = p => p.inf ? Math.min(full(), Math.sqrt(6e6 / (p.w * p.h))) : full() ** 2 * p.w * p.h <= 7e6 ? full() : Math.sqrt(3e6 / (p.w * p.h));
 function dropHd(v) { v.hdTick = (v.hdTick || 0) + 1; v.job?.cancel?.(); v.job = null; if (v.hd) { for (const c of [v.hd.bg, v.hd.ink]) c.width = 0; v.hd.el.remove(); v.hd = null; } }
 let hdT; const hdSoon = () => { clearTimeout(hdT); hdT = setTimeout(() => { if (draw || pinch) return hdSoon(); for (const v of views) if (v.on) sharpen(v).catch(fail); }, 110); };
+function hdCss(hd, page, W, H) {
+  const { a, b, c, d } = hd; hd.css = `left:${a / W * 100}%;top:${b / H * 100}%;width:${(c - a) / W * 100}%;height:${(d - b) / H * 100}%`;
+  hd.el.style.cssText = hd.css + (page.inf ? ';' + paperCss(page, a, b) : '');
+}
 async function sharpen(v) {
   const k = full(), s = sc.getBoundingClientRect(), r = v.el.getBoundingClientRect(), W = r.width, H = r.height;
   const see = m => { const mx = s.width * m, my = s.height * m; return [Math.max(0, Math.floor(s.left - r.left - mx)), Math.max(0, Math.floor(s.top - r.top - my)), Math.min(W, Math.ceil(s.right - r.left + mx)), Math.min(H, Math.ceil(s.bottom - r.top + my))]; };
@@ -461,15 +491,14 @@ async function sharpen(v) {
   if (k <= res(v.page) * 1.01 || c <= a || d <= b) return dropHd(v);
   const o = v.hd;
   if (o && o.k === k && o.a <= a && o.b <= b && o.c >= c && o.d >= d) return;
-  const [x0, y0, x1, y1] = see(.12), dpr = k / S, t = v.hdTick = (v.hdTick || 0) + 1;
+  const [x0, y0, x1, y1] = see(v.page.inf ? .2 : .12), dpr = k / S, t = v.hdTick = (v.hdTick || 0) + 1;
   const hd = { k, a: x0, b: y0, c: x1, d: y1, x: x0 / S, y: y0 / S, el: el('div', { className: 'hd' }) };
   const make = () => el('canvas', { width: Math.round((x1 - x0) * dpr), height: Math.round((y1 - y0) * dpr) });
-  hd.bg = make(); hd.ink = make(); hd.el.append(hd.bg, hd.ink);
-  hd.css = `left:${x0 / W * 100}%;top:${y0 / H * 100}%;width:${(x1 - x0) / W * 100}%;height:${(y1 - y0) / H * 100}%`;
-  hd.el.style.cssText = hd.css;
+  hd.bg = v.page.inf ? el('canvas', { width: 0, height: 0 }) : make(); hd.ink = make(); hd.el.append(hd.bg, hd.ink);
+  hdCss(hd, v.page, W, H);
   v.job?.cancel?.(); v.job = null;
   if (v.page.pdf) { if (!await F.renderPdfPage(v.page.pdf, hd.bg, k, hd.x, hd.y, j => { if (t === v.hdTick) v.job = j; else j.cancel(); })) return; }
-  else { const g = hd.bg.getContext('2d'); aim(g, hd); D.drawPaper(g, v.page); }
+  else if (!v.page.inf) { const g = hd.bg.getContext('2d'); aim(g, hd); D.drawPaper(g, v.page); }
   const pics = await picsOf(v);
   if (t !== v.hdTick || !v.on) { hd.bg.width = hd.ink.width = 0; return; }
   const was = v.hd;
@@ -504,7 +533,7 @@ function unpaint(v) {
 }
 function paint(v) {
   const k = res(v.page);
-  if (v.bgK !== k) { v.bgK = k; paintBg(v, k).catch(e => { v.bgK = 0; fail(e); }); }
+  if (v.bgK !== k && !v.page.inf) { v.bgK = k; paintBg(v, k).catch(e => { v.bgK = 0; fail(e); }); }
   hdSoon();
   if (!v.ink || v.inkK !== k) return paintInk(v); // mismo tamaño: lo pintado sigue sirviendo
 }
@@ -580,7 +609,7 @@ const mine = {
   kind: () => kind(), item: () => edit?.item || sel?.item, restyle: p => restyle(p), steps: () => [past.length, future.length],
   undo: () => step(past, future, 'a'), redo: () => step(future, past, 'b'), clean: () => { endEdit(); unselect(); }, erased: () => erasedAt,
   table: () => addTable(), images: f => addImages(f), text: t => addText(t), clip: () => pasteClip(), busy: () => !!draw,
-  set: o => { ({ tool, style, smooth, wholeErase, pal } = o); Object.assign(size, o.size); Object.assign(color, o.color); },
+  set: o => { ({ tool, style, smooth, wholeErase, onlyHl, pal } = o); Object.assign(size, o.size); Object.assign(color, o.color); },
   bare: on => setBare(on), turnBare: () => bare(), pick: t => pick(t), draw: () => drawTools(), hist: () => hist(), activate: on => activate(on)
 };
 window.ap = mine;
@@ -593,7 +622,7 @@ function activate(on) {
 const kind = () => { const i = edit?.item || sel?.item; return i?.t === 't' ? 'text' : i?.t === 'g' && tool === 'lasso' ? 'tab' : tool === 'lasso' ? sel?.items ? 'mix' : null : tool === 'laser' ? null : tool; };
 function drawTools() {
   if (FRAME) return parent.ap.draw();
-  other()?.set({ tool, style, smooth, wholeErase, pal, size, color });
+  other()?.set({ tool, style, smooth, wholeErase, onlyHl, pal, size, color });
   const T = target();
   const press = (b, on) => { b.setAttribute('aria-pressed', on); b.onpointerdown = e => e.preventDefault(); return b; };
   // Estos botones no se vuelven a crear: puede haber un dedo apoyado en uno.
@@ -605,7 +634,10 @@ function drawTools() {
     if (k === 'text') { u.textContent = 'A'; u.style.fontSize = 13 + i * 5 + 'px'; } else u.style.width = u.style.height = 5 + i * 5 + 'px';
     return press(el('button', { ariaLabel: `Tamaño ${i + 1}`, onclick: () => { if (k !== 'tab') { size[k] = s; setPref('size', size); } T.restyle({ size: s }); drawTools(); } }, u), s === (it?.size || size[k]));
   }));
-  if (k === 'er') $('sizes').append(press(el('button', { textContent: 'Trazo entero', className: 'word', onclick: () => { wholeErase = !wholeErase; setPref('whole', wholeErase); drawTools(); } }), wholeErase));
+  if (k === 'er') { // un solo botón que va cambiando: todo el trazo, solo lo que se toca, o solo el subrayador
+    const m = onlyHl ? 2 : wholeErase ? 0 : 1, set = (w, h) => { wholeErase = w; onlyHl = h; setPref('whole', w); setPref('onlyhl', h); };
+    $('sizes').append(press(el('button', { textContent: ['Trazo entero', 'Solo la parte', 'Solo marcador'][m], className: 'word', onclick: () => { set(...[[false, false], [false, true], [true, false]][m]); drawTools(); } }), true));
+  }
   const list = k && k !== 'er' ? (pal || fresh())[palette(k)].map(x => x.c) : [], now = it?.c || color[k];
   const setC = c => { if (k !== 'tab' && k !== 'mix') { color[k] = c; setPref('color', color); } useColor(k, c); T.restyle({ c }); drawTools(); };
   $('colors').replaceChildren(...list.map(c => { const b = press(el('button', { ariaLabel: 'Color ' + c, onclick: () => setC(c) }), c === now); b.style.setProperty('--c', c); return b; }));
@@ -693,7 +725,7 @@ sc.addEventListener('pointerdown', e => {
 function lay(cv, v, hl, ox = 0, oy = 0) {
     const o = v.hd, k = o ? o.k : res(v.page), g = cv.getContext('2d');
     // El lienzo se reutiliza entre trazos: crear uno nuevo en cada letra era lo más lento.
-    const w = o ? o.bg.width : Math.round(v.page.w * k), h = o ? o.bg.height : Math.round(v.page.h * k);
+    const w = o ? o.ink.width : Math.round(v.page.w * k), h = o ? o.ink.height : Math.round(v.page.h * k);
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     const cls = hl ? 'live hl' : 'live', css = o ? o.css : '';
     if (cv.className !== cls) cv.className = cls;
@@ -706,11 +738,11 @@ function feed(e) {
   const d = draw, [x, y] = at(d.v, e);
   if (d.as) return guide(d, x, y);
   if (!d.s) {
-    const r = size.er / 2, [lx, ly] = d.last || [x, y], n = Math.max(1, Math.ceil(Math.hypot(x - lx, y - ly) / Math.max(1.5, r)));
+    const can = i => i.t === 's' && (!onlyHl || i.hl), r = size.er / 2, [lx, ly] = d.last || [x, y], n = Math.max(1, Math.ceil(Math.hypot(x - lx, y - ly) / Math.max(1.5, r)));
     let items = d.v.page.items, area = null; const was = items;
     for (let q = 1; q <= n; q++) {
       const ex = lx + (x - lx) * q / n, ey = ly + (y - ly) * q / n;
-      if (items.some(i => i.t === 's' && D.touches(i, ex, ey, r))) items = items.flatMap(i => i.t === 's' && D.touches(i, ex, ey, r) ? (wholeErase ? [] : D.cut(i, ex, ey, r)) : [i]);
+      if (items.some(i => can(i) && D.touches(i, ex, ey, r))) items = items.flatMap(i => can(i) && D.touches(i, ex, ey, r) ? (wholeErase ? [] : D.cut(i, ex, ey, r)) : [i]);
     }
     d.last = [x, y];
     if (items !== was) {
@@ -889,10 +921,11 @@ sc.addEventListener('touchmove', e => {
   const ts = pinch.ids.map(i => [...e.touches].find(t => t.identifier === i)); if (!ts[0] || !ts[1]) return;
   const m = mid(ts);
   if (!pinch.go) { if (tap && !tap.moved) return; startPinch(ts); pinch.go = true; } // hasta que no se mueven puede ser un toque y no un zoom
-  const p = pinch, s = sc.getBoundingClientRect(), k = p.k = Math.max(.4 / S, Math.min(6 / S, m.d / p.d)), cw = sc.clientWidth;
+  const p = pinch, s = sc.getBoundingClientRect(), k = p.k = Math.max(low() / S, Math.min(6 / S, m.d / p.d)), cw = sc.clientWidth;
   p.mx = m.x; p.my = m.y;
   // Los mismos topes que tendrá la página al soltar: así no se recoloca sola al levantar los dedos.
   const wide = p.pw * k + 32, left = s.left + p.bx, top = s.top + p.by, side = (p.w - p.pw) / 2 * k - 16;
+  if (nb.board) { $('pages').style.transform = `translate(${m.x - p.ox * k - left}px,${m.y - p.oy * k - top}px) scale(${k})`; return; }
   const x = wide <= cw ? s.left + (cw - p.w * k) / 2 : Math.max(s.left + cw - wide - side, Math.min(s.left - side, m.x - p.ox * k));
   const y = Math.max(s.top + sc.clientHeight - p.pad - (p.h - p.pad) * k, Math.min(s.top, m.y - p.oy * k));
   $('pages').style.transform = `translate(${x - left}px,${y - top}px) scale(${k})`;
@@ -924,15 +957,82 @@ function spotAt(x, y, k) {
   const [v, r] = views.map(v => [v, v.el.getBoundingClientRect()]).sort((a, b) => gap(a[1], y) - gap(b[1], y) || gapX(a[1], x) - gapX(b[1], x))[0];
   return [v, (x - r.left) / k, (y - r.top) / k];
 }
+const low = () => nb.board ? .1 : .4;
 // Cambia el zoom sin mover lo que hay en (x, y).
 function zoom(ns, x, y, spot = spotAt(x, y, S)) {
-  const [v, px, py] = spot, was = held; endEdit(); hold(true);
-  S = Math.max(.4, Math.min(6, ns)); layout();
+  let [v, px, py] = spot; const was = held; endEdit(); hold(true);
+  S = Math.max(low(), Math.min(6, ns));
+  if (nb.board) { const s = sc.getBoundingClientRect(), a = px - (x - s.left) / S, b = py - (y - s.top) / S, [L, T] = room(v, [a, b, a + s.width / S, b + s.height / S]); px += L; py += T; }
+  layout();
   const q = v.el.getBoundingClientRect();
   sc.scrollLeft += q.left + px * S - x; sc.scrollTop += q.top + py * S - y;
   if (!was) hold(false);
   for (const o of views) if (o.on) paint(o);
   hdSoon(); placeSel(); counter();
+}
+
+// ---- Pizarra sin límite ----
+// Es una sola página que crece por el lado al que te acercas. Siempre sobra alrededor una pantalla entera de papel.
+// Al crecer por la izquierda o por arriba se desplaza todo lo escrito, también lo que hay en deshacer y rehacer.
+// Los saltos son múltiplos de 576 (= 18 × 32) para que la cuadrícula no se mueva.
+const STEP = 576;
+let fingersOn = 0, roomT;
+for (const t of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(t, e => { fingersOn = e.touches.length; }, { capture: true, passive: true });
+const shownRect = v => { const r = v.el.getBoundingClientRect(), s = sc.getBoundingClientRect(), x = (s.left - r.left) / S, y = (s.top - r.top) / S; return [x, y, x + s.width / S, y + s.height / S]; };
+function roomSoon() {
+  clearTimeout(roomT); if (nb?.board) roomT = setTimeout(() => {
+    if (!nb?.board) return; if (draw || pinch || edit || sel?.held || fingersOn) return roomSoon();
+    const v = views[0], [L, T] = room(v, shownRect(v)); if (L === null) return;
+    hold(true); layout(); sc.scrollLeft += L * S; sc.scrollTop += T * S; hold(false); paint(v); placeSel(); hdSoon();
+  }, 160);
+}
+// Hace sitio alrededor de lo que se ve. Devuelve lo que se ha movido todo, o [null] si no hacía falta.
+function room(v, [x0, y0, x1, y1]) {
+  const mx = x1 - x0, my = y1 - y0, p = v.page, need = (gap, m) => gap < m * .5 ? Math.ceil((m - gap) / STEP) * STEP : 0;
+  const L = need(x0, mx), T = need(y0, my), R = need(p.w - x1, mx), B = need(p.h - y1, my);
+  if (!L && !T && !R && !B) return [null, null];
+  const items = L || T ? shifted(L, T, p.id) : p.items;
+  v.page = { ...p, w: p.w + L + R, h: p.h + T + B, items };
+  const o = v.hd; v.hdTick = (v.hdTick || 0) + 1; // un recorte a medio hacer ya no vale
+  if (o) { const q = o.k / (devicePixelRatio || 1); o.a += L * q; o.c += L * q; o.b += T * q; o.d += T * q; o.x += L; o.y += T; hdCss(o, v.page, v.page.w * q, v.page.h * q); }
+  v.area = null; return [L, T];
+}
+function shifted(L, T, id) {
+  const one = new Map(), lists = new Map(), v = views[0];
+  const mv = i => { let n = one.get(i); if (!n) one.set(i, n = D.place(i, L, T)); return n; }, all = a => { let n = lists.get(a); if (!n) lists.set(a, n = a.map(mv)); return n; };
+  const out = all(v.page.items);
+  for (const h of [...past, ...future]) { h.a = all(h.a); h.b = all(h.b); }
+  if (sel) { if (sel.items) sel.items = sel.items.map(mv); else sel.item = mv(sel.item); }
+  return out;
+}
+// Al abrir se quita el papel sobrante y se vuelve al sitio donde se dejó.
+function trim(by) {
+  const id = nb.pageIds[0], p = by.get(id), b = p.items.length ? D.boxOf(p.items) : [0, 0, STEP, STEP], L = -Math.floor(b[0] / STEP) * STEP, T = -Math.floor(b[1] / STEP) * STEP;
+  const q = { ...p, items: L || T ? p.items.map(i => D.place(i, L, T)) : p.items, w: Math.ceil(b[2] + L), h: Math.ceil(b[3] + T) }; by.set(id, q);
+  return { x: b[0] + L, y: b[1] + T, at: pref('spot', {})[id] };
+}
+function openBoard({ x, y, at }) {
+  const v = views[0], W = sc.clientWidth, H = sc.clientHeight; if (at) S = Math.max(.1, Math.min(6, at[2]));
+  const a = x + (at ? at[0] : -40), b = y + (at ? at[1] : -40), [L, T] = room(v, [a, b, a + W / S, b + H / S]);
+  layout(); sc.scrollTo((a + L) * S, (b + T) * S);
+}
+function saveSpot() {
+  const v = views[0], p = pref('spot', {}), b = v.page.items.length ? D.boxOf(v.page.items) : null, [x, y] = shownRect(v);
+  if (b) p[v.page.id] = [r2(x - b[0]), r2(y - b[1]), S]; else delete p[v.page.id]; setPref('spot', p);
+}
+function seeAll() {
+  const v = views[0], r = sc.getBoundingClientRect(); if (!v.page.items.length) return toast('La pizarra está en blanco.');
+  const b = D.boxOf(v.page.items), k = Math.min(1.5, (r.width - 60) / (b[2] - b[0]), (r.height - 60) / (b[3] - b[1]));
+  zoom(k, r.left + r.width / 2, r.top + r.height / 2, [v, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2]);
+}
+// El papel de la pizarra lo repite el propio navegador: siempre nítido y sin gastar memoria.
+function paperCss(p, x = 0, y = 0) {
+  let u = D.GRID * S; while (u < 9) u *= 2;
+  const dots = p.paper === 'puntos', l = Math.max(.6, .6 * S), m = dots ? u / 2 : 0, c = [`background-color:${p.tint || '#fff'}`];
+  if (dots) c.push(`background-image:radial-gradient(circle at center,${D.DOT_COLOR} ${Math.max(.7, .9 * S)}px,transparent ${Math.max(.7, .9 * S) + .6}px)`);
+  if (p.paper === 'cuadricula') c.push(`background-image:linear-gradient(90deg,${D.LINE_COLOR} ${l}px,transparent 0),linear-gradient(${D.LINE_COLOR} ${l}px,transparent 0)`);
+  c.push(`background-size:${u}px ${u}px;background-position:${-((x + m) % u)}px ${-((y + m) % u)}px`);
+  return c.join(';');
 }
 const gap = (r, y) => y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
 const gapX = (r, x) => Math.max(0, r.left - x, x - r.right);
@@ -1040,7 +1140,7 @@ function putItems(v, L) { const was = v.page.items; unselect(); setItems(v, [...
 function pasteClip() {
   const c = P.apClip, v = here_(), b = D.boxOf(c.items), { w: W, h: H } = v.page, w = b[2] - b[0], h = b[3] - b[1], k = Math.min(1, (W - 20) / w, (H - 20) / h);
   const o = 16 * ++c.n, r = v.el.getBoundingClientRect(), s = sc.getBoundingClientRect(), cy = ((Math.max(r.top, s.top) + Math.min(r.bottom, s.bottom)) / 2 - r.top) / S;
-  const [x, y] = c.page === v.page.id ? [b[0] + o, b[1] + o] : [(W - w * k) / 2 + o - 16, cy - h * k / 2 + o - 16];
+  const [x, y] = c.page === v.page.id ? [b[0] + o, b[1] + o] : [midX(v) - w * k / 2 + o - 16, cy - h * k / 2 + o - 16];
   putItems(v, CLONE(c.items).map(i => D.place(i, Math.max(4, Math.min(W - w * k - 4, x)) - b[0], Math.max(4, Math.min(H - h * k - 4, y)) - b[1], k, b[0], b[1])));
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && window.apClip) window.apClip.away = true; });
@@ -1115,7 +1215,7 @@ const addTable = safe(async () => {
   const { w: W, h: H, paper } = v.page, ruled = paper === 'rayado' || paper === 'cornell', u = ruled ? D.LINE : D.GRID, sq = !ruled, snap = n => Math.round(n / u) * u;
   const rh = Math.min(sq ? u * 2 : u, (H - 2 * u) / t.rows), cw = Math.min(Math.max(sq ? u * 5 : 90, 0), (W - 4 * u) / t.cols), w = cw * t.cols, h = rh * t.rows;
   const r = v.el.getBoundingClientRect(), s = sc.getBoundingClientRect(), cy = ((Math.max(r.top, s.top) + Math.min(r.bottom, s.bottom)) / 2 - r.top) / S;
-  const x = (W - w) / 2, y = Math.max(u, Math.min(Math.floor((H - h) / u) * u, snap(cy - h / 2)));
+  const x = midX(v) - w / 2, y = Math.max(u, Math.min(Math.floor((H - h) / u) * u, snap(cy - h / 2)));
   const g = { t: 'g', x: r2(sq ? Math.max(u, snap(x)) : x), y: r2(y), w: r2(w), h: r2(h), ...t, size: size.pen, c: color.pen }, was = v.page.items;
   setItems(v, [...was, g]); commit(v, was); soon(v);
   if (!inking()) pick('lasso');
@@ -1125,10 +1225,10 @@ async function addImages(files) {
   const v = here_(), before = v.page.items; let last, n = 0;
   const r = v.el.getBoundingClientRect(), s = sc.getBoundingClientRect();
   const cy = (Math.max(r.top, s.top) + Math.min(r.bottom, s.bottom)) / 2 - r.top;
-  const add = [];
+  const add = [], [W, H] = nb.board ? D.A4 : [v.page.w, v.page.h];
   for (const f of files) {
-    const m = await F.storeImage(f), k = Math.min(1, v.page.w * .6 / m.w, v.page.h * .5 / m.h), w = r2(m.w * k), h = r2(m.h * k), o = 14 * n++;
-    last = { t: 'i', blob: m.blob, x: r2((v.page.w - w) / 2 + o), y: r2(Math.max(0, Math.min(v.page.h - h, cy / S - h / 2 + o))), w, h };
+    const m = await F.storeImage(f), k = Math.min(1, W * .6 / m.w, H * .5 / m.h), w = r2(m.w * k), h = r2(m.h * k), o = 14 * n++;
+    last = { t: 'i', blob: m.blob, x: r2(midX(v) - w / 2 + o), y: r2(Math.max(0, Math.min(v.page.h - h, cy / S - h / 2 + o))), w, h };
     add.push(last);
   }
   if (!last || !view(v.page.id)) return;
@@ -1137,7 +1237,8 @@ async function addImages(files) {
 }
 function addText(text) {
   const v = here_(), was = v.page.items, r = v.el.getBoundingClientRect(), s = sc.getBoundingClientRect();
-  const t = { t: 't', x: 60, y: r2(Math.max(40, (s.top - r.top) / S + 60)), w: r2(v.page.w - 120), text: text.replace(/\r\n?/g, '\n').slice(0, 20000), size: size.text, c: color.text };
+  const [X, , X2] = nb.board ? shownRect(v) : [0, 0, v.page.w];
+  const t = { t: 't', x: r2(X + 60), y: r2(Math.max(40, (s.top - r.top) / S + 60)), w: r2(Math.max(80, Math.min(nb.board ? 475 : 1e9, X2 - X - 120))), text: text.replace(/\r\n?/g, '\n').slice(0, 20000), size: size.text, c: color.text };
   setItems(v, [...was, t]); commit(v, was); pick('lasso'); soon(v); select(v, t);
 }
 let imgTo = mine;
@@ -1173,6 +1274,7 @@ document.addEventListener('keydown', e => {
 });
 
 // ---- Páginas ----
+const midX = v => { if (!nb.board) return v.page.w / 2; const [a, , b] = shownRect(v); return (a + b) / 2; };
 function here_() {
   const r = sc.getBoundingClientRect(), y = r.top + r.height * .4;
   let best = views[0], d = Infinity;
@@ -1189,12 +1291,12 @@ function counter() {
 $('two').onclick = () => {
   if (draw) return;
   endEdit(); unselect();
-  const v = here_(); two = !two; setPref('two', two);
+  if (nb.board) return; const v = here_(); two = !two; setPref('two', two);
   S = fit(); layout();
   for (const x of views) if (x.on) paint(x);
   v.el.scrollIntoView({ block: 'start' }); counter();
 };
-let cT; sc.addEventListener('scroll', () => { cT ??= setTimeout(() => { cT = null; counter(); }, 120); hdSoon(); }, { passive: true });
+let cT; sc.addEventListener('scroll', () => { cT ??= setTimeout(() => { cT = null; counter(); }, 120); hdSoon(); if (nb?.board) roomSoon(); }, { passive: true });
 function addPage(i, page) {
   endEdit(); unselect();
   const ref = views[Math.max(0, i - 1)].page, p = page || { ...blank(nb.id, ref.pdf ? 'liso' : ref.paper, ref.w, ref.h), ...(ref.tint ? { tint: ref.tint } : {}) }, v = mk(p);
@@ -1218,38 +1320,41 @@ async function delPage(v) {
   dirty.set('p' + v.page.id, ['put', 'pages', { ...v.page, trash: Date.now(), at: no - 1 }]); saveNb(); hist(); counter();
   return true;
 }
-async function pageImage(v) {
-  const k = Math.min(3, 4000 / Math.max(v.page.w, v.page.h)), cv = el('canvas', { width: Math.round(v.page.w * k), height: Math.round(v.page.h * k) }), c = cv.getContext('2d');
+async function pageImage(page) {
+  const p = page.inf ? D.crop(page) : page, k = p.inf ? Math.min(3, 8000 / Math.max(p.w, p.h), Math.sqrt(16e6 / (p.w * p.h))) : Math.min(3, 4000 / Math.max(p.w, p.h)), cv = el('canvas', { width: Math.round(p.w * k), height: Math.round(p.h * k) }), c = cv.getContext('2d');
   c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
-  if (v.page.pdf) await F.renderPdfPage(v.page.pdf, cv, k);
-  c.setTransform(k, 0, 0, k, 0, 0); D.drawItems(c, v.page.items.filter(i => i.t !== 'k'), await picsOf(v));
+  if (p.pdf) await F.renderPdfPage(p.pdf, cv, k);
+  c.setTransform(k, 0, 0, k, 0, 0); D.drawItems(c, p.items.filter(i => i.t !== 'k'), await picsOf({ page: p }));
   const blob = await new Promise(r => cv.toBlob(r, 'image/png')); cv.width = 0;
-  await offer(blob, `${fileName(nb.name)} - página ${views.indexOf(v) + 1}.png`, 'Puedes guardarla en Fotos o enviarla.');
+  if (!blob) throw new Error('No se ha podido preparar esa imagen.');
+  return blob;
 }
 // Todas las páginas en pequeño: ir, marcar, mover, duplicar y eliminar.
-let starred = false, thumbs = null;
+let starred = false, thumbs = null, picked = null, pickAs = 'pdf'; // picked: páginas elegidas para exportar
 async function overview() {
   endEdit(); unselect(); thumbs?.disconnect();
-  const d = $('over'), now = views.indexOf(here_()), list = views.map((v, i) => [v, i]).filter(([v]) => !starred || v.page.star), todo = []; let working = false;
+  const d = $('over'), now = views.indexOf(here_()), list = views.map((v, i) => [v, i]).filter(([v]) => picked || !starred || v.page.star), todo = []; let working = false;
   const work = async () => { if (working) return; working = true; while (todo.length && d.open) { const [v, cv] = todo.shift(); await thumb(v, cv).catch(console.error); } working = false; };
   thumbs = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { thumbs.unobserve(e.target); todo.push([e.target.v, e.target]); } work(); }, { root: d, rootMargin: '200px' });
   const tiles = list.map(([v, i]) => {
     const cv = el('canvas'); cv.v = v; cv.style.aspectRatio = `${v.page.w}/${v.page.h}`; thumbs.observe(cv);
-    const go = el('button', { className: 'go', ariaLabel: `Ir a la página ${i + 1}`, onclick: () => { d.close(); v.el.scrollIntoView({ block: 'start' }); touched = v; counter(); } }, cv); if (i === now) go.setAttribute('aria-current', 'true');
+    const go = el('button', { className: 'go', ariaLabel: `Ir a la página ${i + 1}`, onclick: () => { d.close(); v.el.scrollIntoView({ block: 'start' }); touched = v; counter(); } }, cv); if (i === now && !picked) go.setAttribute('aria-current', 'true');
+    if (picked) return pickTile(v, i, go);
     const star = el('button', { className: 'icon', textContent: v.page.star ? '★' : '☆', ariaLabel: v.page.star ? 'Quitar marca' : 'Marcar página', onclick: () => { v.page = { ...v.page, star: v.page.star ? 0 : 1 }; save(v); star.textContent = v.page.star ? '★' : '☆'; } });
     return el('div', { className: 'tile' }, go, el('p', {}, star, el('span', { textContent: i + 1 }), el('button', { className: 'icon', ariaLabel: `Opciones de la página ${i + 1}`, innerHTML: '<svg><use href="#i-more"/></svg>', onclick: safe(async () => {
       const m = await menu(`Página ${i + 1}`, [['add', 'Añadir página después'], ['dup', 'Duplicar'], ...(views.length > 1 ? [['move', 'Mover a otra posición']] : []), ['png', 'Exportar como imagen'], ['del', 'Eliminar', 'danger']]);
       if (m === 'add') addPage(i + 1);
       if (m === 'dup') addPage(i + 1, { ...v.page, id: db.uid(), star: 0 });
       if (m === 'move') { const r = await sheet({ title: `Mover la página ${i + 1}`, body: [el('label', {}, `Nueva posición, de 1 a ${views.length}`, el('input', { name: 'n', type: 'number', min: 1, max: views.length, value: i + 1, inputMode: 'numeric', required: true }))], ok: 'Mover' }); if (r) movePage(i, r.n - 1); }
-      if (m === 'png') return pageImage(v);
+      if (m === 'png') { await flush(); return doExport(nb, [v.page.id], 'img'); }
       if (m === 'del') await delPage(v);
       if (m) await overview();
     }) })));
   });
   const all = el('button', { textContent: starred ? 'Ver todas' : 'Solo marcadas', onclick: () => { starred = !starred; overview(); } });
   const top = d.scrollTop;
-  d.replaceChildren(el('div', { className: 'bar' }, el('h2', { textContent: nb.name }), all, el('button', { className: 'main', textContent: 'Añadir página', onclick: () => { d.close(); addPage(views.length); } }), el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar', onclick: () => d.close() })),
+  if (picked) d.replaceChildren(pickBar(list.map(([v]) => v)), el('div', { className: 'tiles' }, ...tiles));
+  else d.replaceChildren(el('div', { className: 'bar' }, el('h2', { textContent: nb.name }), all, el('button', { className: 'main', textContent: 'Añadir página', onclick: () => { d.close(); addPage(views.length); } }), el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar', onclick: () => d.close() })),
     el('div', { className: 'tiles' }, ...(tiles.length ? tiles : [el('p', { textContent: 'Todavía no has marcado ninguna página. Toca la estrella de una para marcarla.' })])));
   if (d.open) d.scrollTop = top; else { d.showModal(); d.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' }); }
 }
@@ -1258,7 +1363,18 @@ async function thumb(v, cv) {
   if (v.page.pdf) await F.renderPdfPage(v.page.pdf, cv, k); else { c.setTransform(k, 0, 0, k, 0, 0); D.drawPaper(c, v.page); }
   c.setTransform(k, 0, 0, k, 0, 0); D.drawItems(c, v.page.items, await picsOf(v));
 }
-$('over').onclose = () => { thumbs?.disconnect(); $('over').replaceChildren(); };
+$('over').onclose = () => { thumbs?.disconnect(); picked = null; $('over').replaceChildren(); };
+function pickTile(v, i, go) {
+  const show = () => { const on = picked?.has(v.page.id); go.setAttribute('aria-pressed', !!on); n.textContent = on ? `✓ ${i + 1}` : i + 1; }, n = el('span');
+  go.ariaLabel = `Elegir la página ${i + 1}`; go.onclick = () => { const id = v.page.id; picked.has(id) ? picked.delete(id) : picked.add(id); show(); $('over').count(); }; show();
+  return el('div', { className: 'tile pick' }, go, el('p', {}, n));
+}
+function pickBar(list) {
+  const title = el('h2'), every = el('button', { onclick: () => { picked = new Set(picked.size < list.length ? list.map(v => v.page.id) : []); overview(); } });
+  const ok = el('button', { className: 'main', textContent: 'Exportar', onclick: safe(async () => { const ids = nb.pageIds.filter(i => picked.has(i)); $('over').close(); await flush(); await doExport(nb, ids, pickAs); }) });
+  const count = $('over').count = () => { title.textContent = picked.size ? `${picked.size} ${picked.size > 1 ? 'páginas elegidas' : 'página elegida'}` : 'Toca las páginas que quieras'; every.textContent = picked.size < list.length ? 'Todas' : 'Ninguna'; ok.disabled = !picked.size; };
+  count(); return el('div', { className: 'bar' }, title, every, ok, el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar', onclick: () => $('over').close() }));
+}
 $('page-no').onclick = safe(overview);
 
 // ---- Grabaciones ----
@@ -1299,19 +1415,21 @@ $('mic').onclick = once(async () => {
 $('more').onclick = safe(async () => {
   endEdit(); unselect();
   const v = here_(), no = views.indexOf(v) + 1;
-  const m = await menu(nb.name, [['all', 'Ver todas las páginas'], ['add', `Añadir página después de la ${no}`], ['star', v.page.star ? 'Quitar la marca de esta página' : 'Marcar esta página'], ...(v.page.pdf ? [] : [['paper', 'Cambiar el papel']]), ['pdf', 'Exportar a PDF'], ['png', 'Exportar esta página como imagen'], ['fit', 'Ajustar al ancho'],
-    ['fingers', fingers ? 'Dejar de escribir con el dedo' : 'Escribir también con el dedo'], ['clear', 'Borrar todo lo escrito en la página'], ['del', `Eliminar la página ${no}`]]);
+  const hand = ['fingers', fingers ? 'Dejar de escribir con el dedo' : 'Escribir también con el dedo'];
+  const m = await menu(nb.name, nb.board ? [['fit', 'Ver toda la pizarra'], ['paper', 'Cambiar el papel'], ['pdf', 'Exportar'], hand, ['clear', 'Borrar toda la pizarra']]
+    : [['all', 'Ver todas las páginas'], ['add', `Añadir página después de la ${no}`], ['star', v.page.star ? 'Quitar la marca de esta página' : 'Marcar esta página'], ...(v.page.pdf ? [] : [['paper', 'Cambiar el papel']]), ['pdf', 'Exportar'], ['fit', 'Ajustar al ancho'],
+      hand, ['clear', 'Borrar todo lo escrito en la página'], ['del', `Eliminar la página ${no}`]]);
   if (m === 'add') addPage(no);
   if (m === 'all') await overview();
   if (m === 'star') { v.page = { ...v.page, star: v.page.star ? 0 : 1 }; save(v); toast(v.page.star ? 'Página marcada. La verás con una estrella en la vista de páginas.' : 'Marca quitada.'); }
-  if (m === 'png') await pageImage(v);
-  if (m === 'clear' && v.page.items.length) { const was = v.page.items; setItems(v, []); commit(v, was); soon(v); toast('Página vacía. Puedes deshacerlo.'); }
-  if (m === 'pdf') { await flush(); await doExport(nb); }
-  if (m === 'fit') { const r = sc.getBoundingClientRect(); zoom(fit(), r.left + r.width / 2, r.top); }
+  if (m === 'clear' && v.page.items.length) { const was = v.page.items; setItems(v, []); commit(v, was); soon(v); toast(nb.board ? 'Pizarra vacía. Puedes deshacerlo.' : 'Página vacía. Puedes deshacerlo.'); }
+  if (m === 'pdf') { await flush(); await exportSheet(nb, v.page.id); }
+  if (m === 'fit' && nb.board) seeAll();
+  else if (m === 'fit') { const r = sc.getBoundingClientRect(); zoom(fit(), r.left + r.width / 2, r.top); }
   if (m === 'fingers') { fingers = !fingers; setPref('fingers', fingers); toast(fingers ? 'Ahora el dedo también escribe. Usa dos dedos para hacer zoom.' : 'El dedo vuelve a mover la página.'); }
   if (m === 'paper') {
-    const r = await sheet({ title: 'Papel', body: [choice('Dibujo', 'paper', D.PAPERS, v.page.paper), choice('Color', 'tint', D.TINTS, v.page.tint || ''), choice('Aplicar a', 'to', [['one', 'Esta página'], ['all', 'Todo el cuaderno']], 'one')], ok: 'Cambiar' });
-    if (r) for (const x of r.to === 'all' ? views : [v]) if (!x.page.pdf) { x.page = { ...x.page, paper: r.paper, tint: r.tint }; x.bgK = 0; dropHd(x); if (x.on) paint(x); save(x); }
+    const r = await sheet({ title: 'Papel', body: [choice('Dibujo', 'paper', nb.board ? BOARD : D.PAPERS, v.page.paper), choice('Color', 'tint', D.TINTS, v.page.tint || ''), ...(nb.board ? [] : [choice('Aplicar a', 'to', [['one', 'Esta página'], ['all', 'Todo el cuaderno']], 'one')])], ok: 'Cambiar' });
+    if (r) for (const x of r.to === 'all' ? views : [v]) if (!x.page.pdf) { x.page = { ...x.page, paper: r.paper, tint: r.tint }; x.bgK = 0; dropHd(x); if (nb.board) layout(); if (x.on) paint(x); save(x); }
   }
   if (m === 'del') await delPage(v);
 });

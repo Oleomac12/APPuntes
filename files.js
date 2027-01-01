@@ -106,8 +106,8 @@ export async function exportPdf(nb, onStep = () => {}) {
   const pages = new Map((await db.pagesOf(nb.id)).map(p => [p.id, p]));
   let done = 0;
   for (const pid of nb.pageIds) {
-    const pg = pages.get(pid);
-    if (!pg) continue;
+    const own = pages.get(pid); if (!own) continue;
+    const pg = own.inf ? D.crop(own) : own;
     let page, ctm = null;
     if (pg.pdf) {
       if (!srcs.has(pg.pdf.blob)) {

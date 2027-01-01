@@ -9,7 +9,7 @@ export const GUIDE = [
     ['Bolígrafo y subrayador', 'Cada uno recuerda su color y su grosor. Los porcentajes de la barra son la suavidad del trazo.'],
     ['Tipo de trazo', 'El último botón de la barra cambia entre trazo con presión, uniforme y discontinuo.'],
     ['Colores', 'Salen los últimos que has usado. El círculo de colores abre los pastel, los vivos y cualquier otro.'],
-    ['Goma', 'Borra trazos enteros o solo la parte que tocas, según «Trazo entero».'],
+    ['Goma', 'Su último botón cambia entre borrar el trazo entero, solo la parte que tocas o solo el subrayado.'],
     ['Goma rápida', 'Mantén el dedo en la goma mientras borras. Al soltarla vuelve lo que estuvieras usando.'],
     ['Texto', 'Toca la página para escribir con el teclado. Con «Mover» lo cambias de sitio. La N lo pone en negrita.'],
     ['Puntero láser', 'Señala sin escribir: el trazo desaparece solo.']]],
@@ -30,16 +30,18 @@ export const GUIDE = [
     ['Dos páginas', 'El botón del libro abierto muestra dos páginas juntas. Un trazo puede pasar de una a otra.'],
     ['Portadas', 'En los tres puntos de un cuaderno, «Personalizar portada»: color, dibujo, foto, icono y título.'],
     ['Páginas', 'Toca el número para verlas todas en pequeño. Ahí puedes marcarlas, moverlas, duplicarlas o eliminarlas.'],
+    ['Pizarra sin límite', 'Al crear un cuaderno, elígela en «Hoja». Crece sola hacia donde vayas. En los tres puntos, «Ver toda la pizarra» te enseña todo.'],
     ['Papel', 'Rayado, cuadriculado, puntos, Cornell, pentagrama, milimetrado o isométrico, en cuatro colores.'],
     ['Buscar', 'El buscador encuentra cuadernos por su nombre y por los textos escritos con el teclado. No lee la letra a mano.'],
     ['Favoritos y copias', 'En los tres puntos de un cuaderno puedes ponerlo el primero o duplicarlo.']]],
   ['Guardar', [
     ['Guardado', 'Todo se guarda solo, en este dispositivo, y funciona sin internet.'],
-    ['Exportar a PDF', 'En los tres puntos del cuaderno. Sale siempre con el fondo liso. También puedes sacar una página como imagen.'],
+    ['Exportar', 'En los tres puntos del cuaderno: en PDF o como imagen, todas las páginas, la que ves, las marcadas o las que elijas. Sale siempre con el fondo liso.'],
     ['Papelera', 'Los cuadernos y las páginas que eliminas se guardan ahí 30 días.'],
     ['Copia de seguridad', 'Guárdala en iCloud Drive. Al recuperarla no se borra nada de lo que tengas.']]]
 ];
 export const VERSIONS = [
+  [11, '1 de enero de 2027', ['Pizarra sin límite', 'La goma puede borrar solo el subrayador', 'Exportar solo las páginas que elijas, en PDF o como imágenes']],
   [10, '1 de enero de 2027', ['El zoom ya no salta a otro sitio', 'Al girar el iPad se respeta el zoom que tuvieras', 'Se quitan las formas perfectas; las que ya habías dibujado se conservan']],
   [9, '1 de enero de 2027', ['Una sola barra para los dos cuadernos', 'Tablas con el color y el grosor del bolígrafo', 'Colores pastel', 'Lazo para seleccionar, mover, copiar y pegar', 'Formas perfectas', 'Trazo uniforme y discontinuo', 'Cinta para estudiar y puntero láser', 'Vista de todas las páginas, con marcas', 'Papelera de 30 días', 'Grabar la clase', 'Papel Cornell, pentagrama, milimetrado e isométrico, y papel de color', 'Hojas horizontales', 'Buscar también en los textos', 'Favoritos y duplicar cuadernos', 'Exportar una página como imagen', 'Negrita', 'Todos los avisos llevan una imagen']],
   [8, '1 de enero de 2027', ['Ajustes, información e historial de versiones', 'Trazos largos lisos, sin marcas en los vértices, también en lo que ya estaba escrito', 'Menos cortes al escribir con la mano apoyada', 'Un trazo puede pasar de una página a la otra', 'Portadas personalizables', 'Pestañas para cambiar de cuaderno', 'Dos cuadernos a la vez', 'Cada cuaderno se abre por donde lo dejaste']],

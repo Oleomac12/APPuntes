@@ -101,7 +101,7 @@ body.split{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr) minmax(0,1fr);
 #tools .icon{width:48px;height:46px}
 #sizes button{width:44px;height:40px;min-height:0;flex:none;padding:0;display:grid;place-items:center;background:none}
 #sizes u{display:block;border-radius:50%;background:currentColor}
-#sizes .word{font-size:13px;line-height:1.15;height:46px;margin-top:4px}
+#sizes .word{width:52px;font-size:10.5px;line-height:1.2;letter-spacing:-.2px;height:46px;margin-top:4px}
 #smooths button{width:48px;height:38px;min-height:0;padding:0;background:none;font-size:15px}
 #colors button{width:44px;height:40px;min-height:0;flex:none;padding:0;background:none!important;display:grid;place-items:center;position:relative}
 #colors button::before{content:"";width:26px;height:26px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1.500px #ffffff70}
@@ -165,3 +165,5 @@ dialog button.danger{background:none;color:#ff9a8c}dialog .row button.danger{bac
 #toast.big{display:flex;align-items:center;gap:16px;padding:10px 20px 10px 10px;width:max-content}#toast .art{flex:none;width:150px;border-radius:8px}
 #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--up);color:#fff;padding:12px 18px;border-radius:12px;max-width:min(520px,calc(100vw - 32px));z-index:11;box-shadow:0 4px 20px #0008}
 @media(max-width:720px){#home{grid-template-columns:1fr;grid-template-rows:auto 1fr}aside{max-height:42vh;padding:14px}h1{font-size:26px;padding-bottom:6px}#backup{padding-top:10px}#status{font-size:0}}
+.board #two,.board #page-no,.board #add-page{display:none}#pages.board{padding:0;gap:0;align-items:flex-start}.board .page{box-shadow:none}
+.tile.pick .go[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:3px}.tile.pick p{justify-content:center;min-height:32px;align-items:center}

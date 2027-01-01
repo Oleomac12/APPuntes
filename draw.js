@@ -271,6 +271,12 @@ export function place(i, dx, dy, k = 1, ox = 0, oy = 0) {
   if (i.t === 't') n.size = r2(i.size * k); else n.h = r2(i.h * k);
   return n;
 }
+// Pizarra sin límite: para exportarla se recorta a lo que hay escrito. 14000 puntos es casi lo máximo que admite un PDF.
+export function crop(page) {
+  if (!page.items.length) return { ...page, w: A4[0], h: A4[1] };
+  const m = 24, [a, b, c, d] = boxOf(page.items), k = Math.min(1, 14000 / Math.max(c - a, d - b));
+  return { ...page, w: Math.ceil((c - a) * k + 2 * m), h: Math.ceil((d - b) * k + 2 * m), items: page.items.map(i => place(i, m - a, m - b, k, a, b)) };
+}
 // ¿Está dentro del lazo? Un trazo cuenta si lo está más de la mitad; lo demás, si lo está su centro.
 export function inLasso(i, loop) {
   const inside = (x, y) => { let c = false; for (let a = 0, b = loop.length - 2; a < loop.length; b = a, a += 2) if (loop[a + 1] > y !== loop[b + 1] > y && x < (loop[b] - loop[a]) * (y - loop[a + 1]) / (loop[b + 1] - loop[a + 1]) + loop[a]) c = !c; return c; };
