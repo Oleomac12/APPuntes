@@ -142,13 +142,7 @@ export async function exportPdf(nb, onStep = () => {}) {
         op(P.pushGraphicsState(), P.setGraphicsState(gs), P.drawObject(page.node.newXObject('HL', form)), P.popGraphicsState());
       } else {
         op(P.setStrokingRgbColor(...col), P.setLineCap(1), P.setLineJoin(1));
-        if (s.p.length === 3) op(P.setLineWidth(D.width(s, s.p[2])), P.moveTo(s.p[0], H - s.p[1]), P.lineTo(s.p[0], H - s.p[1]), P.stroke());
-        for (const g of D.segments(s)) {
-          const [ax, ay, x, y, bx, by, w] = g;
-          op(P.setLineWidth(w), P.moveTo(ax, H - ay));
-          if (w > 3) for (const [u, v] of D.bits(g)) op(P.lineTo(u, H - v), P.stroke(), P.moveTo(u, H - v)); else op(P.appendQuadraticCurve(x, H - y, bx, H - by));
-          op(w > 3 ? P.endPath() : P.stroke());
-        }
+        for (const [a, b, x, y, w] of D.pieces(s)) op(P.setLineWidth(w), P.moveTo(a, H - b), P.lineTo(x, H - y), P.stroke());
       }
     }
     for (const t of pg.items) if (t.t === 't') {

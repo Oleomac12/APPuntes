@@ -217,9 +217,9 @@ function layout() { for (const v of views) { v.el.style.width = Math.round(v.pag
 // La página entera se pinta con la definición de la pantalla mientras quepa en memoria.
 // Con más zoom queda de fondo una versión más ligera y encima va un recorte nítido de lo que se ve.
 const full = () => S * (devicePixelRatio || 1);
-const res = p => full() ** 2 * p.w * p.h <= 12e6 ? full() : Math.sqrt(5e6 / (p.w * p.h));
+const res = p => full() ** 2 * p.w * p.h <= 7e6 ? full() : Math.sqrt(3e6 / (p.w * p.h));
 function dropHd(v) { v.hdTick = (v.hdTick || 0) + 1; v.job?.cancel?.(); v.job = null; if (v.hd) { for (const c of [v.hd.bg, v.hd.ink]) c.width = 0; v.hd.el.remove(); v.hd = null; } }
-let hdT; const hdSoon = () => { clearTimeout(hdT); hdT = setTimeout(() => { if (draw || pinch) return hdSoon(); for (const v of views) if (v.on) sharpen(v).catch(fail); }, 70); };
+let hdT; const hdSoon = () => { clearTimeout(hdT); hdT = setTimeout(() => { if (draw || pinch) return hdSoon(); for (const v of views) if (v.on) sharpen(v).catch(fail); }, 110); };
 async function sharpen(v) {
   const k = full(), s = sc.getBoundingClientRect(), r = v.el.getBoundingClientRect(), W = r.width, H = r.height;
   const see = m => { const mx = s.width * m, my = s.height * m; return [Math.max(0, Math.floor(s.left - r.left - mx)), Math.max(0, Math.floor(s.top - r.top - my)), Math.min(W, Math.ceil(s.right - r.left + mx)), Math.min(H, Math.ceil(s.bottom - r.top + my))]; };
@@ -227,7 +227,7 @@ async function sharpen(v) {
   if (k <= res(v.page) * 1.01 || c <= a || d <= b) return dropHd(v);
   const o = v.hd;
   if (o && o.k === k && o.a <= a && o.b <= b && o.c >= c && o.d >= d) return;
-  const [x0, y0, x1, y1] = see(.15), dpr = k / S, t = v.hdTick = (v.hdTick || 0) + 1;
+  const [x0, y0, x1, y1] = see(.12), dpr = k / S, t = v.hdTick = (v.hdTick || 0) + 1;
   const hd = { k, a: x0, b: y0, c: x1, d: y1, x: x0 / S, y: y0 / S, el: el('div', { className: 'hd' }) };
   const make = () => el('canvas', { width: Math.round((x1 - x0) * dpr), height: Math.round((y1 - y0) * dpr) });
   hd.bg = make(); hd.ink = make(); hd.el.append(hd.bg, hd.ink);
@@ -238,16 +238,30 @@ async function sharpen(v) {
   else { const g = hd.bg.getContext('2d'); aim(g, hd); D.drawPaper(g, v.page); }
   const pics = await picsOf(v);
   if (t !== v.hdTick || !v.on) { hd.bg.width = hd.ink.width = 0; return; }
-  inkTo(hd.ink, hd, v, pics);
-  const was = v.hd; v.hd = hd; v.job = null; v.el.append(hd.el);
+  const was = v.hd;
+  if (was?.k === k && !queued.has(v) && !edit && was.a < x1 && was.c > x0 && was.b < y1 && was.d > y0) {
+    // Lo que ya se veía se copia; solo se dibuja la franja que acaba de aparecer.
+    hd.ink.getContext('2d').drawImage(was.ink, Math.round((was.a - x0) * dpr), Math.round((was.b - y0) * dpr));
+    const [l, u, rr, d2] = [Math.max(x0, was.a), Math.max(y0, was.b), Math.min(x1, was.c), Math.min(y1, was.d)];
+    for (const [p, q, m, n] of [[x0, y0, x1, u], [x0, d2, x1, y1], [x0, u, l, d2], [rr, u, x1, d2]])
+      if (m > p && n > q) inkTo(hd.ink, hd, v, pics, [p / S, q / S, m / S, n / S]);
+  } else inkTo(hd.ink, hd, v, pics);
+  v.hd = hd; v.job = null; v.el.append(hd.el);
   if (was) { was.el.remove(); was.bg.width = was.ink.width = 0; }
 }
 const aim = (g, { k, x = 0, y = 0 }) => g.setTransform(k, 0, 0, k, -x * k, -y * k);
 const picsOf = async v => v.page.items.some(i => i.t === 'i') ? D.loadImages(v.page.items) : new Map();
-function inkTo(cv, where, v, pics) {
-  const g = cv.getContext('2d');
-  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); aim(g, where);
-  D.drawItems(g, v.page.items, pics, edit?.v === v ? edit.item : null);
+// Con `area` ([x0, y0, x1, y1]) solo se repinta ese trozo.
+function inkTo(cv, where, v, pics, area) {
+  const g = cv.getContext('2d'), { k, x = 0, y = 0 } = where, full = [x, y, x + cv.width / k, y + cv.height / k];
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+  if (area) {
+    const X = Math.floor((area[0] - x) * k + 1e-4), Y = Math.floor((area[1] - y) * k + 1e-4), W = Math.ceil((area[2] - x) * k - 1e-4) - X, H = Math.ceil((area[3] - y) * k - 1e-4) - Y;
+    g.beginPath(); g.rect(X, Y, W, H); g.clip(); g.clearRect(X, Y, W, H); area = [X / k + x, Y / k + y, (X + W) / k + x, (Y + H) / k + y];
+  } else g.clearRect(0, 0, cv.width, cv.height);
+  aim(g, where);
+  D.drawItems(g, v.page.items, pics, edit?.v === v ? edit.item : null, area || full);
+  g.restore();
 }
 function unpaint(v) {
   v.tick++; v.bgK = 0;
@@ -258,7 +272,7 @@ function paint(v) {
   const k = res(v.page);
   if (v.bgK !== k) { v.bgK = k; paintBg(v, k).catch(e => { v.bgK = 0; fail(e); }); }
   hdSoon();
-  return paintInk(v);
+  if (!v.ink || v.inkK !== k) return paintInk(v); // mismo tamaño: lo pintado sigue sirviendo
 }
 async function paintBg(v, k) {
   const c = el('canvas', { width: Math.round(v.page.w * k), height: Math.round(v.page.h * k) }), t = ++v.tick;
@@ -271,22 +285,26 @@ async function paintBg(v, k) {
 async function paintInk(v) {
   const pics = await picsOf(v);
   if (!v.on) return;
-  if (v.hd) { inkTo(v.hd.ink, v.hd, v, pics); if (draw?.v === v) return; } // al borrar con zoom basta con el recorte
-  const k = res(v.page), w = Math.round(v.page.w * k), h = Math.round(v.page.h * k);
+  const area = v.area; v.area = null;
+  if (v.hd) inkTo(v.hd.ink, v.hd, v, pics, area);
+  const k = v.inkK = res(v.page), w = Math.round(v.page.w * k), h = Math.round(v.page.h * k);
   if (!v.ink) { v.ink = el('canvas'); v.bg ? v.bg.after(v.ink) : v.el.prepend(v.ink); }
-  if (v.ink.width !== w || v.ink.height !== h) { v.ink.width = w; v.ink.height = h; }
-  inkTo(v.ink, { k }, v, pics);
+  if (v.ink.width !== w || v.ink.height !== h) { v.ink.width = w; v.ink.height = h; return inkTo(v.ink, { k }, v, pics); }
+  inkTo(v.ink, { k }, v, pics, area);
 }
 const queued = new Set();
-function soon(v) { if (!queued.has(v)) { queued.add(v); requestAnimationFrame(() => { queued.delete(v); paintInk(v).catch(fail); }); } }
+function soon(v, area) {
+  // Se juntan las zonas pedidas antes del siguiente fotograma; sin zona, se repinta todo.
+  const a = v.area; v.area = !area ? null : !queued.has(v) ? area : a && [Math.min(a[0], area[0]), Math.min(a[1], area[1]), Math.max(a[2], area[2]), Math.max(a[3], area[3])];
+  if (!queued.has(v)) { queued.add(v); requestAnimationFrame(() => { queued.delete(v); paintInk(v).catch(fail); }); } }
 
-// Guardado: cada cambio va al disco enseguida; si falla, se reintenta y se avisa.
-const dirty = new Map(); let saving = null, retry;
+// Guardado: los cambios van al disco en cuanto paras un instante, y siempre al salir; si falla, se reintenta y se avisa.
+const dirty = new Map(); let saving = null, retry, saveT;
 function save(v) { dirty.set('p' + v.page.id, ['put', 'pages', v.page]); saveNb(); }
-function saveNb() { nb = { ...nb, updated: Date.now() }; dirty.set('n' + nb.id, ['put', 'notebooks', nb]); flush(); }
+function saveNb() { nb = { ...nb, updated: Date.now() }; dirty.set('n' + nb.id, ['put', 'notebooks', nb]); clearTimeout(saveT); saveT = setTimeout(flush, 350); }
 function flush() {
   return saving ??= (async () => {
-    clearTimeout(retry);
+    clearTimeout(retry); clearTimeout(saveT);
     while (dirty.size) {
       const batch = new Map(dirty); dirty.clear();
       $('status').textContent = 'Guardando…';
@@ -344,7 +362,7 @@ function restyle(p) {
 function change(h, p) { const n = { ...h.item, ...p }; setItems(h.v, h.v.page.items.map(i => i === h.item ? n : i)); h.item = n; }
 
 // ---- Lápiz, dedo y ratón ----
-const live = el('canvas'), keep = el('canvas'), sc = $('scroll');
+const live = el('canvas'), sc = $('scroll');
 const at = (v, e) => { const r = v.el.getBoundingClientRect(); return [(e.clientX - r.left) / S, (e.clientY - r.top) / S]; };
 const r2 = n => Math.round(n * 100) / 100;
 let penAt = 0, pinch = null;
@@ -362,12 +380,14 @@ sc.addEventListener('pointerdown', e => {
     draw.s = { t: 's', c: color[tool], w: size[tool], p: [] }; if (tool === 'hl') draw.s.hl = 1;
     const o = v.hd, k = o ? o.k : res(v.page);
     draw.raw = []; draw.ctx = live.getContext('2d');
-    live.width = o ? o.bg.width : Math.round(v.page.w * k); live.height = o ? o.bg.height : Math.round(v.page.h * k);
-    keep.width = live.width; keep.height = live.height; draw.kctx = keep.getContext('2d'); draw.fix = 0;
-    aim(draw.kctx, o || { k });
-    live.className = draw.s.hl ? 'live hl' : 'live'; live.style.cssText = o ? o.css : '';
+    // El lienzo se reutiliza entre trazos: crear uno nuevo en cada letra era lo más lento.
+    const w = o ? o.bg.width : Math.round(v.page.w * k), h = o ? o.bg.height : Math.round(v.page.h * k);
+    if (live.width !== w || live.height !== h) { live.width = w; live.height = h; }
+    const cls = draw.s.hl ? 'live hl' : 'live', css = o ? o.css : '';
+    if (live.className !== cls) live.className = cls;
+    if (live.at !== css) { live.at = css; live.style.cssText = css; }
     aim(draw.ctx, o || { k });
-    v.el.append(live);
+    if (live.parentNode !== v.el) v.el.append(live);
   }
   feed(e);
 });
@@ -375,13 +395,17 @@ function feed(e) {
   const d = draw, [x, y] = at(d.v, e);
   if (!d.s) {
     const r = size.er / 2, [lx, ly] = d.last || [x, y], n = Math.max(1, Math.ceil(Math.hypot(x - lx, y - ly) / Math.max(1.5, r)));
-    let items = d.v.page.items;
+    let items = d.v.page.items, area = null; const was = items;
     for (let q = 1; q <= n; q++) {
       const ex = lx + (x - lx) * q / n, ey = ly + (y - ly) * q / n;
       if (items.some(i => i.t === 's' && D.touches(i, ex, ey, r))) items = items.flatMap(i => i.t === 's' && D.touches(i, ex, ey, r) ? (wholeErase ? [] : D.cut(i, ex, ey, r)) : [i]);
     }
     d.last = [x, y];
-    if (items !== d.v.page.items) { setItems(d.v, items); soon(d.v); }
+    if (items !== was) {
+      const left = new Set(items);
+      for (const i of was) if (!left.has(i)) { const b = D.bounds(i); area = area ? [Math.min(area[0], b[0]), Math.min(area[1], b[1]), Math.max(area[2], b[2]), Math.max(area[3], b[3])] : b; }
+      setItems(d.v, items); soon(d.v, area);
+    }
     return;
   }
   const p = d.raw, n = p.length, last = e.type === 'pointerup';
@@ -392,24 +416,21 @@ function feed(e) {
 }
 // La suavidad es 50, 70 o 100; el alcance se mide en pantalla, así que con zoom se alisa igual lo que ves.
 const reach = () => 18 * (smooth / 100) ** 1.5 / S;
-// Mientras escribes solo cambia el final del trazo. Lo demás ya está fijo y se guarda en `keep`,
-// para no repintarlo entero en cada movimiento.
+// Solo se borra y se repinta la parte del trazo que ha cambiado: el alisado afecta nada más que al final.
 function showLive(d) {
-  const p = d.s.p = D.smoothStroke(d.raw, reach(), 1.5 / S), r = d.raw, n = r.length, N = p.length / 3, h = 1.5 / S, c = d.ctx;
-  let end = 0;
-  for (let i = Math.max(3, n - 6); i < n; i += 3) end += Math.hypot(r[i] - r[i - 3], r[i + 1] - r[i - 2]);
-  const fix = N * h > 9 * reach() + end ? Math.max(d.fix, N - Math.ceil((6 * reach() + end) / h) - 4) : d.fix;
-  if (d.box) { const [x, y, w, g] = d.box; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(x, y, w, g); c.drawImage(keep, x, y, w, g, x, y, w, g); c.restore(); }
-  const part = (a, b) => ({ ...d.s, p: p.slice(Math.max(0, a - 2) * 3, b * 3) });
-  if (fix > d.fix) { const s = part(d.fix, fix); D.drawStroke(d.kctx, s, true); D.drawStroke(c, s, true); d.fix = fix; }
-  const s = part(d.fix, N), t = c.getTransform(), m = d.s.w * .8 + 2;
-  D.drawStroke(c, s, true);
-  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-  for (let i = 0; i < s.p.length; i += 3) { x0 = Math.min(x0, s.p[i]); x1 = Math.max(x1, s.p[i]); y0 = Math.min(y0, s.p[i + 1]); y1 = Math.max(y1, s.p[i + 1]); }
-  const X = Math.max(0, Math.floor((x0 - m) * t.a + t.e)), Y = Math.max(0, Math.floor((y0 - m) * t.a + t.f));
-  const W = Math.min(live.width, Math.ceil((x1 + m) * t.a + t.e)) - X, H = Math.min(live.height, Math.ceil((y1 + m) * t.a + t.f)) - Y;
-  d.box = W > 0 && H > 0 ? [X, Y, W, H] : null;
+  const r = d.raw, n = r.length, σ = reach(), h = Math.max(1.5 / S, σ / 3.5), old = d.s.p, p = d.s.p = D.smoothStroke(r, σ, h);
+  let i = 0; // primer punto que ya no coincide con lo pintado
+  while (i < old.length && i < p.length && Math.abs(old[i] - p[i]) < .02) i++;
+  const from = Math.max(0, Math.floor(i / 3) - 3) * 3, m = d.s.w * .8 + 1.5, a = [1e9, 1e9, -1e9, -1e9];
+  for (const q of [old, p]) for (let j = from; j < q.length; j += 3) { a[0] = Math.min(a[0], q[j]); a[1] = Math.min(a[1], q[j + 1]); a[2] = Math.max(a[2], q[j]); a[3] = Math.max(a[3], q[j + 1]); }
+  if (a[0] > a[2]) return;
+  a[0] -= m; a[1] -= m; a[2] += m; a[3] += m;
+  d.all = d.all ? [Math.min(d.all[0], a[0]), Math.min(d.all[1], a[1]), Math.max(d.all[2], a[2]), Math.max(d.all[3], a[3])] : a;
+  const c = d.ctx, l = D.toLines(d.s);
+  c.save(); c.beginPath(); c.rect(a[0], a[1], a[2] - a[0], a[3] - a[1]); c.clip(); c.clearRect(a[0], a[1], a[2] - a[0], a[3] - a[1]);
+  D.drawStroke(c, { ...d.s, p: l, l: 1 }, true, a); c.restore();
 }
+function wipeLive(d) { if (d.all) { const [a, b, x, y] = d.all; d.ctx.clearRect(a - 1, b - 1, x - a + 2, y - b + 2); } }
 sc.addEventListener('pointermove', e => {
   if (e.pointerType === 'pen') penAt = Date.now();
   if (draw?.id !== e.pointerId) return;
@@ -419,14 +440,17 @@ sc.addEventListener('pointermove', e => {
 });
 function endDraw(cancel) {
   const d = draw; if (!d) return; draw = null;
-  live.remove(); keep.width = 0;
+  if (d.s) wipeLive(d);
   if (cancel) { setItems(d.v, d.before); soon(d.v); return; }
   if (d.s) {
-    d.s.p = D.smoothStroke(d.raw, reach(), 1.5 / S).map(r2);
+    d.s.p = D.smoothStroke(d.raw, reach(), Math.max(1.5 / S, reach() / 3.5));
+    d.s = { ...d.s, p: D.simplify(D.toLines(d.s)).map(r2), l: 1 };
     setItems(d.v, [...d.v.page.items, d.s]);
-    for (const c of [d.v.ink, d.v.hd?.ink]) if (c) D.drawStroke(c.getContext('2d'), d.s);
+    const put = (cv, where) => { const c = cv.getContext('2d'); aim(c, where); D.drawStroke(c, d.s); };
+    if (d.v.ink) put(d.v.ink, { k: d.v.inkK });
+    if (d.v.hd) put(d.v.hd.ink, d.v.hd);
     if (!d.v.ink) soon(d.v);
-  } else if (d.v.hd) soon(d.v);
+  }
   commit(d.v, d.before);
 }
 sc.addEventListener('pointerup', e => { if (draw?.id === e.pointerId) { feed(e); endDraw(); } });
@@ -606,7 +630,9 @@ document.addEventListener('keydown', e => {
 // ---- Páginas ----
 function here_() {
   const r = sc.getBoundingClientRect(), y = r.top + r.height * .4;
-  return [...views].sort((a, b) => gap(a.el.getBoundingClientRect(), y) - gap(b.el.getBoundingClientRect(), y))[0];
+  let best = views[0], d = Infinity;
+  for (const v of views) { const g = gap(v.el.getBoundingClientRect(), y); if (g < d) { d = g; best = v; } else if (g > d) break; }
+  return best;
 }
 function counter() { if (nb) $('page-no').textContent = `${views.indexOf(here_()) + 1} / ${views.length}`; }
 let cT; sc.addEventListener('scroll', () => { cT ??= setTimeout(() => { cT = null; counter(); }, 120); hdSoon(); }, { passive: true });

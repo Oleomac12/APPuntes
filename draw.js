@@ -53,43 +53,90 @@ export function* taper(ax, ay, x, y, bx, by, w0, w1) {
   }
 }
 // Parte una curva en rectas cortas.
-export function* bits([ax, ay, x, y, bx, by]) {
-  const n = Math.ceil(Math.max(Math.hypot(x - ax, y - ay), Math.hypot(bx - x, by - y)) / 1.2) || 1;
+export function* bits([ax, ay, x, y, bx, by], step = 1.2) {
+  const n = Math.ceil(Math.max(Math.hypot(x - ax, y - ay), Math.hypot(bx - x, by - y)) / step) || 1;
   for (let k = 1; k <= n; k++) { const t = k / n, u = 1 - t; yield [u * u * ax + 2 * u * t * x + t * t * bx, u * u * ay + 2 * u * t * y + t * t * by]; }
 }
 // Recorre un trazo como tramos rectos sueltos [x1, y1, x2, y2, grosor].
 // Cada tramo se pinta por separado, con las puntas redondas: en un solo camino grueso que gira
 // sobre sí mismo, el motor gráfico de Apple puede anular zonas solapadas y dejar huecos.
 export function* pieces(s) {
-  if (s.p.length === 3) return yield [s.p[0], s.p[1], s.p[0], s.p[1], width(s, s.p[2])];
-  for (const g of segments(s)) { let [x, y] = g; for (const [u, v] of bits(g)) { yield [x, y, u, v, g[6]]; x = u; y = v; } }
+  const p = s.l ? s.p : flat(s);
+  if (p.length === 3) return yield [p[0], p[1], p[0], p[1] + .01, width(s, p[2])];
+  for (let i = 3; i < p.length; i += 3) yield [p[i - 3], p[i - 2], p[i], p[i + 1], width(s, (p[i - 1] + p[i + 2]) / 2)];
 }
+// Quita los puntos que no cambian el dibujo (menos de 0,03 puntos de desvío, invisible aun con
+// el zoom máximo). Un trazo pasa de cientos de puntos a unos pocos: menos que pintar y que guardar.
+export function simplify(p, tol = .03, tp = .03) {
+  const n = p.length / 3; if (n < 3) return p;
+  const on = new Uint8Array(n), todo = [[0, n - 1]]; on[0] = on[n - 1] = 1;
+  while (todo.length) {
+    const [a, b] = todo.pop(), ax = p[a * 3], ay = p[a * 3 + 1], ap = p[a * 3 + 2], dx = p[b * 3] - ax, dy = p[b * 3 + 1] - ay, dp = p[b * 3 + 2] - ap, l = dx * dx + dy * dy;
+    let worst = 1, at = 0;
+    for (let i = a + 1; i < b; i++) {
+      const ex = p[i * 3] - ax, ey = p[i * 3 + 1] - ay, t = l ? Math.max(0, Math.min(1, (ex * dx + ey * dy) / l)) : 0;
+      const e = Math.max(Math.hypot(ex - t * dx, ey - t * dy) / tol, Math.abs(p[i * 3 + 2] - ap - t * dp) / tp);
+      if (e > worst) { worst = e; at = i; }
+    }
+    if (at) { on[at] = 1; todo.push([a, at], [at, b]); }
+  }
+  const o = []; for (let i = 0; i < n; i++) if (on[i]) o.push(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+  return o;
+}
+// Los trazos con `l` ya son líneas rectas entre puntos. Los de versiones anteriores eran curvas: se convierten una vez.
+const flats = new WeakMap(), boxes = new WeakMap();
+export function toLines(s) {
+  if (s.l || s.p.length < 9) return s.p;
+  const o = [s.p[0], s.p[1], s.p[2]], n = s.p.length / 3; let pr = s.p[2];
+  for (let k = 1; k < n; k++) {
+    const p = s.p, last = k === n - 1, ax = o[o.length - 3], ay = o[o.length - 2], x = p[k * 3 - 3], y = p[k * 3 - 2];
+    const bx = last ? p[k * 3] : (x + p[k * 3]) / 2, by = last ? p[k * 3 + 1] : (y + p[k * 3 + 1]) / 2, np = (p[k * 3 - 1] + p[k * 3 + 2]) / 2;
+    const q = [...bits([ax, ay, x, y, bx, by], .6)]; q.forEach(([u, v], j) => o.push(u, v, pr + (np - pr) * (j + 1) / q.length)); pr = np;
+  }
+  return o;
+}
+function flat(s) { let p = flats.get(s); if (!p) flats.set(s, p = simplify(toLines(s))); return p; }
+// Rectángulo que ocupa un trazo, [x0, y0, x1, y1].
+export function bounds(s) {
+  let b = boxes.get(s);
+  if (!b) {
+    b = [1e9, 1e9, -1e9, -1e9]; const m = s.w * .8 + 1;
+    for (let i = 0; i < s.p.length; i += 3) { const x = s.p[i], y = s.p[i + 1]; if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; }
+    b = [b[0] - m, b[1] - m, b[2] + m, b[3] + m]; boxes.set(s, b);
+  }
+  return b;
+}
+export const meet = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 const line = (c, a, b, x, y, w) => { c.lineWidth = w; c.beginPath(); c.moveTo(a, b); c.lineTo(x, y); c.stroke(); };
 let pad;
-export function drawStroke(c, s, solid) {
-  c.save(); c.lineCap = c.lineJoin = 'round'; c.strokeStyle = c.fillStyle = s.c;
-  if (s.p.length === 3 && !s.hl) { c.beginPath(); c.arc(s.p[0], s.p[1], width(s, s.p[2]) / 2, 0, 7); c.fill(); }
-  else if (!s.hl) for (const g of segments(s)) {
-    const [ax, ay, x, y, bx, by, w] = g;
-    if (w > 3) { let u = ax, v = ay; for (const [m, n] of bits(g)) { line(c, u, v, m, n, w); u = m; v = n; } }
-    else { c.lineWidth = w; c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo(x, y, bx, by); c.stroke(); }
-  } else if (solid) for (const [a, b, x, y, w] of pieces(s)) line(c, a, b, x, y + (a === x && b === y ? .01 : 0), w);
-  else {
+// solid: el marcador se pinta opaco (la capa en la que se escribe ya es transparente). area: pinta solo lo que cae dentro.
+export function drawStroke(c, s, solid, area) {
+  c.save(); c.lineCap = c.lineJoin = 'round'; c.strokeStyle = s.c;
+  if (!s.hl || solid) {
+    // Trazo fino: los tramos de grosor parecido van juntos. Grueso: por separado, para que no queden huecos.
+    let w = 0, ex, ey;
+    for (const [a, b, x, y, n] of pieces(s)) {
+      if (area) { const m = n / 2 + 1; if (Math.max(a, x) + m < area[0] || Math.min(a, x) - m > area[2] || Math.max(b, y) + m < area[1] || Math.min(b, y) - m > area[3]) continue; }
+      if (n > 3) { line(c, a, b, x, y, n); continue; }
+      if (!w || Math.abs(n - w) > .07 || a !== ex || b !== ey) { if (w) c.stroke(); w = n; c.lineWidth = n; c.beginPath(); c.moveTo(a, b); }
+      c.lineTo(x, y); ex = x; ey = y;
+    }
+    if (w) c.stroke();
+  } else {
     // El marcador se pinta opaco en un lienzo aparte y se pasa transparente de una vez: color uniforme.
-    const t = c.getTransform(), k = t.a, r = s.w / 2 + 2 / k;
-    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-    for (let i = 0; i < s.p.length; i += 3) { x0 = Math.min(x0, s.p[i]); x1 = Math.max(x1, s.p[i]); y0 = Math.min(y0, s.p[i + 1]); y1 = Math.max(y1, s.p[i + 1]); }
-    const X = Math.max(0, Math.floor((x0 - r) * k + t.e)), Y = Math.max(0, Math.floor((y0 - r) * k + t.f));
-    const W = Math.min(c.canvas.width, Math.ceil((x1 + r) * k + t.e)) - X, H = Math.min(c.canvas.height, Math.ceil((y1 + r) * k + t.f)) - Y;
+    const t = c.getTransform(), k = t.a, q = bounds(s), z = area ? [Math.max(q[0], area[0]), Math.max(q[1], area[1]), Math.min(q[2], area[2]), Math.min(q[3], area[3])] : q;
+    const X = Math.max(0, Math.floor(z[0] * k + t.e)), Y = Math.max(0, Math.floor(z[1] * k + t.f));
+    const W = Math.min(c.canvas.width, Math.ceil(z[2] * k + t.e)) - X, H = Math.min(c.canvas.height, Math.ceil(z[3] * k + t.f)) - Y;
     if (W > 0 && H > 0) {
       pad ??= document.createElement('canvas');
+      if (pad.width < W || pad.height < H) { pad.width = Math.max(pad.width, W); pad.height = Math.max(pad.height, H); }
       const g = pad.getContext('2d');
-      if (pad.width < W || pad.height < H || pad.width * pad.height > 4 * W * H + 1e6) { pad.width = W; pad.height = H; }
-      else { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); }
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
       g.setTransform(k, 0, 0, k, t.e - X, t.f - Y); g.lineCap = 'round'; g.strokeStyle = s.c;
-      for (const [a, b, x, y, w] of pieces(s)) line(g, a, b, x, y + (a === x && b === y ? .01 : 0), w);
+      for (const [a, b, x, y, w] of pieces(s)) line(g, a, b, x, y, w);
       c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = .35; c.globalCompositeOperation = 'multiply';
       c.drawImage(pad, 0, 0, W, H, X, Y, W, H);
+      if (pad.width * pad.height > 6e6) pad.width = pad.height = 0;
     }
   }
   c.restore();
@@ -178,13 +225,13 @@ export async function loadImages(items) {
   for (const i of items) if (i.t === 'i') m.set(i.blob, await image(i.blob));
   return m;
 }
-export function drawItems(c, items, pics, skip) {
+export function drawItems(c, items, pics, skip, area) {
   for (const i of items) if (i.t === 'i' && i !== skip) {
     const im = pics.get(i.blob);
     if (im) c.drawImage(im, i.x, i.y, i.w, i.h);
     else { c.fillStyle = '#e8ebf3'; c.fillRect(i.x, i.y, i.w, i.h); }
   }
-  for (const i of items) if (i.t === 's') drawStroke(c, i);
+  for (const i of items) if (i.t === 's' && (!area || meet(bounds(i), area))) drawStroke(c, i, false, area);
   for (const i of items) if (i.t === 't' && i !== skip) drawText(c, i);
 }
 
@@ -212,9 +259,9 @@ export function cut(s, x, y, r) {
   }
   const out = []; let cur = [];
   for (let i = 0; i < dense.length; i += 3) {
-    if ((dense[i] - x) ** 2 + (dense[i + 1] - y) ** 2 < R) { if (cur.length > 3) out.push({ ...s, p: cur }); cur = []; }
+    if ((dense[i] - x) ** 2 + (dense[i + 1] - y) ** 2 < R) { if (cur.length > 3) out.push({ ...s, p: s.l ? simplify(cur) : cur }); cur = []; }
     else cur.push(dense[i], dense[i + 1], dense[i + 2]);
   }
-  if (cur.length > 3) out.push({ ...s, p: cur });
+  if (cur.length > 3) out.push({ ...s, p: s.l ? simplify(cur) : cur });
   return out;
 }
