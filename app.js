@@ -191,8 +191,29 @@ let nb = null, views = [], S = 1, past = [], future = [], sel = null, edit = nul
 let tool = 'pen', fingers = pref('fingers', false), wholeErase = pref('whole', true), smooth = [100, 70, 50].find(x => pref('smooth2', 50) >= x) || 50;
 let two = pref('two', false), touched = null; // touched: última página usada, para saber cuál de las dos que se ven es la actual
 const size = { pen: 1.6, hl: 14, er: 8, text: 16, tab: 1.2, ...pref('size', {}) }, color = { pen: INKS[0], hl: MARKS[0], text: INKS[0], tab: INKS[0], ...pref('color', {}) };
-const SIZES = { pen: [.9, 1.6, 2.8, 5], hl: [8, 14, 22], er: [4, 8, 18], text: [12, 16, 22, 32], tab: [.7, 1.2, 2] };
+const SIZES = { pen: [.9, 1.6, 2.8, 5, 8], hl: [8, 14, 22, 32], er: [4, 8, 18], text: [12, 16, 22, 32], tab: [.7, 1.2, 2] };
 const TOOLS = [['pen', 'Bolígrafo'], ['hl', 'Subrayador'], ['er', 'Goma'], ['text', 'Texto con teclado'], ['sel', 'Mover imágenes, tablas y textos']];
+// Paleta: los últimos colores usados. Uno nuevo ocupa el sitio del que lleva más tiempo sin usarse; los demás no se mueven.
+// Los colores de serie solo rellenan los huecos mientras no haya bastantes usados.
+let pal = pref('pal', null);
+const palette = k => k === 'hl' ? 'hl' : 'ink', fresh = () => ({ ink: INKS.map((c, i) => ({ c, t: -i })), hl: MARKS.map((c, i) => ({ c, t: -i })) });
+function useColor(k, c, t = Date.now()) {
+  const l = (pal ??= fresh())[palette(k)], e = l.find(x => x.c === c);
+  if (e) e.t = t; else l[l.reduce((m, x, i) => x.t < l[m].t ? i : m, 0)] = { c, t };
+  setPref('pal', pal);
+}
+// La primera vez se sacan de lo que ya hay escrito, del cuaderno más reciente al más antiguo.
+async function seedColors() {
+  if (pal) return;
+  const nbs = (await db.all('notebooks')).sort((a, b) => b.updated - a.updated), pages = new Map((await db.all('pages')).map(p => [p.id, p])), seen = { ink: [], hl: [] };
+  const add = (k, c) => { const s = seen[palette(k)]; if (c && !s.includes(c)) s.push(c); };
+  for (const k of ['pen', 'hl', 'text']) if (pref('color', null)) add(k, color[k]);
+  for (const n of nbs) for (const id of [...n.pageIds].reverse()) for (const i of [...pages.get(id)?.items || []].reverse()) if (i.t === 's' || i.t === 't') add(i.hl ? 'hl' : 'pen', i.c);
+  const now = Date.now(), fill = (used, d) => [...used, ...d.filter(c => !used.includes(c))].slice(0, d.length).map((c, i) => ({ c, t: i < used.length ? now - i : -i }));
+  if (pal) return;
+  pal = { ink: fill(seen.ink, INKS), hl: fill(seen.hl, MARKS) }; setPref('pal', pal);
+  if (nb) drawTools();
+}
 const inking = () => tool === 'pen' || tool === 'hl' || tool === 'er';
 const view = id => views.find(v => v.page.id === id);
 
@@ -200,7 +221,7 @@ async function openBook(id) {
   const b = await db.get('notebooks', id), by = new Map((await db.pagesOf(id)).map(p => [p.id, p]));
   nb = { ...b, pageIds: b.pageIds.filter(i => by.has(i)) };
   past = []; future = []; sel = edit = draw = touched = null;
-  $('home').hidden = true; $('editor').hidden = false;
+  $('home').hidden = true; $('editor').hidden = false; $('editor').classList.remove('bare');
   $('nb-name').textContent = nb.name; $('status').textContent = ''; $('status').className = '';
   io?.disconnect();
   io = new IntersectionObserver(es => { for (const e of es) { const v = views.find(x => x.el === e.target); if (!v) continue; v.on = e.isIntersecting; v.on ? paint(v) : unpaint(v); } }, { root: $('scroll'), rootMargin: '60% 0px' });
@@ -347,7 +368,9 @@ $('redo').onclick = () => step(future, past, 'b');
 const kind = () => { const i = edit?.item || sel?.item; return i?.t === 't' ? 'text' : i?.t === 'g' && tool === 'sel' ? 'tab' : tool === 'sel' ? null : tool; };
 function drawTools() {
   const press = (b, on) => { b.setAttribute('aria-pressed', on); b.onpointerdown = e => e.preventDefault(); return b; };
-  $('tool-list').replaceChildren(...TOOLS.map(([t, label]) => press(el('button', { className: 'icon', ariaLabel: label, title: label, innerHTML: `<svg><use href="#i-${t}"/></svg>`, onclick: () => pick(t) }), t === tool)));
+  // Estos botones no se vuelven a crear: puede haber un dedo apoyado en uno.
+  if (!$('tool-list').firstChild) $('tool-list').append(...TOOLS.map(([t, label]) => { const b = el('button', { className: 'icon', ariaLabel: label, title: label, innerHTML: `<svg><use href="#i-${t}"/></svg>`, onclick: () => pick(t) }); b.dataset.t = t; return b; }));
+  for (const b of $('tool-list').children) press(b, b.dataset.t === tool);
   const k = kind(), it = edit?.item || sel?.item;
   $('sizes').replaceChildren(...(SIZES[k] || []).map((s, i) => {
     const u = el(k === 'text' ? 'span' : 'u');
@@ -355,8 +378,8 @@ function drawTools() {
     return press(el('button', { ariaLabel: `Tamaño ${i + 1}`, onclick: () => { size[k] = s; setPref('size', size); restyle({ size: s }); drawTools(); } }, u), s === (it?.size || size[k]));
   }));
   if (k === 'er') $('sizes').append(press(el('button', { textContent: 'Trazo entero', className: 'word', onclick: () => { wholeErase = !wholeErase; setPref('whole', wholeErase); drawTools(); } }), wholeErase));
-  const list = k === 'hl' ? MARKS : k === 'pen' || k === 'text' || k === 'tab' ? INKS : [], now = it?.c || color[k];
-  const setC = c => { color[k] = c; setPref('color', color); restyle({ c }); drawTools(); };
+  const list = k && k !== 'er' ? (pal || fresh())[palette(k)].map(x => x.c) : [], now = it?.c || color[k];
+  const setC = c => { color[k] = c; useColor(k, c); setPref('color', color); restyle({ c }); drawTools(); };
   $('colors').replaceChildren(...list.map(c => { const b = press(el('button', { ariaLabel: 'Color ' + c, onclick: () => setC(c) }), c === now); b.style.setProperty('--c', c); return b; }));
   if (list.length) { const l = el('label', { ariaLabel: 'Otro color' }, el('input', { type: 'color', value: now, onchange: e => setC(e.target.value) })); l.setAttribute('aria-pressed', !list.includes(now)); $('colors').append(l); }
   $('smooths').replaceChildren(...(k === 'pen' || k === 'hl' ? [50, 70, 100] : []).map(n => press(el('button', { textContent: n + '%', ariaLabel: `Suavidad ${n} %`, onclick: () => { smooth = n; setPref('smooth2', n); drawTools(); } }), n === smooth)));
@@ -366,15 +389,19 @@ function drawTools() {
 // Con el lápiz o la palma apoyados en la pantalla, Safari no envía el «clic» de un segundo dedo.
 // Por eso la barra responde al levantar el dedo y descarta el clic que pueda llegar después.
 // Imagen, pegar y «Otro color» necesitan el clic de verdad.
-let tapAt = 0;
+let tapAt = 0, erasedAt = 0;
 $('tools').addEventListener('pointerdown', e => {
   const b = e.target.closest('button');
   if (!b || e.pointerType === 'mouse' || b.id === 'add-img' || b.id === 'paste') return;
+  // Goma rápida: mientras se mantiene apretada borra, y al soltarla vuelve lo que hubiera. Con un toque corto se queda puesta.
+  const back = b.dataset.t === 'er' && tool !== 'er' ? tool : null, t0 = Date.now();
+  if (back) pick('er');
   const off = () => { removeEventListener('pointerup', up, true); removeEventListener('pointercancel', no, true); };
-  const no = u => { if (u.pointerId === e.pointerId) off(); };
+  const release = () => { tapAt = Date.now(); if (tool === 'er' && (tapAt - t0 > 400 || erasedAt > t0)) pick(back); };
+  const no = u => { if (u.pointerId === e.pointerId) { off(); if (back) release(); } };
   const up = u => {
     if (u.pointerId !== e.pointerId) return;
-    off(); if (Math.hypot(u.clientX - e.clientX, u.clientY - e.clientY) > 24) return;
+    off(); if (back) return release(); if (Math.hypot(u.clientX - e.clientX, u.clientY - e.clientY) > 24) return;
     tapAt = Date.now(); b.click();
   };
   addEventListener('pointerup', up, true); addEventListener('pointercancel', no, true);
@@ -403,7 +430,7 @@ sc.addEventListener('pointerdown', e => {
   if (e.pointerType === 'touch' && (!fingers || Date.now() - penAt < 800)) return;
   e.preventDefault(); unselect();
   try { sc.setPointerCapture(e.pointerId); } catch {}
-  const before = v.page.items;
+  const before = v.page.items; if (tool === 'er') erasedAt = Date.now();
   draw = { id: e.pointerId, v, before, type: e.pointerType };
   if (tool !== 'er') {
     draw.s = { t: 's', c: color[tool], w: size[tool], p: [] }; if (tool === 'hl') draw.s.hl = 1;
@@ -489,6 +516,41 @@ sc.addEventListener('pointercancel', e => { if (draw?.id === e.pointerId) endDra
 // Mientras escribes, los toques de la palma tampoco mueven nada.
 const mid = t => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2, d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) });
 // Solo cuentan los dedos que están sobre las páginas, no los de la barra de la izquierda.
+// Gestos: dos toques seguidos con dos dedos deshacen; un toque con cuatro dedos oculta o muestra la interfaz.
+let tap = null, twoAt = 0;
+const ed = $('editor'), opt = { capture: true, passive: true };
+ed.addEventListener('touchstart', e => {
+  if (!tap || e.touches.length === e.changedTouches.length) tap = { t: Date.now(), n: 0, moved: false, bad: false, at: new Map() };
+  for (const t of e.changedTouches) { tap.at.set(t.identifier, [t.clientX, t.clientY]); if (!sc.contains(t.target)) tap.out = true; }
+  tap.n = Math.max(tap.n, e.touches.length);
+  if (stylus(e) || draw?.type === 'pen' || Date.now() - penAt < 500) tap.bad = true;
+}, opt);
+ed.addEventListener('touchmove', e => {
+  if (tap) for (const t of e.changedTouches) { const a = tap.at.get(t.identifier); if (a && Math.hypot(t.clientX - a[0], t.clientY - a[1]) > 12) tap.moved = true; }
+}, opt);
+ed.addEventListener('touchend', e => {
+  if (!tap || e.touches.length) return;
+  const g = tap, now = Date.now(); tap = null;
+  const good = !g.bad && !g.moved && now - g.t < (g.n === 4 ? 600 : 350);
+  if (good && g.n === 4) { twoAt = 0; return bare(); }
+  if (!good || g.n !== 2 || g.out) { twoAt = 0; return; }
+  if (now - twoAt < 500) { twoAt = 0; if (draw) endDraw(true); step(past, future, 'a'); } else twoAt = now;
+}, opt);
+ed.addEventListener('touchcancel', () => { tap = null; twoAt = 0; }, opt);
+// Quita o pone las barras sin perder el sitio por el que ibas. Si la página estaba ajustada al ancho, se vuelve a ajustar.
+function bare() {
+  if (!nb) return;
+  const spot = () => { const s = sc.getBoundingClientRect(); return [s.left + s.width / 2, s.top]; };
+  const fitted = Math.abs(S - fit()) < .01, v = here_(), [x, y] = spot(), r = v.el.getBoundingClientRect(), px = (x - r.left) / S, py = (y - r.top) / S;
+  const on = ed.classList.toggle('bare');
+  if (fitted) S = fit();
+  layout();
+  const q = v.el.getBoundingClientRect(), [X, Y] = spot();
+  sc.scrollLeft += q.left + px * S - X; sc.scrollTop += q.top + py * S - Y;
+  for (const o of views) if (o.on) paint(o);
+  if (edit) placeArea(); placeSel(); counter();
+  if (on) toast('Toca con cuatro dedos para volver a ver la interfaz.', 2500); else $('toast').hidden = true;
+}
 const onPages = e => [...e.touches].filter(t => sc.contains(t.target));
 const stylus = e => [...e.changedTouches].some(t => t.touchType === 'stylus');
 sc.addEventListener('touchstart', e => {
@@ -508,12 +570,15 @@ sc.addEventListener('touchmove', e => {
   if (!pinch || ts.length < 2) return;
   if (e.cancelable) e.preventDefault();
   const m = mid(ts);
+  if (tap && !tap.moved) return; // todavía puede ser un toque y no un zoom
+  if (!pinch.go) { const r = $('pages').getBoundingClientRect(); pinch = { ...m, k: 1, mx: m.x, my: m.y, ox: m.x - r.left, oy: m.y - r.top, go: true }; }
   pinch.k = Math.max(.4 / S, Math.min(6 / S, m.d / pinch.d)); pinch.mx = m.x; pinch.my = m.y;
   $('pages').style.transform = `translate(${m.x - pinch.x + pinch.ox * (1 - pinch.k)}px,${m.y - pinch.y + pinch.oy * (1 - pinch.k)}px) scale(${pinch.k})`;
 }, { passive: false });
 const unpinch = e => {
   if (!pinch || onPages(e).length > 1) return;
   const p = pinch; pinch = null; $('pages').style.transform = '';
+  if (!p.go) return;
   zoom(S * p.k, p.x, p.y, p.mx, p.my);
 };
 sc.addEventListener('touchend', unpinch); sc.addEventListener('touchcancel', unpinch);
@@ -787,4 +852,4 @@ if ('serviceWorker' in navigator) {
 }
 $('update').onclick = () => location.reload();
 navigator.storage?.persist?.().catch(() => {});
-safe(async () => { await home(); await db.sweep(); })();
+safe(async () => { await home(); await seedColors(); await db.sweep(); })();

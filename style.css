@@ -55,6 +55,8 @@ nav small{font-size:14px;color:var(--dim)}
 #status{flex:1;font-size:14px;color:var(--dim);padding:0 10px;white-space:nowrap}#status.bad{color:var(--warn);font-weight:700}
 #page-no{background:none;padding:0 8px;white-space:nowrap;font-variant-numeric:tabular-nums}
 #two[aria-pressed=true],#tools [aria-pressed=true]{background:var(--accent);color:var(--on)}
+#editor.bare header,.bare #tools{display:none}body:has(.bare:not([hidden])) #edge{background:var(--bg)}
+#tool-list button{touch-action:none}
 #desk{flex:1;min-height:0;display:flex}
 /* La barra ocupa siempre el mismo ancho y las herramientas quedan centradas: nada se mueve al cambiar de una a otra. */
 #tools{flex:none;width:124px;padding:8px 0 max(8px,env(safe-area-inset-bottom)) 8px;display:flex;overflow-y:auto;scrollbar-width:none}
