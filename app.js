@@ -188,7 +188,7 @@ $('f-bak').onchange = safe(async () => {
 
 // ---- Editor ----
 let nb = null, views = [], S = 1, past = [], future = [], sel = null, edit = null, draw = null, io = null;
-let tool = 'pen', fingers = pref('fingers', false), wholeErase = pref('whole', true), smooth = pref('smooth', 40);
+let tool = 'pen', fingers = pref('fingers', false), wholeErase = pref('whole', true), smooth = pref('smooth2', 50);
 const size = pref('size', { pen: 1.6, hl: 14, er: 8, text: 16 }), color = pref('color', { pen: INKS[0], hl: MARKS[0], text: INKS[0] });
 const SIZES = { pen: [.9, 1.6, 2.8, 5], hl: [8, 14, 22], er: [4, 8, 18], text: [12, 16, 22, 32] };
 const TOOLS = [['pen', 'Bolígrafo'], ['hl', 'Subrayador'], ['er', 'Goma'], ['text', 'Texto con teclado'], ['sel', 'Mover imágenes y textos']];
@@ -212,17 +212,52 @@ async function openBook(id) {
 const addBtn = el('button', { id: 'add-page', textContent: 'Añadir página', onclick: safe(() => addPage(views.length)) });
 const mk = page => ({ page, el: el('div', { className: 'page' }), on: false, tick: 0 });
 const fit = () => Math.min(1.7, ($('scroll').clientWidth - 32) / Math.max(...views.map(v => v.page.w), 100));
-function layout() { for (const v of views) { v.el.style.width = v.page.w * S + 'px'; v.el.style.height = v.page.h * S + 'px'; } }
-// Resolución del lienzo, con tope para no agotar la memoria del iPad.
-const res = p => Math.min(S * (devicePixelRatio || 1), Math.sqrt(8e6 / (p.w * p.h)));
+// Medidas enteras en pantalla: así los píxeles del lienzo caen justo sobre los del iPad.
+function layout() { for (const v of views) { v.el.style.width = Math.round(v.page.w * S) + 'px'; v.el.style.height = Math.round(v.page.h * S) + 'px'; } }
+// La página entera se pinta con la definición de la pantalla mientras quepa en memoria.
+// Con más zoom queda de fondo una versión más ligera y encima va un recorte nítido de lo que se ve.
+const full = () => S * (devicePixelRatio || 1);
+const res = p => full() ** 2 * p.w * p.h <= 12e6 ? full() : Math.sqrt(5e6 / (p.w * p.h));
+function dropHd(v) { v.hdTick = (v.hdTick || 0) + 1; v.job?.cancel?.(); v.job = null; if (v.hd) { for (const c of [v.hd.bg, v.hd.ink]) c.width = 0; v.hd.el.remove(); v.hd = null; } }
+let hdT; const hdSoon = () => { clearTimeout(hdT); hdT = setTimeout(() => { if (draw || pinch) return hdSoon(); for (const v of views) if (v.on) sharpen(v).catch(fail); }, 70); };
+async function sharpen(v) {
+  const k = full(), s = sc.getBoundingClientRect(), r = v.el.getBoundingClientRect(), W = r.width, H = r.height;
+  const see = m => { const mx = s.width * m, my = s.height * m; return [Math.max(0, Math.floor(s.left - r.left - mx)), Math.max(0, Math.floor(s.top - r.top - my)), Math.min(W, Math.ceil(s.right - r.left + mx)), Math.min(H, Math.ceil(s.bottom - r.top + my))]; };
+  const [a, b, c, d] = see(0);
+  if (k <= res(v.page) * 1.01 || c <= a || d <= b) return dropHd(v);
+  const o = v.hd;
+  if (o && o.k === k && o.a <= a && o.b <= b && o.c >= c && o.d >= d) return;
+  const [x0, y0, x1, y1] = see(.15), dpr = k / S, t = v.hdTick = (v.hdTick || 0) + 1;
+  const hd = { k, a: x0, b: y0, c: x1, d: y1, x: x0 / S, y: y0 / S, el: el('div', { className: 'hd' }) };
+  const make = () => el('canvas', { width: Math.round((x1 - x0) * dpr), height: Math.round((y1 - y0) * dpr) });
+  hd.bg = make(); hd.ink = make(); hd.el.append(hd.bg, hd.ink);
+  hd.css = `left:${x0 / W * 100}%;top:${y0 / H * 100}%;width:${(x1 - x0) / W * 100}%;height:${(y1 - y0) / H * 100}%`;
+  hd.el.style.cssText = hd.css;
+  v.job?.cancel?.(); v.job = null;
+  if (v.page.pdf) { if (!await F.renderPdfPage(v.page.pdf, hd.bg, k, hd.x, hd.y, j => { if (t === v.hdTick) v.job = j; else j.cancel(); })) return; }
+  else { const g = hd.bg.getContext('2d'); aim(g, hd); D.drawPaper(g, v.page); }
+  const pics = await picsOf(v);
+  if (t !== v.hdTick || !v.on) { hd.bg.width = hd.ink.width = 0; return; }
+  inkTo(hd.ink, hd, v, pics);
+  const was = v.hd; v.hd = hd; v.job = null; v.el.append(hd.el);
+  if (was) { was.el.remove(); was.bg.width = was.ink.width = 0; }
+}
+const aim = (g, { k, x = 0, y = 0 }) => g.setTransform(k, 0, 0, k, -x * k, -y * k);
+const picsOf = async v => v.page.items.some(i => i.t === 'i') ? D.loadImages(v.page.items) : new Map();
+function inkTo(cv, where, v, pics) {
+  const g = cv.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); aim(g, where);
+  D.drawItems(g, v.page.items, pics, edit?.v === v ? edit.item : null);
+}
 function unpaint(v) {
   v.tick++; v.bgK = 0;
   for (const c of [v.bg, v.ink]) if (c) { c.width = c.height = 0; c.remove(); }
-  v.bg = v.ink = null;
+  v.bg = v.ink = null; dropHd(v);
 }
 function paint(v) {
   const k = res(v.page);
   if (v.bgK !== k) { v.bgK = k; paintBg(v, k).catch(e => { v.bgK = 0; fail(e); }); }
+  hdSoon();
   return paintInk(v);
 }
 async function paintBg(v, k) {
@@ -231,18 +266,16 @@ async function paintBg(v, k) {
   else { const x = c.getContext('2d'); x.scale(k, k); D.drawPaper(x, v.page); }
   if (t !== v.tick || !v.on) { c.width = 0; return; }
   if (v.bg) { v.bg.replaceWith(c); v.bg.width = 0; } else v.el.prepend(c);
-  v.bg = c;
+  c.className = 'bg'; v.bg = c;
 }
 async function paintInk(v) {
-  const hasPics = v.page.items.some(i => i.t === 'i');
-  const pics = hasPics ? await D.loadImages(v.page.items) : new Map();
+  const pics = await picsOf(v);
   if (!v.on) return;
+  if (v.hd) { inkTo(v.hd.ink, v.hd, v, pics); if (draw?.v === v) return; } // al borrar con zoom basta con el recorte
   const k = res(v.page), w = Math.round(v.page.w * k), h = Math.round(v.page.h * k);
   if (!v.ink) { v.ink = el('canvas'); v.bg ? v.bg.after(v.ink) : v.el.prepend(v.ink); }
   if (v.ink.width !== w || v.ink.height !== h) { v.ink.width = w; v.ink.height = h; }
-  const c = v.ink.getContext('2d');
-  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h); c.scale(k, k);
-  D.drawItems(c, v.page.items, pics, edit?.v === v ? edit.item : null);
+  inkTo(v.ink, { k }, v, pics);
 }
 const queued = new Set();
 function soon(v) { if (!queued.has(v)) { queued.add(v); requestAnimationFrame(() => { queued.delete(v); paintInk(v).catch(fail); }); } }
@@ -309,7 +342,7 @@ $('smooth-btn').onclick = () => showSmooth($('smooth-box').hidden);
 $('smooth-close').onclick = () => showSmooth(false);
 const smoothText = () => { $('smooth-val').textContent = smooth ? smooth + ' %' : 'Desactivada'; };
 $('smooth').value = smooth; smoothText();
-$('smooth').oninput = () => { smooth = +$('smooth').value; setPref('smooth', smooth); smoothText(); };
+$('smooth').oninput = () => { smooth = +$('smooth').value; setPref('smooth2', smooth); smoothText(); };
 function pick(t) { endEdit(); unselect(); tool = t; drawTools(); }
 function restyle(p) {
   if (edit) { change(edit, p); placeArea(); queueText(); }
@@ -334,10 +367,11 @@ sc.addEventListener('pointerdown', e => {
   draw = { id: e.pointerId, v, before, type: e.pointerType };
   if (tool !== 'er') {
     draw.s = { t: 's', c: color[tool], w: size[tool], p: [] }; if (tool === 'hl') draw.s.hl = 1;
-    const k = res(v.page), w = Math.round(v.page.w * k), h = Math.round(v.page.h * k);
-    live.width = w; live.height = h;
-    draw.ctx = live.getContext('2d'); draw.ctx.scale(k, k);
-    draw.ctx.lineCap = 'round'; draw.ctx.strokeStyle = draw.s.c; draw.k = k;
+    const o = v.hd, k = o ? o.k : res(v.page);
+    draw.raw = []; draw.ctx = live.getContext('2d');
+    live.width = o ? o.bg.width : Math.round(v.page.w * k); live.height = o ? o.bg.height : Math.round(v.page.h * k);
+    live.className = 'live'; live.style.cssText = o ? o.css : '';
+    aim(draw.ctx, o || { k });
     v.el.append(live);
   }
   feed(e);
@@ -355,52 +389,36 @@ function feed(e) {
     if (items !== d.v.page.items) { setItems(d.v, items); soon(d.v); }
     return;
   }
-  steady(d, x, y, e.pointerType === 'mouse' ? .5 : e.pressure || (d.raw ? d.raw[2] : .3), e.timeStamp);
+  const p = d.raw, n = p.length, last = e.type === 'pointerup';
+  let pr = e.pointerType === 'mouse' ? .5 : e.pressure || (n ? p[n - 1] : .3);
+  if (n) { if (Math.hypot(x - p[n - 3], y - p[n - 2]) * S < (last ? .1 : .4)) return; pr = p[n - 1] * .6 + pr * .4; }
+  p.push(x, y, pr);
+  if (!n) showLive(d);
 }
-// Suaviza el pulso: la tinta persigue a la punta con un pequeño retraso, mayor cuanto más alta es la suavidad.
-function steady(d, x, y, pr, time) {
-  if (!d.raw) { d.f = [x, y, x, y, pr]; d.time = time; d.raw = [x, y, pr]; return ink(d, x, y, pr); }
-  const dt = Math.max(2, Math.min(40, time - d.time || 0)), f = d.f, k = smooth ? 1 - Math.exp(-dt / (smooth * .35)) : 1;
-  d.time = time; d.raw = [x, y, pr];
-  f[0] += (x - f[0]) * k; f[1] += (y - f[1]) * k;
-  f[2] += (f[0] - f[2]) * k; f[3] += (f[1] - f[3]) * k;
-  f[4] += (pr - f[4]) * (1 - Math.exp(-dt / 30));
-  ink(d, f[2], f[3], f[4]);
-}
-// Al levantar el lápiz, la tinta llega hasta donde estaba la punta.
-function settle(d) {
-  const [x, y, pr] = d.raw;
-  for (let i = 0; i < 60 && Math.hypot(x - d.f[2], y - d.f[3]) > .3; i++) steady(d, x, y, pr, d.time + 8);
-  if (d.s.p.length > 3 || Math.hypot(x - d.s.p[0], y - d.s.p[1]) > .4) ink(d, x, y, d.f[4], .05);
-}
-function ink(d, x, y, pr, min = .5) {
-  const p = d.s.p, n = p.length;
-  if (n && Math.hypot(x - p[n - 3], y - p[n - 2]) < min) return;
-  p.push(r2(x), r2(y), r2(pr));
-  if (d.s.hl) { d.ctx.clearRect(0, 0, d.v.page.w, d.v.page.h); D.drawStroke(d.ctx, d.s); }
-  else if (!n) D.drawStroke(d.ctx, d.s);
-  else {
-    const mx = (p[n - 3] + p[n]) / 2, my = (p[n - 2] + p[n + 1]) / 2, [ax, ay] = d.mid || [p[0], p[1]];
-    const w0 = d.w ?? D.width(d.s, p[2]), w1 = D.width(d.s, (p[n - 1] + p[n + 2]) / 2);
-    for (const g of D.taper(ax, ay, p[n - 3], p[n - 2], mx, my, w0, w1)) D.drawSeg(d.ctx, g);
-    d.mid = [mx, my]; d.w = w1;
-  }
+// La barra va de 0 a 100; el alcance se mide en pantalla, así que con zoom se alisa igual lo que ves.
+const reach = () => 18 * (smooth / 100) ** 1.5 / S;
+function showLive(d) {
+  d.s.p = D.smoothStroke(d.raw, reach(), 1.5 / S);
+  const c = d.ctx; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, live.width, live.height); c.restore();
+  D.drawStroke(c, d.s);
 }
 sc.addEventListener('pointermove', e => {
   if (e.pointerType === 'pen') penAt = Date.now();
   if (draw?.id !== e.pointerId) return;
   const all = e.getCoalescedEvents?.() || [];
   for (const q of all.length ? all : [e]) feed(q);
+  if (draw.s) showLive(draw);
 });
 function endDraw(cancel) {
   const d = draw; if (!d) return; draw = null;
   live.remove();
   if (cancel) { setItems(d.v, d.before); soon(d.v); return; }
   if (d.s) {
-    settle(d);
+    d.s.p = D.smoothStroke(d.raw, reach(), 1.5 / S).map(r2);
     setItems(d.v, [...d.v.page.items, d.s]);
-    if (d.v.ink && d.v.ink.width === live.width) D.drawStroke(d.v.ink.getContext('2d'), d.s); else soon(d.v);
-  }
+    for (const c of [d.v.ink, d.v.hd?.ink]) if (c) D.drawStroke(c.getContext('2d'), d.s);
+    if (!d.v.ink) soon(d.v);
+  } else if (d.v.hd) soon(d.v);
   commit(d.v, d.before);
 }
 sc.addEventListener('pointerup', e => { if (draw?.id === e.pointerId) { feed(e); endDraw(); } });
@@ -425,7 +443,7 @@ sc.addEventListener('touchmove', e => {
   if (!pinch || e.touches.length < 2) return;
   if (e.cancelable) e.preventDefault();
   const m = mid(e.touches);
-  pinch.k = Math.max(.4 / S, Math.min(5 / S, m.d / pinch.d)); pinch.mx = m.x; pinch.my = m.y;
+  pinch.k = Math.max(.4 / S, Math.min(6 / S, m.d / pinch.d)); pinch.mx = m.x; pinch.my = m.y;
   $('pages').style.transform = `translate(${m.x - pinch.x + pinch.ox * (1 - pinch.k)}px,${m.y - pinch.y + pinch.oy * (1 - pinch.k)}px) scale(${pinch.k})`;
 }, { passive: false });
 const unpinch = e => {
@@ -438,14 +456,14 @@ for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, 
 
 // Cambia el zoom dejando bajo (tx,ty) el punto que estaba en (fx,fy).
 function zoom(ns, fx, fy, tx = fx, ty = fy) {
-  ns = Math.max(.4, Math.min(5, ns)); endEdit();
+  ns = Math.max(.4, Math.min(6, ns)); endEdit();
   const near = views.map(v => [v, v.el.getBoundingClientRect()]).sort((a, b) => gap(a[1], fy) - gap(b[1], fy))[0];
   const [v, r] = near, px = (fx - r.left) / S, py = (fy - r.top) / S;
   S = ns; layout();
   const q = v.el.getBoundingClientRect();
   sc.scrollLeft += q.left + px * S - tx; sc.scrollTop += q.top + py * S - ty;
   for (const x of views) if (x.on) paint(x);
-  placeSel(); counter();
+  hdSoon(); placeSel(); counter();
 }
 const gap = (r, y) => y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
 const center = k => { const r = sc.getBoundingClientRect(); zoom(S * k, r.left + r.width / 2, r.top + r.height / 2); };
@@ -570,7 +588,7 @@ function here_() {
   return [...views].sort((a, b) => gap(a.el.getBoundingClientRect(), y) - gap(b.el.getBoundingClientRect(), y))[0];
 }
 function counter() { if (nb) $('page-no').textContent = `${views.indexOf(here_()) + 1} / ${views.length}`; }
-let cT; sc.addEventListener('scroll', () => { cT ??= setTimeout(() => { cT = null; counter(); }, 120); }, { passive: true });
+let cT; sc.addEventListener('scroll', () => { cT ??= setTimeout(() => { cT = null; counter(); }, 120); hdSoon(); }, { passive: true });
 function addPage(i) {
   endEdit(); unselect();
   const ref = views[Math.max(0, i - 1)].page, p = blank(nb.id, ref.pdf ? 'liso' : ref.paper, ref.w, ref.h), v = mk(p);
@@ -594,7 +612,7 @@ $('more').onclick = safe(async () => {
   if (m === 'fingers') { fingers = !fingers; setPref('fingers', fingers); toast(fingers ? 'Ahora el dedo también escribe. Usa dos dedos para hacer zoom.' : 'El dedo vuelve a mover la página.'); }
   if (m === 'paper') {
     const r = await sheet({ title: 'Papel', body: [choice('', 'paper', D.PAPERS, v.page.paper), choice('Aplicar a', 'to', [['one', 'Esta página'], ['all', 'Todo el cuaderno']], 'one')], ok: 'Cambiar' });
-    if (r) for (const x of r.to === 'all' ? views : [v]) if (!x.page.pdf) { x.page = { ...x.page, paper: r.paper }; x.bgK = 0; if (x.on) paint(x); save(x); }
+    if (r) for (const x of r.to === 'all' ? views : [v]) if (!x.page.pdf) { x.page = { ...x.page, paper: r.paper }; x.bgK = 0; dropHd(x); if (x.on) paint(x); save(x); }
   }
   if (m === 'del') {
     if (views.length === 1) return toast('Es la única página. Puedes borrar el cuaderno desde la pantalla de inicio.');

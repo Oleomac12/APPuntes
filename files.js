@@ -33,12 +33,16 @@ async function docOf(id) {
   }
   return cur.doc;
 }
-export async function renderPdfPage(ref, canvas, k) {
+// Pinta la página, o solo el trozo que empieza en (x,y). Devuelve false si se ha cancelado.
+export async function renderPdfPage(ref, canvas, k, x = 0, y = 0, onTask) {
   const page = await (await docOf(ref.blob)).getPage(ref.n);
-  const viewport = page.getViewport({ scale: k });
+  const viewport = page.getViewport({ scale: k, offsetX: -x * k, offsetY: -y * k });
   const c = canvas.getContext('2d');
-  await page.render({ canvasContext: c, viewport }).promise;
+  const task = page.render({ canvasContext: c, viewport });
+  onTask?.(task);
+  try { await task.promise; } catch (e) { if (e?.name === 'RenderingCancelledException') return false; throw e; }
   page.cleanup();
+  return true;
 }
 
 export async function importPdf(file, folderId, color) {
@@ -64,11 +68,11 @@ export async function storeImage(file) {
   const url = URL.createObjectURL(file), im = new Image();
   im.src = url;
   try { await im.decode(); } catch { throw new Error('No se ha podido abrir esa imagen.'); } finally { URL.revokeObjectURL(url); }
-  const k = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement('canvas');
+  const k = Math.min(1, 3200 / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement('canvas');
   cv.width = Math.max(1, Math.round(im.naturalWidth * k)); cv.height = Math.max(1, Math.round(im.naturalHeight * k));
   cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
   const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-  const out = await new Promise(r => cv.toBlob(r, type, .88));
+  const out = await new Promise(r => cv.toBlob(r, type, .92));
   if (!out) throw new Error('No se ha podido preparar esa imagen.');
   const id = db.uid();
   await db.put('blobs', { id, type: out.type, data: await out.arrayBuffer() });

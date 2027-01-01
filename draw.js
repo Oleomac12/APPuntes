@@ -61,11 +61,51 @@ export function drawStroke(c, s) {
     c.lineWidth = s.w; c.beginPath(); c.moveTo(s.p[0], s.p[1]);
     for (const [, , x, y, bx, by] of segments(s)) c.quadraticCurveTo(x, y, bx, by);
     c.stroke();
-  } else for (const g of segments(s)) drawSeg(c, g);
+  } else {
+    // Los tramos de grosor casi igual se pintan de una vez: más rápido y sin costuras.
+    let w = -9;
+    for (const [ax, ay, x, y, bx, by, n] of segments(s)) {
+      if (Math.abs(n - w) > .06) { if (w > 0) c.stroke(); w = n; c.lineWidth = n; c.beginPath(); c.moveTo(ax, ay); }
+      c.quadraticCurveTo(x, y, bx, by);
+    }
+    if (w > 0) c.stroke();
+  }
   c.restore();
 }
-export function drawSeg(c, [ax, ay, x, y, bx, by, w]) {
-  c.lineWidth = w; c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo(x, y, bx, by); c.stroke();
+
+// Alisa un trazo ya sin retraso: cada punto se promedia con los que tiene antes y después.
+// raw = [x, y, presión, ...]; sigma = alcance del alisado; h = separación entre puntos del resultado.
+export function smoothStroke(raw, sigma, h) {
+  const n = raw.length / 3;
+  if (n < 3 || !sigma) return raw;
+  // 1. Curva que pasa por todos los puntos, a distancias iguales.
+  const P = (i, j) => raw[Math.max(0, Math.min(n - 1, i)) * 3 + j], q = [raw[0], raw[1], raw[2]];
+  let [lx, ly, lp] = q, left = h, total = 0;
+  for (let i = 0; i < n - 1; i++) {
+    const m = Math.max(1, Math.ceil(Math.hypot(P(i + 1, 0) - P(i, 0), P(i + 1, 1) - P(i, 1)) / h));
+    for (let k = 1; k <= m; k++) {
+      const t = k / m, v = [0, 1].map(j => { const a = P(i - 1, j), b = P(i, j), c = P(i + 1, j), d = P(i + 2, j); return b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))); });
+      const p = P(i, 2) + (P(i + 1, 2) - P(i, 2)) * t;
+      let d = Math.hypot(v[0] - lx, v[1] - ly); total += d;
+      while (d >= left) { const f = left / d; lx += (v[0] - lx) * f; ly += (v[1] - ly) * f; lp += (p - lp) * f; q.push(lx, ly, lp); d -= left; left = h; }
+      left -= d; lx = v[0]; ly = v[1]; lp = p;
+    }
+  }
+  q.push(P(n - 1, 0), P(n - 1, 1), P(n - 1, 2));
+  // 2. Filtro gaussiano compensado (2G - G²): quita el temblor sin encoger la letra.
+  const N = q.length / 3, s = Math.min(sigma, total / 8) / h, R = Math.ceil(3 * s);
+  if (N < 4 || s < .3) return q;
+  const K = Array.from({ length: R + 1 }, (_, i) => Math.exp(-i * i / (2 * s * s))), sum = K.reduce((a, b) => a + b) * 2 - 1;
+  const blur = a => {
+    const o = new Float64Array(a.length);
+    for (let j = 0; j < 3; j++) {
+      const at = i => i < 0 ? 2 * a[j] - a[Math.min(N - 1, -i) * 3 + j] : i >= N ? 2 * a[(N - 1) * 3 + j] - a[Math.max(0, 2 * N - 2 - i) * 3 + j] : a[i * 3 + j];
+      for (let i = 0; i < N; i++) { let v = K[0] * a[i * 3 + j]; for (let r = 1; r <= R; r++) v += K[r] * (at(i - r) + at(i + r)); o[i * 3 + j] = v / sum; }
+    }
+    return o;
+  };
+  const g = blur(q), gg = blur(g);
+  return q.map((_, i) => { const v = 2 * g[i] - gg[i]; return i % 3 === 2 ? Math.max(0, Math.min(1, v)) : v; });
 }
 
 const mc = document.createElement('canvas').getContext('2d');
