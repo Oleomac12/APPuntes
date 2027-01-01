@@ -25,6 +25,8 @@
   <symbol id="i-paste" viewBox="0 0 24 24"><path d="M8.500 5H6.500a1.500 1.500 0 00-1.500 1.500v12A1.500 1.500 0 006.500 20h11a1.500 1.500 0 001.500-1.500v-12A1.500 1.500 0 0017.500 5h-2"/><rect x="8.500" y="3.500" width="7" height="3.500" rx="1"/></symbol>
   <symbol id="i-table" viewBox="0 0 24 24"><rect x="3.5" y="4.500" width="17" height="15" rx="2"/><path d="M3.500 9.500h17M3.500 14.500h17M9.200 4.500v15M14.800 4.500v15"/></symbol>
   <symbol id="i-two" viewBox="0 0 24 24"><path d="M12 6.500C10 5 7 4.500 3.500 4.500v13.500c3.500 0 6.500.500 8.500 2 2-1.500 5-2 8.500-2V4.500C17 4.500 14 5 12 6.500zM12 6.500V20"/></symbol>
+  <symbol id="i-split" viewBox="0 0 24 24"><rect x="3.5" y="4.500" width="17" height="15" rx="2"/><path d="M12 4.500v15M15 9h2.500M15 12h2.500M6.500 9H9M6.500 12H9"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h10a5.500 5.500 0 010 11h-3"/></symbol>
   <symbol id="i-redo" viewBox="0 0 24 24"><path d="M16 5l4 4-4 4M20 9H10a5.500 5.500 0 000 11h3"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.500"/></symbol>
@@ -33,7 +35,7 @@
 <div id="edge"></div>
 <main id="home">
   <aside>
-    <h1>APPuntes</h1>
+    <div id="top"><h1>APPuntes</h1><button id="settings" class="icon" aria-label="Ajustes"><svg><use href="#i-gear"/></svg></button></div>
     <input id="search" type="search" placeholder="Buscar cuaderno" aria-label="Buscar cuaderno" autocomplete="off">
     <nav id="folders" aria-label="Asignaturas"></nav>
     <button id="new-folder" class="ghost">Nueva asignatura</button>
@@ -41,7 +43,6 @@
     <div id="backup">
       <p id="backup-info"></p>
       <button id="do-backup" class="ghost">Hacer copia de seguridad</button>
-      <button id="do-restore" class="ghost">Recuperar una copia</button>
     </div>
   </aside>
   <section>
@@ -59,12 +60,14 @@
 <main id="editor" hidden>
   <header>
     <button id="back" class="icon" aria-label="Volver"><svg><use href="#i-back"/></svg></button>
-    <h2 id="nb-name"></h2><span id="status" role="status"></span>
+    <nav id="tabs" aria-label="Cuadernos abiertos"></nav><h2 id="nb-name"></h2><span id="status" role="status"></span>
+    <button id="split" class="icon" aria-label="Abrir otro cuaderno al lado"><svg><use href="#i-split"/></svg></button>
     <button id="two" class="icon" aria-label="Ver dos páginas"><svg><use href="#i-two"/></svg></button>
     <button id="zoom-out" class="icon" aria-label="Alejar">−</button>
     <button id="zoom-in" class="icon" aria-label="Acercar">+</button>
     <button id="page-no" aria-label="Ir a una página"></button>
     <button id="more" class="icon" aria-label="Más opciones"><svg><use href="#i-more"/></svg></button>
+    <button id="close-side" class="icon" aria-label="Cerrar este lado" hidden>×</button>
   </header>
   <div id="desk">
     <div id="tools" role="toolbar" aria-label="Herramientas" aria-orientation="vertical"><div id="panel">
@@ -86,10 +89,12 @@
   </div>
 </main>
 
+<dialog id="prefs" aria-label="Ajustes"></dialog>
 <dialog id="sheet"><form method="dialog"></form></dialog>
 <div id="toast" role="alert" hidden></div>
 <input type="file" id="f-pdf" accept="application/pdf,.pdf" multiple hidden>
 <input type="file" id="f-img" accept="image/*" multiple hidden>
+<input type="file" id="f-cover" accept="image/*" hidden>
 <input type="file" id="f-bak" hidden>
 <script type="module" src="app.js"></script>
 </body>

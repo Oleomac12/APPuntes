@@ -57,17 +57,35 @@ export function* bits([ax, ay, x, y, bx, by], step = 1.2) {
   const n = Math.ceil(Math.max(Math.hypot(x - ax, y - ay), Math.hypot(bx - x, by - y)) / step) || 1;
   for (let k = 1; k <= n; k++) { const t = k / n, u = 1 - t; yield [u * u * ax + 2 * u * t * x + t * t * bx, u * u * ay + 2 * u * t * y + t * t * by]; }
 }
-// Recorre un trazo como tramos rectos sueltos [x1, y1, x2, y2, grosor].
-// Cada tramo se pinta por separado, con las puntas redondas: en un solo camino grueso que gira
-// sobre sí mismo, el motor gráfico de Apple puede anular zonas solapadas y dejar huecos.
-export function* pieces(s) {
-  const p = s.l ? s.p : flat(s);
-  if (p.length === 3) return yield [p[0], p[1], p[0], p[1] + .01, width(s, p[2])];
-  for (let i = 3; i < p.length; i += 3) yield [p[i - 3], p[i - 2], p[i], p[i + 1], width(s, (p[i - 1] + p[i + 2]) / 2)];
+// Un trazo es una sola figura rellena: un tramo que se ensancha o estrecha poco a poco entre cada dos puntos
+// y un círculo en las puntas y en los giros. Pintar los tramos por separado dejaba una marca en cada vértice.
+// Todas las piezas giran en el mismo sentido: así las zonas solapadas se suman y nunca se anulan (huecos en iPad).
+// G = { quad(8 números), disc(x, y, r) }. Con area solo salen las piezas que la tocan.
+export function shape(s, G, area) {
+  const p = s.l ? s.p : flat(s), n = p.length / 3, out = (x0, y0, x1, y1, r) => area && (Math.max(x0, x1) + r < area[0] || Math.min(x0, x1) - r > area[2] || Math.max(y0, y1) + r < area[1] || Math.min(y0, y1) - r > area[3]);
+  let ax = p[0], ay = p[1], ar = width(s, p[2]) / 2, ux = 0, uy = 0;
+  if (!out(ax, ay, ax, ay, ar + 1)) G.disc(ax, ay, ar);
+  for (let i = 1; i < n; i++) {
+    const x = p[i * 3], y = p[i * 3 + 1], r = width(s, p[i * 3 + 2]) / 2, dx = x - ax, dy = y - ay, l = Math.hypot(dx, dy);
+    if (!l) { if (r > ar) { ar = r; G.disc(x, y, r); } continue; }
+    const vx = dx / l, vy = dy / l;
+    if (i > 1) { // en un giro, un círculo; si va casi recto, basta con solapar un poco los tramos para que no asome una costura
+      if (ar * Math.hypot(vx - ux, vy - uy) <= .03) { ax -= vx * .3; ay -= vy * .3; }
+      else if (!out(ax, ay, ax, ay, ar + 1)) G.disc(ax, ay, ar);
+    }
+    if (!out(ax, ay, x, y, Math.max(ar, r) + 1)) G.quad(ax + vy * ar, ay - vx * ar, x + vy * r, y - vx * r, x - vy * r, y + vx * r, ax - vy * ar, ay + vx * ar);
+    ax = x; ay = y; ar = r; ux = vx; uy = vy;
+  }
+  if (n > 1 && !out(ax, ay, ax, ay, ar + 1)) G.disc(ax, ay, ar);
 }
-// Quita los puntos que no cambian el dibujo (menos de 0,03 puntos de desvío, invisible aun con
+function fillStroke(c, s, area) {
+  c.beginPath();
+  shape(s, { quad(a, b, d, e, f, g, h, i) { c.moveTo(a, b); c.lineTo(d, e); c.lineTo(f, g); c.lineTo(h, i); c.closePath(); }, disc(x, y, r) { c.moveTo(x + r, y); c.arc(x, y, r, 0, 2 * Math.PI); c.closePath(); } }, area);
+  c.fill();
+}
+// Quita los puntos que no cambian el dibujo (menos de 0,015 puntos de desvío, invisible aun con
 // el zoom máximo). Un trazo pasa de cientos de puntos a unos pocos: menos que pintar y que guardar.
-export function simplify(p, tol = .03, tp = .03) {
+export function simplify(p, tol = .015, tp = .02) {
   const n = p.length / 3; if (n < 3) return p;
   const on = new Uint8Array(n), todo = [[0, n - 1]]; on[0] = on[n - 1] = 1;
   while (todo.length) {
@@ -107,22 +125,12 @@ export function bounds(s) {
   return b;
 }
 export const meet = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-const line = (c, a, b, x, y, w) => { c.lineWidth = w; c.beginPath(); c.moveTo(a, b); c.lineTo(x, y); c.stroke(); };
 let pad;
 // solid: el marcador se pinta opaco (la capa en la que se escribe ya es transparente). area: pinta solo lo que cae dentro.
 export function drawStroke(c, s, solid, area) {
-  c.save(); c.lineCap = c.lineJoin = 'round'; c.strokeStyle = s.c;
-  if (!s.hl || solid) {
-    // Trazo fino: los tramos de grosor parecido van juntos. Grueso: por separado, para que no queden huecos.
-    let w = 0, ex, ey;
-    for (const [a, b, x, y, n] of pieces(s)) {
-      if (area) { const m = n / 2 + 1; if (Math.max(a, x) + m < area[0] || Math.min(a, x) - m > area[2] || Math.max(b, y) + m < area[1] || Math.min(b, y) - m > area[3]) continue; }
-      if (n > 3) { line(c, a, b, x, y, n); continue; }
-      if (!w || Math.abs(n - w) > .07 || a !== ex || b !== ey) { if (w) c.stroke(); w = n; c.lineWidth = n; c.beginPath(); c.moveTo(a, b); }
-      c.lineTo(x, y); ex = x; ey = y;
-    }
-    if (w) c.stroke();
-  } else {
+  c.save(); c.fillStyle = s.c;
+  if (!s.hl || solid) fillStroke(c, s, area);
+  else {
     // El marcador se pinta opaco en un lienzo aparte y se pasa transparente de una vez: color uniforme.
     const t = c.getTransform(), k = t.a, q = bounds(s), z = area ? [Math.max(q[0], area[0]), Math.max(q[1], area[1]), Math.min(q[2], area[2]), Math.min(q[3], area[3])] : q;
     const X = Math.max(0, Math.floor(z[0] * k + t.e)), Y = Math.max(0, Math.floor(z[1] * k + t.f));
@@ -132,8 +140,7 @@ export function drawStroke(c, s, solid, area) {
       if (pad.width < W || pad.height < H) { pad.width = Math.max(pad.width, W); pad.height = Math.max(pad.height, H); }
       const g = pad.getContext('2d');
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
-      g.setTransform(k, 0, 0, k, t.e - X, t.f - Y); g.lineCap = 'round'; g.strokeStyle = s.c;
-      for (const [a, b, x, y, w] of pieces(s)) line(g, a, b, x, y, w);
+      g.setTransform(k, 0, 0, k, t.e - X, t.f - Y); g.fillStyle = s.c; fillStroke(g, s, area);
       c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = .35; c.globalCompositeOperation = 'multiply';
       c.drawImage(pad, 0, 0, W, H, X, Y, W, H);
       if (pad.width * pad.height > 6e6) pad.width = pad.height = 0;
@@ -147,6 +154,10 @@ export function drawStroke(c, s, solid, area) {
 export function smoothStroke(raw, sigma, h) {
   const n = raw.length / 3;
   if (n < 3 || !sigma) return raw;
+  // 0. En los trazos rápidos los puntos del lápiz están muy separados y cada uno trae su propio temblor:
+  // se promedia con sus vecinos (también compensado), sin tocar el principio ni el final.
+  const near = a => a.map((v, i) => i < 3 || i >= a.length - 3 ? v : (a[i - 3] + 2 * v + a[i + 3]) / 4), one = near(raw), twice = near(one);
+  raw = raw.map((_, i) => 2 * one[i] - twice[i]);
   // 1. Curva que pasa por todos los puntos, a distancias iguales.
   const P = (i, j) => raw[Math.max(0, Math.min(n - 1, i)) * 3 + j], q = [raw[0], raw[1], raw[2]];
   let [lx, ly, lp] = q, left = h, total = 0;

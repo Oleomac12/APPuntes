@@ -49,6 +49,7 @@ export async function sweep() {
     if (p.pdf) used.add(p.pdf.blob);
     for (const i of p.items) if (i.blob) used.add(i.blob);
   }
+  for (const n of await all('notebooks')) if (n.cover?.img) used.add(n.cover.img);
   const dead = (await keys('blobs')).filter(k => !used.has(k));
   if (dead.length) await write(dead.map(k => ['del', 'blobs', k]));
 }

@@ -64,11 +64,11 @@ export async function importPdf(file, folderId, color) {
 }
 
 // Reduce la imagen a un tamaño razonable y la pasa a JPG o PNG.
-export async function storeImage(file) {
+export async function storeImage(file, max = 3200) {
   const url = URL.createObjectURL(file), im = new Image();
   im.src = url;
   try { await im.decode(); } catch { throw new Error('No se ha podido abrir esa imagen.'); } finally { URL.revokeObjectURL(url); }
-  const k = Math.min(1, 3200 / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement('canvas');
+  const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement('canvas');
   cv.width = Math.max(1, Math.round(im.naturalWidth * k)); cv.height = Math.max(1, Math.round(im.naturalHeight * k));
   cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
   const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
@@ -86,6 +86,17 @@ const toUser = (b, rot) => ({
   0: [1, 0, 0, 1, b.x, b.y], 90: [0, 1, -1, 0, b.x + b.width, b.y],
   180: [-1, 0, 0, -1, b.x + b.width, b.y + b.height], 270: [0, -1, 1, 0, b.x, b.y + b.height]
 })[((rot % 360) + 360) % 360];
+
+// El trazo como una sola figura rellena, igual que en la pantalla.
+const n2 = v => Math.round(v * 1000) / 1000;
+function fillOps(P, s, H, ops) {
+  const M = (x, y) => ops.push(P.moveTo(n2(x), n2(H - y))), L = (x, y) => ops.push(P.lineTo(n2(x), n2(H - y))), C = (...a) => ops.push(P.appendBezierCurve(...a.map((v, i) => n2(i % 2 ? H - v : v))));
+  D.shape(s, {
+    quad(a, b, c, d, e, f, g, h) { M(a, b); L(c, d); L(e, f); L(g, h); ops.push(P.closePath()); },
+    disc(x, y, r) { const k = r * .5523; M(x + r, y); C(x + r, y + k, x + k, y + r, x, y + r); C(x - k, y + r, x - r, y + k, x - r, y); C(x - r, y - k, x - k, y - r, x, y - r); C(x + k, y - r, x + r, y - k, x + r, y); ops.push(P.closePath()); }
+  });
+  ops.push(P.fill());
+}
 
 export async function exportPdf(nb, onStep = () => {}) {
   const P = await pdfLib(), out = await P.PDFDocument.create();
@@ -140,14 +151,14 @@ export async function exportPdf(nb, onStep = () => {}) {
       const col = hex(s.c);
       if (s.hl) {
         // Grupo transparente: dentro todo es opaco y se mezcla con la página una sola vez.
-        const ops = [P.setStrokingRgbColor(...col), P.setLineCap(1), P.setLineWidth(s.w)];
-        for (const [a, b, x, y] of D.pieces(s)) ops.push(P.moveTo(a, H - b), P.lineTo(x, H - y), P.stroke());
+        const ops = [P.setFillingRgbColor(...col)];
+        fillOps(P, s, H, ops);
         const form = out.context.register(out.context.formXObject(ops, { BBox: [0, 0, pg.w, H], Group: { Type: 'Group', S: 'Transparency', I: true, CS: 'DeviceRGB' } }));
         const gs = page.node.newExtGState('GS', out.context.obj({ Type: 'ExtGState', ca: .35, CA: .35, BM: 'Multiply' }));
         op(P.pushGraphicsState(), P.setGraphicsState(gs), P.drawObject(page.node.newXObject('HL', form)), P.popGraphicsState());
       } else {
-        op(P.setStrokingRgbColor(...col), P.setLineCap(1), P.setLineJoin(1));
-        for (const [a, b, x, y, w] of D.pieces(s)) op(P.setLineWidth(w), P.moveTo(a, H - b), P.lineTo(x, H - y), P.stroke());
+        const ops = [P.setFillingRgbColor(...col)]; fillOps(P, s, H, ops);
+        for (const o of ops) op(o);
       }
     }
     for (const t of pg.items) if (t.t === 't') {
@@ -214,6 +225,7 @@ export async function restoreBackup({ m, file }) {
       copies++;
     } else added++;
     ops.push(['put', 'notebooks', n]);
+    if (n.cover?.img) need.add(n.cover.img);
     for (const p of pages) {
       ops.push(['put', 'pages', p]);
       if (p.pdf) need.add(p.pdf.blob);
