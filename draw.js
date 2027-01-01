@@ -36,8 +36,13 @@ export function paperMarks(kind, w, h) {
 }
 export const LINE_COLOR = '#cfd6e6', DOT_COLOR = '#aab3c8';
 
-export function drawPaper(c, page) {
-  c.fillStyle = page.tint || '#fff'; c.fillRect(0, 0, page.w, page.h);
+// Margen de abajo para el número de página: unos 2 cm sin dibujo del papel, y el número a 1,3 cm del borde
+// (1,5 cm del lado), donde cualquier impresora llega. En puntos: 72 = 2,54 cm.
+const FOOT = 56; export const NUM_X = 43, NUM_Y = 37; // el CSS de .page::before usa los mismos
+const footLine = (kind, h) => { const u = { cuadricula: GRID, milimetrado: 720 / 25.4 }[kind]; return u ? Math.floor((h - FOOT) / u) * u + .5 : h - FOOT; };
+export function drawPaper(c, page, foot) {
+  c.fillStyle = page.tint || '#fff'; c.fillRect(0, 0, page.w, page.h); c.save();
+  if (foot) { c.beginPath(); c.rect(0, 0, page.w, footLine(page.paper, page.h)); c.clip(); }
   const { lines, dots } = paperMarks(page.paper, page.w, page.h);
   c.strokeStyle = LINE_COLOR;
   for (const w of new Set(lines.map(l => l[4] || .6))) {
@@ -47,7 +52,7 @@ export function drawPaper(c, page) {
   }
   c.fillStyle = DOT_COLOR; c.beginPath();
   for (const [x, y] of dots) { c.moveTo(x + .9, y); c.arc(x, y, .9, 0, 7); }
-  c.fill();
+  c.fill(); c.restore();
 }
 
 // Trazo: p = [x, y, presión, x, y, presión, ...]
@@ -258,7 +263,7 @@ function ascent(t) {
 }
 export const baseline = (t, i) => t.y + t.size * (LH * i + (LH - 1) / 2 + ascent(t));
 // Número de página, pequeño y gris, en el margen de abajo. where: 'der' o 'cen'.
-export function drawNumber(c, { w, h }, n, where) { c.save(); c.font = `9px ${FONT}`; c.fillStyle = '#8a90a3'; c.textBaseline = 'alphabetic'; c.textAlign = where === 'cen' ? 'center' : 'right'; c.fillText(n, where === 'cen' ? w / 2 : w - 16, h - 9); c.restore(); }
+export function drawNumber(c, { w, h }, n, where) { c.save(); c.font = `9px ${FONT}`; c.fillStyle = '#8a90a3'; c.textBaseline = 'alphabetic'; c.textAlign = where === 'cen' ? 'center' : 'right'; c.fillText(n, where === 'cen' ? w / 2 : w - NUM_X, h - NUM_Y); c.restore(); }
 export function drawText(c, t) {
   c.font = font(t); c.fillStyle = t.c; c.textBaseline = 'alphabetic';
   textLines(t).forEach((l, i) => c.fillText(l, t.x, baseline(t, i)));

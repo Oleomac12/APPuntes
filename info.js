@@ -33,7 +33,7 @@ export const GUIDE = [
     ['Portadas', 'En los tres puntos de un cuaderno, «Personalizar portada»: color, dibujo, icono y título, una foto que sea toda la portada o una de las portadas de cine, que usan el nombre del cuaderno como título.'],
     ['Páginas', 'Toca el número para verlas todas en pequeño. Ahí puedes marcarlas, moverlas, duplicarlas o eliminarlas.'],
     ['Pizarra sin límite', 'Al crear un cuaderno, elígela en «Hoja». Crece sola hacia donde vayas. En los tres puntos, «Ver toda la pizarra» te enseña todo.'],
-    ['Número de página', 'En Ajustes: pequeño, abajo a la derecha o en el centro. También sale al exportar. Los PDF que añades no lo llevan, porque suelen traer el suyo.'],
+    ['Número de página', 'En Ajustes: pequeño, abajo a la derecha o en el centro, dentro de un margen de 2 cm para que se imprima entero. Los PDF que añades no lo llevan, porque suelen traer el suyo.'],
     ['Letra', 'En Ajustes eliges la de la app y la de los textos que escribas con el teclado.'],
     ['Papel', 'Rayado, cuadriculado, puntos, Cornell, pentagrama, milimetrado o isométrico, en cuatro colores.'],
     ['Plantillas', 'Usa de papel una página tuya, una imagen o la primera página de un PDF. Se añaden en Ajustes o en las opciones de una página, y salen con los demás papeles.'],
@@ -54,6 +54,7 @@ export const GUIDE = [
     ['Palabras secretas', 'El buscador entiende algunas que no son de ningún cuaderno. Habla, amigo, y entra.']]]
 ];
 export const VERSIONS = [
+  [15, '1 de enero de 2027', ['El número de página va dentro de un margen de 2 cm, listo para imprimir'], 'Corten, se imprime'],
   [14, '1 de enero de 2027', ['Elegir la letra de la app y la de los textos', 'Número de página', 'Se quitan las grabaciones y la cinta; lo que ya habías grabado o tapado se conserva', 'Inicio más rápido y con menos memoria cuando hay muchos cuadernos', 'Repaso general de errores'], 'El montaje del director'],
   [13, '1 de enero de 2027', ['Portadas de cine', 'Logros secretos', 'Palabras y gestos secretos', 'Guiños de pelis, series y juegos en los avisos'], 'La comunidad del apunte'],
   [12, '1 de enero de 2027', ['Una foto puede ser toda la portada', 'Elegir el icono de la app', 'Hoja de borrador', 'Pluma, lápiz y pincel', 'Copiar el estilo de un trazo', 'Escanear hojas', 'Marcar dudas y verlas por asignatura', 'Plantillas de papel propias', 'Elegir qué botones se ven', 'Página nueva automática', 'Continuar con el último cuaderno', 'Archivar asignaturas', 'Recuperar versiones anteriores de un cuaderno'], 'Una nueva portada'],

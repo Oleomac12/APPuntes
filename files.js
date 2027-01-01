@@ -194,7 +194,7 @@ export async function exportPdf(nb, onStep = () => {}, number = () => '', where 
       }
     }
     const no = String(number(own) || '');
-    if (no) { const w = font.widthOfTextAtSize(no, 9); page.drawText(no, { x: where === 'cen' ? (pg.w - w) / 2 : pg.w - 16 - w, y: 9, size: 9, font, color: P.rgb(.54, .565, .64) }); }
+    if (no) { const w = font.widthOfTextAtSize(no, 9); page.drawText(no, { x: where === 'cen' ? (pg.w - w) / 2 : pg.w - D.NUM_X - w, y: D.NUM_Y, size: 9, font, color: P.rgb(.54, .565, .64) }); }
     op(P.popGraphicsState());
     onStep(++done, nb.pageIds.length);
     await new Promise(r => setTimeout(r));

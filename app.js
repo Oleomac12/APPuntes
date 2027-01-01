@@ -226,7 +226,7 @@ async function prefs(tab = 'ajustes') {
         sw('Abrir por donde lo dejaste', 'Si está apagado, se abren por la primera página.', cfg.resume, v => setCfg('resume', v)),
         sw('Mantener la pantalla encendida', 'Mientras tengas un cuaderno abierto.', cfg.awake, v => setCfg('awake', v)),
         sw('Página nueva automática', 'Al escribir al final de la última página se añade otra.', cfg.auto, v => setCfg('auto', v)),
-        list('Número de página', 'Pequeño, en el margen de abajo. También sale al exportar.', [['', 'No'], ['der', 'Abajo a la derecha'], ['cen', 'Abajo en el centro']], cfg.num, v => setCfg('num', v)),
+        list('Número de página', 'Dentro del margen de abajo, listo para imprimir.', [['', 'No'], ['der', 'Abajo a la derecha'], ['cen', 'Abajo en el centro']], cfg.num, v => setCfg('num', v)),
         list('Barra de herramientas', '', [['izq', 'A la izquierda'], ['der', 'A la derecha']], cfg.side, v => { setCfg('side', v); dockSide(); }),
         list('Ordenar los cuadernos', '', [['reciente', 'Último usado'], ['nombre', 'Nombre'], ['creado', 'Más nuevo']], cfg.order, v => { setCfg('order', v); home().catch(fail); })),
       group('Interfaz', act('Elegir qué botones se ven', safe(barSheet)), act('Icono de la app', safe(iconSheet))),
@@ -316,7 +316,7 @@ let spellT;
 $('search').oninput = () => {
   drawHome(); G.hush(); clearTimeout(spellT);
   spellT = setTimeout(() => {
-    if ($('home').hidden) return; const now = books.filter(b => !kept(b)), line = G.secret($('search').value, { books: now.length, names: now.slice(0, 3).map(b => b.name), roman: 'XIV' },
+    if ($('home').hidden) return; const now = books.filter(b => !kept(b)), line = G.secret($('search').value, { books: now.length, names: now.slice(0, 3).map(b => b.name), roman: 'XV' },
       () => { if (!document.querySelector('#books .book')) { $('search').value = ''; drawHome(); } }); // sin resultados, vuelven los cuadernos
     if (line !== null) { if (line) toast(line, 4500, false); praise(); }
   }, 700);
@@ -352,7 +352,7 @@ $('shelf').onclick = safe(async () => { const id = await menu('Asignaturas archi
 // Un trozo de una página, con su papel, a la escala k.
 async function piece(page, cv, k, x = 0, y = 0) {
   const c = cv.getContext('2d'), at = { k, x, y }; aim(c, at);
-  if (page.pdf) await F.renderPdfPage(page.pdf, cv, k, x, y); else { c.fillStyle = page.tint || '#fff'; if (page.inf) c.fillRect(x, y, cv.width / k, cv.height / k); else D.drawPaper(c, page); }
+  if (page.pdf) await F.renderPdfPage(page.pdf, cv, k, x, y); else { c.fillStyle = page.tint || '#fff'; if (page.inf) c.fillRect(x, y, cv.width / k, cv.height / k); else D.drawPaper(c, page, cfg.num); }
   for (const items of [page.under, page.items]) if (items) { const pics = await D.loadImages(items); aim(c, at); D.drawItems(c, items, pics); }
 }
 // Dudas de una asignatura, todas juntas. Al tocar una se abre por su sitio.
@@ -665,7 +665,7 @@ async function sharpen(v) {
   hdCss(hd, v.page, W, H);
   v.job?.cancel?.(); v.job = null;
   if (v.page.pdf) { if (!await F.renderPdfPage(v.page.pdf, hd.bg, k, hd.x, hd.y, j => { if (t === v.hdTick) v.job = j; else j.cancel(); })) return; }
-  else if (!v.page.inf) { const g = hd.bg.getContext('2d'); aim(g, hd); D.drawPaper(g, v.page); }
+  else if (!v.page.inf) { const g = hd.bg.getContext('2d'); aim(g, hd); D.drawPaper(g, v.page, cfg.num); }
   if (v.page.under) await under(hd.bg, hd, v.page);
   const pics = await picsOf(v);
   if (t !== v.hdTick || !v.on) { hd.bg.width = hd.ink.width = 0; return; }
@@ -710,7 +710,7 @@ function paint(v) {
 async function paintBg(v, k) {
   const c = el('canvas', { width: Math.round(v.page.w * k), height: Math.round(v.page.h * k) }), t = ++v.tick;
   if (v.page.pdf) await F.renderPdfPage(v.page.pdf, c, k);
-  else { const x = c.getContext('2d'); x.scale(k, k); D.drawPaper(x, v.page); }
+  else { const x = c.getContext('2d'); x.scale(k, k); D.drawPaper(x, v.page, cfg.num); }
   if (v.page.under) await under(c, { k }, v.page);
   if (t !== v.tick || !v.on) { c.width = 0; return; }
   if (v.bg) { v.bg.replaceWith(c); v.bg.width = 0; } else v.el.prepend(c);

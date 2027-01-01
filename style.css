@@ -215,5 +215,5 @@ div.fx{display:grid;place-items:center;text-align:center;animation:fx var(--ms) 
 @keyframes flicker{20%,60%{opacity:.15}40%,80%{opacity:1}}.flicker{animation:flicker .6s}
 @media(prefers-reduced-motion:reduce){.fx p,.fx.crawl div{animation:none!important}}
 /* Versión 14: número de página */
-#pages:is([data-num=der],[data-num=cen]) .page::before{content:attr(data-n);position:absolute;z-index:3;bottom:calc(6px*var(--s));right:calc(16px*var(--s));font:calc(9px*var(--s))/1.2 Helvetica,Arial,sans-serif;color:#8a90a3;pointer-events:none}
+#pages:is([data-num=der],[data-num=cen]) .page::before{content:attr(data-n);position:absolute;z-index:3;bottom:calc(34px*var(--s));right:calc(43px*var(--s));font:calc(9px*var(--s))/1.2 Helvetica,Arial,sans-serif;color:#8a90a3;pointer-events:none}
 #pages[data-num=cen] .page::before{right:0;left:0;text-align:center}
