@@ -42,7 +42,7 @@ if (FRAME) document.documentElement.classList.add('frame');
 const { PHONE, DESK, DEV } = F, READER = PHONE || DESK;
 let noting = false; window.apNoting = () => noting; const reading = () => READER && !(FRAME ? parent.apNoting() : noting), PAD = PHONE ? 6 : 16;
 for (const [on, c] of [[PHONE, 'phone'], [DESK, 'desk'], [READER, 'reader']]) document.documentElement.classList.toggle(c, on);
-const SERIE = { undo2: true, hide4: true, shapes: true, slide: false, slide2: false, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, auto: true, winks: true, num: '', font: '', textFont: '', off: DESK ? ['split'] : [], theme: '', accent: '', wall: '', tiles: '', newCover: '', eco: false }; // los ajustes de serie
+const SERIE = { undo2: true, hide4: true, shapes: true, slide: false, slide2: false, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, auto: true, winks: true, num: '', font: '', textFont: '', off: DESK ? ['split'] : [], theme: '', accent: '', wall: '', tiles: '', newCover: '', eco: false, marks: true }; // los ajustes de serie
 const cfg = { ...SERIE, ...pref('cfg', {}) };
 // Colores de la interfaz: cada uno es un bloque [data-theme=…] de style.css. Un guion de index.html lo pone antes de pintar nada.
 const THEMES = [['', 'Oscuro'], ['negro', 'Negro'], ['azul', 'Noche'], ['verde', 'Bosque'], ['morado', 'Ciruela'], ['cafe', 'Café'], ['claro', 'Claro'], ['crema', 'Crema']];
@@ -340,6 +340,8 @@ async function prefs(tab = 'ajustes') {
         [list('Fondo del inicio', '', [['', 'Liso'], ...TOPICS], cfg.wall, v => { setCfg('wall', v); drawHome(); }), 'dibujos pop papel pared'],
         [list('Tamaño de las portadas', '', [['s', 'Pequeñas'], ['', 'Medianas'], ['l', 'Grandes']], cfg.tiles, v => { setCfg('tiles', v); drawHome(); }), 'cuadernos'],
         [list('Portada de los cuadernos nuevos', '', [['', 'De color'], ['art', 'Con un dibujo al azar'], ['film', 'Ilustrada al azar']], cfg.newCover, v => setCfg('newCover', v)), 'dibujos']]],
+      ['Funciones', [
+        [sw('Calculadora de notas', 'En los tres puntos de cada asignatura. Si la apagas, las notas que hayas puesto se conservan.', cfg.marks, v => setCfg('marks', v)), 'nota media examen entrega practica porcentaje aprobar desactivar activar ocultar quitar']]],
       ['Batería', [
         [sw('Ahorro de batería', 'Interfaz en negro, sin animaciones, menos nitidez en pantalla y la pantalla se apaga sola. Lo que guardas y exportas sale igual.', cfg.eco, v => { setCfg('eco', v); refresh(); prefs(); }), 'bateria energia consumo optimizar rendimiento']]],
       ['Escribir', [
@@ -565,7 +567,7 @@ async function marksSheet(f) {
 }
 async function folderMenu(f) {
   const qs = doubts.filter(d => books.some(b => b.id === d.nb && b.folderId === f.id)).length;
-  const m = await menu(f.name, [...(qs ? [['qs', `Ver tus dudas (${qs})`]] : []), ['marks', soFar(f) ? `Calcular la nota (llevas un ${soFar(f)})` : 'Calcular la nota'], ['edit', 'Cambiar nombre, color o dibujo'], ['arch', f.arch ? 'Sacar del archivo' : 'Archivar'], ...(books.some(b => b.folderId === f.id) ? [['send', 'Enviar a otro dispositivo'], ['many', 'Seleccionar cuadernos']] : []), ['del', 'Eliminar asignatura']]);
+  const m = await menu(f.name, [...(qs ? [['qs', `Ver tus dudas (${qs})`]] : []), ...(cfg.marks ? [['marks', soFar(f) ? `Calcular la nota (llevas un ${soFar(f)})` : 'Calcular la nota']] : []), ['edit', 'Cambiar nombre, color o dibujo'], ['arch', f.arch ? 'Sacar del archivo' : 'Archivar'], ...(books.some(b => b.folderId === f.id) ? [['send', 'Enviar a otro dispositivo'], ['many', 'Seleccionar cuadernos']] : []), ['del', 'Eliminar asignatura']]);
   if (m === 'send') return sendBooks(books.filter(b => b.folderId === f.id), f.name);
   if (m === 'many') { here = f.id; setPref('folder', here); $('search').value = ''; return choose(); }
   if (m === 'qs' && await doubtSheet(f)) return;
