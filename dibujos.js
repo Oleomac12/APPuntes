@@ -147,7 +147,8 @@ const open = `stroke="${K}" stroke-width="3" stroke-linecap="round" stroke-linej
 export const pin = (id, x, y, s, turn = 0) => `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${s / 100}) translate(-50 -50)" ${open}>${byId.get(id)[4]}</g>`;
 const svg = (view, w, h, body) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${view}" width="${w}" height="${h}">${body}</svg>`).replace(/'/g, '%27');
 const made = new Map();
-export const pinSrc = (id, size = 432) => { const k = id + size; if (!made.has(k)) made.set(k, svg('-4 -4 108 108', size, size, `<g ${open}>${byId.get(id)[4]}</g>`)); return made.get(k); };
+// dark: sobre la interfaz oscura el contorno va más claro; si no, lo que es solo línea no se vería.
+export const pinSrc = (id, size = 432, dark) => { const k = id + size + !!dark; if (!made.has(k)) { const g = `<g ${open}>${byId.get(id)[4]}</g>`; made.set(k, svg('-4 -4 108 108', size, size, dark ? g.replaceAll(`stroke="${K}"`, 'stroke="#77749a"') : g)); } return made.get(k); };
 // Mosaico con los dibujos de un tema, para el fondo del inicio.
 export const mosaic = topic => {
   const l = PINS.filter(p => p[2] === topic).slice(0, 12);

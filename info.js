@@ -10,6 +10,7 @@ export const GUIDE = [
   ['Escribir', [
     ['Bolígrafo y subrayador', 'Cada uno recuerda su color y su grosor. Los porcentajes de la barra son la suavidad del trazo.'],
     ['Tipo de lápiz', 'El último botón de la barra: con presión, uniforme, discontinuo, pluma, lápiz o pincel.'],
+    ['Formas perfectas', 'Dibuja una línea, un rectángulo o un círculo y, sin levantar el lápiz, déjalo quieto un momento. Si sigues sin levantarlo, puedes ajustar el tamaño. Al soltar, los puntos azules lo cambian y «Mover» lo lleva a otro sitio. Más tarde, tócalo con el dedo para volver a cambiarlo. Deshacer devuelve tu trazo.'],
     ['Copiar el estilo', 'Deja el lápiz quieto un momento sobre un trazo y coges su color, su grosor y su tipo.'],
     ['Hoja de borrador', 'En los tres puntos del cuaderno: una ventana para hacer cuentas. Se mueve por arriba y no se mezcla con tus apuntes.'],
     ['Colores', 'Salen los últimos que has usado. El círculo de colores abre los pastel, los vivos y cualquier otro.'],
@@ -29,7 +30,7 @@ export const GUIDE = [
     ['Imágenes', 'Desde la galería, o copiadas de otra app con «Pegar».'],
     ['Cambiar lo que ya está puesto', 'Toca el lazo de la barra y luego la imagen, la tabla o el texto.'],
     ['Escanear una hoja', 'En los tres puntos del cuaderno. Haz la foto, ajusta las esquinas y se añade como página, recta y sin sombras.'],
-    ['PDF', 'Con «Añadir PDF» se convierte en un cuaderno: puedes escribir encima y seguir con páginas nuevas al final o entre medias.']]],
+    ['PDF', 'Con «Añadir PDF», en el inicio del iPad, del iPhone y del ordenador, se convierte en un cuaderno y se abre: puedes escribir encima y seguir con páginas nuevas al final o entre medias. En el ordenador también puedes arrastrarlo a la ventana.']]],
   ['Cuadernos', [
     ['Pestañas', 'Los cuadernos que abres quedan arriba. Toca uno para cambiar, o el + para abrir otro.'],
     ['Dos cuadernos a la vez', 'El botón de la pantalla partida abre otro cuaderno al lado. La barra de la izquierda sirve para los dos y actúa en el que tocaste por última vez.'],
@@ -71,6 +72,7 @@ export const GUIDE = [
 ];
 // [número, fecha, novedades, título del capítulo, nombre que se ve]. Hasta la 22 fueron versiones de prueba.
 export const VERSIONS = [
+  [26, '2 de enero de 2027', ['Formas perfectas: deja el lápiz quieto al acabar una línea, un rectángulo o un círculo, y luego cambia su tamaño y su sitio', '«Añadir PDF» a la vista también en el iPhone y en el ordenador: el PDF se abre ya convertido en cuaderno', 'Los dibujos salen sin fondo, también las pegatinas que ya tenías puestas'], 'La forma del agua y del rectángulo', '1.3'],
   [25, '2 de enero de 2027', ['APPuntes también en el ordenador, para ver los cuadernos en grande y con «Añadir nota»', 'Enviar una asignatura entera o un solo cuaderno, desde cualquier dispositivo', 'Los cambios del iPad, el iPhone y el ordenador se juntan en cualquier orden'], 'El bueno, el feo y el ordenador', '1.2'],
   [24, '2 de enero de 2027', ['APPuntes también en el iPhone, pensada para leer y con «Añadir nota»', 'Enviar cuadernos del iPad al iPhone y al revés: se actualizan en vez de duplicarse y se juntan los cambios de los dos'], 'Regreso al futuro: dos sitios a la vez', '1.1'],
   [23, '2 de enero de 2027', ['75 portadas ilustradas nuevas: ya son 91', '117 dibujos para usar de pegatina, en los pósits, en las asignaturas y en las portadas', 'Los avisos llevan dibujos en vez de fotos', 'Ahorro de batería', 'Ajustes también desde dentro de un cuaderno', 'Color de los botones, fondo del inicio, tamaño de las portadas y portada de los cuadernos nuevos', 'App más rápida y ligera'], 'Uno punto cero: el estreno', '1.0'],

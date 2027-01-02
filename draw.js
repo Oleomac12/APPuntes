@@ -352,6 +352,7 @@ export function image(id) {
   }
   return imgs.get(id);
 }
+export const unload = id => imgs.delete(id);
 export async function loadImages(items) {
   const m = new Map();
   for (const i of items) if (i.t === 'i') m.set(i.blob, await image(i.blob));
@@ -408,20 +409,25 @@ export function touches(s, x, y, r) {
   for (let i = 3; i < p.length; i += 3) if (d2seg(x, y, p[i - 3], p[i - 2], p[i], p[i + 1]) < R) return true;
   return false;
 }
-// Devuelve lo que queda del trazo al pasar la goma por (x,y).
-export function cut(s, x, y, r) {
-  const dense = [], p = s.p, R = (r + s.w / 2) ** 2;
+// Los mismos puntos y otros entre medias, cada 2 como mucho.
+export function dense(p) {
+  const out = [];
   for (let i = 0; i < p.length; i += 3) {
     if (i) {
       const n = Math.ceil(Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2]) / 2);
-      for (let k = 1; k < n; k++) for (let j = 0; j < 3; j++) dense.push(+(p[i - 3 + j] + (p[i + j] - p[i - 3 + j]) * k / n).toFixed(2));
+      for (let k = 1; k < n; k++) for (let j = 0; j < 3; j++) out.push(+(p[i - 3 + j] + (p[i + j] - p[i - 3 + j]) * k / n).toFixed(2));
     }
-    dense.push(p[i], p[i + 1], p[i + 2]);
+    out.push(p[i], p[i + 1], p[i + 2]);
   }
+  return out;
+}
+// Devuelve lo que queda del trazo al pasar la goma por (x,y).
+export function cut({ f, ...s }, x, y, r) { // una forma a medio borrar ya es un trazo cualquiera
+  const R = (r + s.w / 2) ** 2, p = dense(s.p);
   const out = []; let cur = [];
-  for (let i = 0; i < dense.length; i += 3) {
-    if ((dense[i] - x) ** 2 + (dense[i + 1] - y) ** 2 < R) { if (cur.length > 3) out.push({ ...s, p: s.l ? simplify(cur) : cur }); cur = []; }
-    else cur.push(dense[i], dense[i + 1], dense[i + 2]);
+  for (let i = 0; i < p.length; i += 3) {
+    if ((p[i] - x) ** 2 + (p[i + 1] - y) ** 2 < R) { if (cur.length > 3) out.push({ ...s, p: s.l ? simplify(cur) : cur }); cur = []; }
+    else cur.push(p[i], p[i + 1], p[i + 2]);
   }
   if (cur.length > 3) out.push({ ...s, p: s.l ? simplify(cur) : cur });
   return out;

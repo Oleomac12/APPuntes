@@ -2,6 +2,7 @@ import * as db from './db.js';
 import * as D from './draw.js';
 import * as F from './files.js';
 import { corners, straighten } from './scan.js';
+import { recognise, points, grips, pull } from './formas.js';
 import { GUIDE, VERSIONS } from './info.js';
 import { FILMS, filmOf, filmUrl, filmSrc, sceneSrc } from './carteles.js';
 import { PINS, TOPICS, pinOf, pinSrc, mosaic } from './dibujos.js';
@@ -36,7 +37,7 @@ if (FRAME) document.documentElement.classList.add('frame');
 const { PHONE, DESK, DEV, OTHERS } = F, READER = PHONE || DESK;
 let noting = false; window.apNoting = () => noting; const reading = () => READER && !(FRAME ? parent.apNoting() : noting), PAD = PHONE ? 6 : 16;
 for (const [on, c] of [[PHONE, 'phone'], [DESK, 'desk'], [READER, 'reader']]) document.documentElement.classList.toggle(c, on);
-const SERIE = { undo2: true, hide4: true, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, auto: true, winks: true, num: '', font: '', textFont: '', off: DESK ? ['split'] : [], theme: '', accent: '', wall: '', tiles: '', newCover: '', eco: false }; // los ajustes de serie
+const SERIE = { undo2: true, hide4: true, shapes: true, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, auto: true, winks: true, num: '', font: '', textFont: '', off: DESK ? ['split'] : [], theme: '', accent: '', wall: '', tiles: '', newCover: '', eco: false }; // los ajustes de serie
 const cfg = { ...SERIE, ...pref('cfg', {}) };
 // Colores de la interfaz: cada uno es un bloque [data-theme=…] de style.css. Un guion de index.html lo pone antes de pintar nada.
 const THEMES = [['', 'Oscuro'], ['negro', 'Negro'], ['azul', 'Noche'], ['verde', 'Bosque'], ['morado', 'Ciruela'], ['cafe', 'Café'], ['claro', 'Claro'], ['crema', 'Crema']];
@@ -132,7 +133,9 @@ function gallery(list, src, value, set, none, cls = '') {
   mark(); box.clear = () => { value = ''; mark(); }; return box;
 }
 const filmList = FILMS.map(f => [f[0], f[1], f[4], f[5]]);
-const pinGallery = (value, set, none) => gallery(PINS, pinSrc, value, set, none, 'pins');
+// En la interfaz los dibujos van sin fondo, con el contorno según el color elegido.
+const pinUi = id => pinSrc(id, 432, !['claro', 'crema'].includes(document.documentElement.dataset.theme));
+const pinGallery = (value, set, none) => gallery(PINS, pinUi, value, set, none, 'pins');
 const fold = (title, open, ...kids) => el('details', { open }, el('summary', { textContent: title }), ...kids);
 // El dibujo de una asignatura, dentro de un formulario.
 const artPick = (v = '') => { const i = el('input', { type: 'hidden', name: 'art', value: v }); return fold('Dibujo', !!v, pinGallery(v, id => { i.value = id; }, 'Ninguno'), i); };
@@ -211,7 +214,7 @@ let still = {}; const stay = k => still[k] ??= W(k);
 function drawHome() {
   const q = $('search').value.trim().toLocaleLowerCase('es'), f = subject(here), now = books.filter(b => !kept(b));
   const tab = (id, name, color, n, art) => {
-    const i = pinOf(art) ? el('img', { className: 'mini', src: pinSrc(art), alt: '' }) : el('i'); if (!pinOf(art)) i.style.background = color; else i.style.setProperty('--c', color);
+    const i = pinOf(art) ? el('img', { className: 'mini', src: pinUi(art), alt: '' }) : el('i'); if (!pinOf(art)) i.style.background = color;
     const b = el('button', { onclick: () => { here = id; setPref('folder', id); $('search').value = ''; drawHome(); } }, i, el('span', { textContent: name }), el('small', { textContent: n }));
     b.setAttribute('aria-current', here === id);
     return el('div', {}, b);
@@ -222,9 +225,9 @@ function drawHome() {
     return t;
   };
   $('folders').replaceChildren(tab(null, PHONE ? 'Todos' : 'Todos los cuadernos', '#fff', now.length), ...folders.map(folderTab));
-  $('folder-name').textContent = q ? 'Resultados' : f ? f.name : READER ? 'Tus cuadernos' : 'Todos los cuadernos'; if (!q && pinOf(f?.art)) $('folder-name').prepend(el('img', { className: 'mini', src: pinSrc(f.art), alt: '' }));
+  $('folder-name').textContent = q ? 'Resultados' : f ? f.name : READER ? 'Tus cuadernos' : 'Todos los cuadernos'; if (!q && pinOf(f?.art)) $('folder-name').prepend(el('img', { className: 'mini', src: pinUi(f.art), alt: '' }));
   const wall = !cfg.eco && TOPICS.some(t => t[0] === cfg.wall) ? cfg.wall : '', desk = document.querySelector('#home section'); if (desk.dataset.wall !== wall) { desk.dataset.wall = wall; desk.style.setProperty('--wall', wall ? `url("${mosaic(wall)}")` : 'none'); } $('books').dataset.size = cfg.tiles;
-  $('add-pdf').disabled = $('new-nb').disabled = !folders.length;
+  $('new-nb').disabled = !folders.length;
   const found = new Map(); if (q) for (const t of texts) if (!found.has(t.nb) && t.text.toLocaleLowerCase('es').includes(q)) found.set(t.nb, t);
   const show = books.filter(b => q ? b.name.toLocaleLowerCase('es').includes(q) || found.has(b.id) : here ? b.folderId === here : !kept(b));
   if (many) many = new Set(books.filter(b => many.has(b.id)).map(b => b.id)); $('home').classList.toggle('many', !!many);
@@ -243,8 +246,8 @@ function drawHome() {
     return el('div', { className: 'book' }, o, el('p', {}, el('span', {}, ...(b.cover?.img && b.cover.full ? [el('strong', { textContent: b.name })] : []), found.has(b.id) ? `En la página ${found.get(b.id).n + 1}` : b.board ? 'Pizarra' : plural(n, 'página', 'páginas')), ...(many ? [] : [el('button', { className: 'icon', ariaLabel: 'Opciones de ' + b.name, innerHTML: '<svg><use href="#i-more"/></svg>', onclick: safe(() => bookMenu(b)) })])));
   }));
   const bare = show.length ? '' : q ? 'lost' : 'empty'; if (!still[bare]) still = {};
-  if (bare) $('books').append(el('div', { className: 'empty' }, ...(cfg.winks ? [el('img', { src: pinSrc(still.art ??= PINS[Math.floor(Math.random() * PINS.length)][0]), alt: '' })] : []), ...(q ? [el('b', { textContent: 'No hay ningún cuaderno con ese nombre ni ese texto' })]
-    : READER && !books.length ? [el('b', { textContent: 'Trae tus cuadernos' }), `En el iPad, en los tres puntos de «Todos los cuadernos», toca «Enviar al ${DEV}». Después, aquí, ${DESK ? 'pulsa «Recibir» y elige ese archivo, o arrástralo a esta ventana.' : 'toca «Recibir» y elige ese archivo.'}`] : folders.length ? [el('b', { textContent: 'Aquí todavía no hay nada' }), 'Crea un cuaderno o añade un PDF.'] : [el('b', { textContent: 'Empieza por una asignatura' }), 'Crea la primera con «Nueva asignatura» y después añade cuadernos dentro.']), ...wink(stay(bare))));
+  if (bare) $('books').append(el('div', { className: 'empty' }, ...(cfg.winks ? [el('img', { src: pinUi(still.art ??= PINS[Math.floor(Math.random() * PINS.length)][0]), alt: '' })] : []), ...(q ? [el('b', { textContent: 'No hay ningún cuaderno con ese nombre ni ese texto' })]
+    : READER && !books.length ? [el('b', { textContent: 'Trae tus cuadernos' }), `En el iPad, en los tres puntos de «Todos los cuadernos», toca «Enviar al ${DEV}». Después, aquí, ${DESK ? 'pulsa «Recibir» y elige ese archivo, o arrástralo a esta ventana.' : 'toca «Recibir» y elige ese archivo.'} También puedes empezar con un PDF.`] : folders.length ? [el('b', { textContent: 'Aquí todavía no hay nada' }), 'Crea un cuaderno o añade un PDF.'] : [el('b', { textContent: 'Empieza por una asignatura' }), 'Crea la primera con «Nueva asignatura» y después añade cuadernos dentro. También puedes empezar con un PDF.']), ...wink(stay(bare))));
   // La copia de seguridad solo sale en el inicio cuando toca hacerla; el resto del tiempo está en Ajustes.
   const last = pref('backup', 0), newest = Math.max(0, ...books.map(b => b.updated)), days = Math.floor((Date.now() - last) / 864e5);
   const late = cfg.remind && books.length && newest > last && (!last || days >= cfg.remind);
@@ -336,6 +339,7 @@ async function prefs(tab = 'ajustes') {
         [sw('Ahorro de batería', 'Interfaz en negro, sin animaciones, menos nitidez en pantalla y la pantalla se apaga sola. Lo que guardas y exportas sale igual.', cfg.eco, v => { setCfg('eco', v); refresh(); prefs(); }), 'bateria energia consumo optimizar rendimiento']]],
       ['Escribir', [
         [sw('Escribir también con el dedo', 'Si está apagado, el dedo mueve la página.', fingers, v => { fingers = v; setPref('fingers', v); told(); })],
+        [sw('Formas perfectas', 'Mantén el lápiz quieto al acabar una línea, un rectángulo o un círculo.', cfg.shapes, v => setCfg('shapes', v)), 'recta cuadrado circulo elipse figura geometria'],
         [sw('La goma borra trazos enteros', 'Si está apagado, borra solo lo que toca.', wholeErase, v => { wholeErase = v; onlyHl = false; setPref('whole', v); setPref('onlyhl', false); if (nb) drawTools(); })],
         [list('Letra de los textos', 'Para lo que escribas con el teclado desde ahora.', D.FONTS.map(f => f.slice(0, 2)), cfg.textFont, v => setCfg('textFont', v)), 'fuente tipografia']]],
       ['Gestos', [
@@ -376,7 +380,7 @@ async function prefs(tab = 'ajustes') {
 }
 // Color de la interfaz. Cada muestra lleva su propio data-theme y por eso se pinta con sus colores.
 function themePick() {
-  const all = THEMES.map(([id, name]) => { const b = el('button', { type: 'button', onclick: () => { setCfg('theme', id); lookTheme(); mark(); } }, el('i', { className: 'i dot' }), name); b.dataset.theme = id; return b; });
+  const all = THEMES.map(([id, name]) => { const b = el('button', { type: 'button', onclick: () => { setCfg('theme', id); lookTheme(); mark(); if (!nb) drawHome(); } }, el('i', { className: 'i dot' }), name); b.dataset.theme = id; return b; });
   const mark = () => all.forEach(b => { b.disabled = cfg.eco; b.setAttribute('aria-pressed', b.dataset.theme === document.documentElement.dataset.theme); }); mark();
   return el('div', { className: 'themes' }, el('b', { textContent: 'Color de la interfaz' }), el('div', {}, ...all));
 }
@@ -489,7 +493,7 @@ $('trash').onclick = safe(async () => {
 const wipe = async nbs => { const ops = []; for (const n of nbs) { ops.push(['del', 'notebooks', n.id]); for (const p of await db.pagesOf(n.id)) ops.push(['del', 'pages', p.id]); } return ops; };
 $('folder-more').onclick = safe(async () => { if (subject(here)) return folderMenu(subject(here)); 
   const m = await menu(READER ? 'Tus cuadernos' : 'Todos los cuadernos', [...(books.length ? OTHERS.map(to => ['send:' + to, `Enviar al ${to}`]) : []), ...(READER ? [] : [['get', 'Recibir cuadernos', '', pickFile]]), ...(books.length ? [['many', 'Seleccionar cuadernos']] : []),
-    ...(READER ? [...(folders.length ? [['nb', 'Nuevo cuaderno'], ['addpdf', 'Añadir PDF', '', () => $('f-pdf').click()]] : []), ['sub', 'Nueva asignatura'], ...['shelf', 'trash'].filter(i => !$(i).hidden).map(i => [i, $(i).textContent, ''])] : [])]);
+    ...(READER ? [...(folders.length ? [['nb', 'Nuevo cuaderno']] : []), ['sub', 'Nueva asignatura'], ...['shelf', 'trash'].filter(i => !$(i).hidden).map(i => [i, $(i).textContent, ''])] : [])]);
   if (m === 'many') choose(); if (m?.startsWith('send:')) await sendBooks(null, m.slice(5)); const b = { nb: 'new-nb', sub: 'new-folder', shelf: 'shelf', trash: 'trash' }[m]; if (b) $(b).click();
 });
 // ---- Varios cuadernos a la vez ----
@@ -640,18 +644,24 @@ async function handOver(files, as) {
 }
 $('add-pdf').onclick = () => $('f-pdf').click();
 const take = inp => { const f = [...inp.files]; inp.value = ''; return f; };
-$('f-pdf').onchange = safe(async () => {
-  const files = take($('f-pdf')); if (!files.length) return;
-  let to = here;
-  if (!to) { const r = await sheet({ title: '¿En qué asignatura lo guardo?', body: [folderPick()], ok: 'Añadir' }); if (!r) return; to = r.folderId; }
-  const errs = [];
+const isPdf = f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
+$('f-pdf').onchange = safe(() => { const files = take($('f-pdf')); return addPdfs(files); });
+// Cada PDF pasa a ser un cuaderno. Si es uno solo, se abre. Sin ninguna asignatura todavía, se crea «PDF».
+async function addPdfs(files) {
+  if (!files.length) return;
+  let to = subject(here) ? here : '';
+  if (!to && folders.length) { const r = await sheet({ title: '¿En qué asignatura lo guardo?', body: [folderPick()], ok: 'Añadir' }); if (!r) return; to = r.folderId; }
+  const errs = [], done = [];
   for (const f of files) {
     hey(`Añadiendo ${f.name}…`, 'load', 0);
-    try { await F.importPdf(f, to, subject(to).color); } catch (e) { console.error(e); errs.push(`${f.name}: ${e.message}`); }
+    try {
+      const own = to ? subject(to) : { id: db.uid(), name: 'PDF', color: COVERS[0], created: Date.now() }, n = await F.importPdf(f, own.id, own.color); done.push(n);
+      if (!to) { await db.put('folders', own); folders.push(own); to = own.id; }
+    } catch (e) { console.error(e); errs.push(`${f.name}: ${e.message}`); }
   }
   errs.length ? toast(errs.join(' '), 9000, true) : hey(files.length > 1 ? 'PDF añadidos' : 'PDF añadido', 'pdf');
-  await home();
-});
+  await home(); if (files.length === 1 && done.length) await openBook(done[0].id);
+}
 const settle = async () => { await flush(); await side?.f.contentWindow?.apFlush?.(); };
 const backup = async () => {
   await settle();
@@ -664,7 +674,8 @@ $('do-backup').onclick = safe(backup);
 $('f-bak').onchange = safe(() => openFiles(take($('f-bak'))));
 // Copias y envíos, vengan del selector, arrastrados a la ventana o abiertos con doble clic: de uno en uno y sin quitar de en medio otra ventana.
 let turn = Promise.resolve();
-const openFiles = files => turn = turn.then(async () => { for (const f of files) { while ($('sheet').open) await new Promise(ok => setTimeout(ok, 200)); await openFile(f).catch(fail); } });
+const openFiles = files => turn = turn.then(async () => { const free = async () => { while ($('sheet').open) await new Promise(ok => setTimeout(ok, 200)); }, pdfs = files.filter(isPdf); if (pdfs.length) { await free(); await settle(); await addPdfs(pdfs).catch(fail); } for (const f of files) {
+  if (isPdf(f)) continue; while ($('sheet').open) await new Promise(ok => setTimeout(ok, 200)); await openFile(f).catch(fail); } });
 async function openFile(f) {
   await settle(); const b = await F.readBackup(f); if (b.pass) return receive(b); const n = b.m.notebooks.length;
   const r = await sheet({ title: 'Recuperar copia', text: `Es del ${new Date(b.m.made).toLocaleDateString('es-ES')} y tiene ${n} ${n === 1 ? 'cuaderno' : 'cuadernos'}. No se borrará nada de lo que tienes: si un cuaderno ha cambiado, la versión de la copia se añade aparte.`, ok: 'Recuperar' });
@@ -1104,7 +1115,7 @@ function pick(t) { if (FRAME) return parent.ap.pick(t); window.apAsk = null; for
 function restyle(p) {
   if (edit) { change(edit, p); placeArea(); queueText(); }
   else if (sel?.items) {
-    if (!p.c) return;
+    if (!p.c || inking() && formOf(sel.items)) return; // con el lápiz en la mano, el color es para lo siguiente
     const was = sel.v.page.items, map = new Map(sel.items.map(i => [i, ['i', 'q', 'n'].includes(i.t) ? i : { ...i, c: p.c }]));
     setItems(sel.v, was.map(i => map.get(i) || i)); sel.items = [...map.values()]; commit(sel.v, was); soon(sel.v);
   }
@@ -1130,6 +1141,7 @@ sc.addEventListener('pointerdown', e => {
   // El pósit se arrastra por su franja, con el dedo o el lápiz y con cualquier herramienta; si está elegido, con el dedo vale todo él.
   if (v && !draw && !pinch && !sel?.held && !P.apAsk && e.button <= 0 && !(e.pointerType === 'touch' && Date.now() - penAt < 800)) {
     const [x, y] = at(v, e), n = gripAt(v, x, y) || e.pointerType === 'touch' && !fingers && sel?.v === v && noteAt(v, x, y);
+    if (e.pointerType === 'touch' && !fingers && sel?.v === v && formOf(sel.items) && ((b, m) => x > b[0] - m && x < b[2] + m && y > b[1] - m && y < b[3] + m)(D.boxOf(sel.items), 8 / S)) { e.preventDefault(); return (sel.b.querySelector('.move') || sel.b).onpointerdown(e); } // una forma elegida se mueve con el dedo
     if (n && (gripAt(v, x, y) || noteOf(sel.items) === n)) { e.preventDefault(); endEdit(); if (noteOf(sel?.items) !== n) selectAny(v, D.noteGroup(v.page.items, n)); return (sel.b.querySelector('.move') || sel.b).onpointerdown(e); }
   }
   if (!v || tool === 'text' || draw || pinch || e.button > 0) return;
@@ -1184,11 +1196,47 @@ function feed(e) {
     }
     return;
   }
+  if (d.form) { // ya es una forma perfecta: sin levantar el lápiz se ajusta
+    const [hx, hy] = d.hold; if (!d.pulled && Math.hypot(x - hx, y - hy) * S < 7) return; d.pulled = true;
+    const c = d.form.C[d.grip], m = d.o ? 1e5 : 0, { w: W, h: H } = d.v.page, to = d.from ??= [c[0] - x, c[1] - y];
+    d.form = { ...d.form, C: pull(d.form.f, d.form.C, d.grip, [Math.max(-m, Math.min(W + m, x + to[0])), Math.max(0, Math.min(H, y + to[1]))]) }; return;
+  }
+  if (cfg.shapes && (!d.still || Math.hypot(x - d.still[0], y - d.still[1]) * S > 5)) { d.still = [x, y]; d.stillAt = performance.now(); d.watch ||= setTimeout(() => holding(d), HOLD); }
   const p = d.raw, n = p.length, last = e.type === 'pointerup';
   let pr = e.pointerType === 'mouse' ? .5 : e.pressure || (n ? p[n - 1] : .3);
   if (n) { if (Math.hypot(x - p[n - 3], y - p[n - 2]) * S < (last ? .1 : .4)) return; pr = p[n - 1] * .6 + pr * .4; }
   p.push(x, y, pr);
   if (!n) showLive(d);
+}
+// ---- Formas perfectas ----
+// Al dejar quieto el lápiz al final de un trazo, si parece una línea, un rectángulo o un círculo, se convierte en uno.
+const HOLD = 550;
+function holding(d) {
+  d.watch = 0; if (draw !== d || d.form) return;
+  const left = HOLD - (performance.now() - d.stillAt); if (left > 5) { d.watch = setTimeout(() => holding(d), left); return; }
+  const form = recognise(d.raw, 36 / S); if (!form) return;
+  const n = d.raw.length, x = d.raw[n - 3], y = d.raw[n - 2], pr = D.nib(d.s, d.raw).filter((_, i) => i % 3 === 2), far = c => Math.hypot(c[0] - x, c[1] - y);
+  d.own = d.s; d.form = form; d.hold = d.still; d.pr = pr.reduce((a, b) => a + b, 0) / pr.length;
+  d.grip = form.f === 'l' ? 1 : form.C.reduce((a, c, i) => far(c) < far(form.C[a]) ? i : a, 0); showForm(d);
+}
+function showForm(d) {
+  wipeLive(d); d.s = { ...d.own, p: points(d.form.f, d.form.C, d.pr), l: 1, f: d.form.f }; d.all = D.bounds(d.s);
+  for (const c of [d.ctx, d.ctx2]) if (c) D.drawStroke(c, d.s, true);
+}
+// Si lo elegido es una sola forma que sigue entera, la devuelve.
+const formOf = L => { const s = L?.length === 1 && L[0].t === 's' && L[0].f && L[0], p = s?.p, n = p?.length; return s && (s.f === 'l' ? n === 6 : p[0] === p[n - 3] && p[1] === p[n - 2] && (s.f === 'r' ? n === 15 : n > 24 && (n / 3 - 1) % 4 === 0)) ? s : null; };
+// Los puntos azules de una forma: los extremos de la línea o las cuatro esquinas.
+function mold(handle, h, k) {
+  handle.onpointerdown = e => {
+    e.preventDefault(); e.stopPropagation(); if (h.held) return; handle.setPointerCapture(e.pointerId);
+    const v = h.v, was = v.page.items, C = grips(h.items[0]), { w: W, h: H } = v.page;
+    handle.onpointermove = m => {
+      if (m.pointerId !== e.pointerId) return;
+      const a = h.items[0], to = [Math.max(0, Math.min(W, C[k][0] + (m.clientX - e.clientX) / S)), Math.max(0, Math.min(H, C[k][1] + (m.clientY - e.clientY) / S))], n = { ...a, p: points(a.f, pull(a.f, C, k, to), a.p[2]) };
+      setItems(v, v.page.items.map(i => i === a ? n : i)); h.items = [n]; soon(v); placeSel();
+    };
+    handle.onpointerup = handle.onpointercancel = u => { if (u.pointerId !== e.pointerId) return; handle.onpointermove = handle.onpointerup = handle.onpointercancel = null; commit(v, was); };
+  };
 }
 // Lazo y puntero: se ven mientras se dibujan, pero no son trazos.
 function guide(d, x, y) {
@@ -1222,7 +1270,8 @@ function tapAtPage(v, x, y) {
   if (reading()) return false;
   if (tool !== 'lasso') {
     const q = v.page.items.findLast(i => i.t === 'q' && Math.hypot(x - i.x - i.w, y - i.y) < Math.max(14, 20 / S)); // la interrogación
-    const n = !q && inking() && !fingers && Date.now() - penAt > 800 && noteAt(v, x, y); if (n) { selectAny(v, D.noteGroup(v.page.items, n)); return true; } // con el dedo, un pósit
+    const can = !q && inking() && !fingers && Date.now() - penAt > 800, g = can && v.page.items.findLast(i => formOf([i]) && D.touches(i, x, y, 8 / S) && !D.covers(v.page.items)(i, x, y)); if (g) { selectAny(v, [g]); return true; } // con el dedo, una forma
+    const n = can && noteAt(v, x, y); if (n) { selectAny(v, D.noteGroup(v.page.items, n)); return true; } // con el dedo, un pósit
     if (!q) return false;
     from = null; menu('Duda', [['ok', 'Ya lo entiendo: quitar la marca']]).then(m => { if (m && view(v.page.id) === v) { const was = v.page.items; setItems(v, was.filter(i => i !== q)); commit(v, was); soon(v); } }); return true;
   }
@@ -1233,6 +1282,7 @@ function tapAtPage(v, x, y) {
 const reach = () => 18 * (smooth / 100) ** 1.5 / S;
 // Solo se borra y se repinta la parte del trazo que ha cambiado: el alisado afecta nada más que al final.
 function showLive(d) {
+  if (d.form) return showForm(d);
   const r = d.raw, n = r.length, σ = reach(), h = Math.max(1.5 / S, σ / 3.5), old = d.s.p, p = d.s.p = D.nib(d.s, D.smoothStroke(r, σ, h));
   let i = 0; // primer punto que ya no coincide con lo pintado
   while (i < old.length && i < p.length && Math.abs(old[i] - p[i]) < .02) i++;
@@ -1263,6 +1313,7 @@ function within(s, w, h, ox, oy) {
     if (run.length && !inside(i) && !inside(i + 1)) { out.push({ ...s, p: run }); run = []; }
   }
   if (run.length) out.push({ ...s, p: run });
+  for (const q of out) if (q.p.length !== s.p.length) delete q.f;
   return out;
 }
 function wipeLive(d) { if (d.all) { const [a, b, x, y] = d.all; for (const c of [d.ctx, d.ctx2]) c?.clearRect(a - 1, b - 1, x - a + 2, y - b + 2); } }
@@ -1285,9 +1336,12 @@ function endDraw(cancel) {
   if (d.s) wipeLive(d);
   if (cancel) { setItems(d.v, d.before); soon(d.v); return; }
   if (d.s) {
-    d.s.p = D.nib(d.s, D.smoothStroke(d.raw, reach(), Math.max(1.5 / S, reach() / 3.5))); d.s = { ...d.s, p: D.simplify(D.toLines(d.s)).map(r2), l: 1 };
+    const byHand = s => { s = { ...s, p: D.nib(s, D.smoothStroke(d.raw, reach(), Math.max(1.5 / S, reach() / 3.5))) }; return { ...s, p: D.simplify(D.toLines(s)).map(r2), l: 1 }; };
+    if (!d.form) d.s = byHand(d.s);
+    else if (!d.o) setItems(d.v, [...d.before, byHand(d.own)]), commit(d.v, d.before), setItems(d.v, d.before); // deshacer una vez devuelve el trazo hecho a mano
     if (d.o) {
-      const o = d.o, was = o.page.items, mine = within(d.s, d.v.page.w, d.v.page.h, 0, 0), his = within(d.s, o.page.w, o.page.h, d.ox, d.oy);
+      const o = d.o, was = o.page.items, whole = d.form ? { ...d.s, p: D.dense(d.s.p) } : d.s, slim = l => d.form ? l.map(s => ({ ...s, p: D.simplify(s.p) })) : l, mine = slim(within(whole, d.v.page.w, d.v.page.h, 0, 0)), his = slim(within(whole, o.page.w, o.page.h, d.ox, d.oy));
+      if (his.length) for (const s of mine) delete s.f; for (const s of his) delete s.f; // partida entre dos páginas ya no es una forma
       setItems(d.v, [...d.v.page.items, ...mine]); setItems(o, [...was, ...his]); soon(d.v); soon(o);
       past.push({ id: d.v.page.id, a: d.before, b: d.v.page.items, more: { id: o.page.id, a: was, b: o.page.items } }); if (past.length > 200) past.shift();
       future = []; save(d.v); save(o); return hist();
@@ -1297,12 +1351,13 @@ function endDraw(cancel) {
     if (d.v.ink) put(d.v.ink, { k: d.v.inkK });
     if (d.v.hd) put(d.v.hd.ink, d.v.hd);
     if (!d.v.ink) soon(d.v);
+    if (d.form) { commit(d.v, past.at(-1).b); return selectAny(d.v, [d.s]); }
   }
   commit(d.v, d.before);
 }
 sc.addEventListener('pointerup', e => { if (draw?.id === e.pointerId) { feed(e); endDraw(); } });
 // Si Safari da por terminado el lápiz aunque siga apoyado (pasa cuando se mueve la palma), el trazo sigue con los toques.
-const wait = d => { clearTimeout(d.end); d.end = setTimeout(() => { if (draw === d) endDraw(); }, 200); };
+const wait = d => { clearTimeout(d.end); d.end = setTimeout(() => { if (draw === d) endDraw(); }, 900); }; // con margen para dejar quieto el lápiz (formas)
 sc.addEventListener('pointercancel', e => { if (draw?.id !== e.pointerId) return; if (draw.type !== 'pen') return endDraw(draw.type === 'touch'); draw.via = true; wait(draw); });
 const rest = e => {
   const t = draw?.via && [...e.changedTouches].find(t => t.touchType === 'stylus'); if (!t) return;
@@ -1595,10 +1650,10 @@ function selectAny(v, L) {
   if (L.length === 1 && !['s', 'k', 'q', 'n'].includes(L[0].t)) return select(v, L[0]);
   unselect();
   // Un pósit se mueve con lo que lleva encima. Con el lápiz en la mano se puede escribir dentro sin más, como en las tablas.
-  const note = noteOf(L), free = note && tool !== 'lasso', mv = free && el('button', { className: 'move', innerHTML: MOVE });
-  const b = el('div', { className: free ? 'sel edit' : 'sel' }), g = el('span', { className: 'grip' }); b.append(el('div', {}, ...(mv ? [mv] : []), ...(note ? [el('button', { onclick: safe(noteColor) }, ...lab('color', 'Personalizar'))] : []), ...selTools()), g);
+  const note = noteOf(L), form = formOf(L), free = (note || form) && tool !== 'lasso', mv = free && el('button', { className: 'move', innerHTML: MOVE });
+  const b = el('div', { className: (free ? 'sel edit' : 'sel') + (form ? ' form' : '') }), g = form ? [] : [el('span', { className: 'grip' })]; if (form) grips(form).forEach(() => g.push(el('span', { className: 'grip' }))); b.append(el('div', {}, ...(mv ? [mv] : []), ...(note ? [el('button', { onclick: safe(noteColor) }, ...lab('color', 'Personalizar'))] : []), ...selTools()), ...g);
   sel = { v, items: L, b }; v.el.append(b); placeSel(); drawTools();
-  haul(mv || b, sel, false); note ? stretch(g, sel) : haul(g, sel, true);
+  haul(mv || b, sel, false); if (form) g.forEach((x, k) => mold(x, sel, k)); else note ? stretch(g[0], sel) : haul(g[0], sel, true);
 }
 // ---- Pósits ----
 // Si lo elegido es un pósit con lo suyo, devuelve el pósit.
@@ -1620,14 +1675,15 @@ async function noteColor() {
 }
 // ---- Pegatinas ----
 // Una pegatina es una imagen normal de la página, así que se mueve, se exporta y se copia igual, y no cambia aunque cambie el dibujo.
+const STUCK = 2; // 2: sin el borde blanco de la versión 1.0
 async function sticker(id) {
-  const N = 640, pad = 22, im = new Image(), cut = (w, f) => { const c = el('canvas', { width: N, height: N }); f(c.getContext('2d')); return c; };
-  im.src = pinSrc(id, N); await im.decode();
-  const pic = cut(N, c => c.drawImage(im, pad, pad, N - 2 * pad, N - 2 * pad)), white = cut(N, c => { c.drawImage(pic, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = '#fff'; c.fillRect(0, 0, N, N); });
-  const out = cut(N, c => { for (let i = 0; i < 28; i++) c.drawImage(white, Math.cos(i * Math.PI / 14) * 15, Math.sin(i * Math.PI / 14) * 15); c.drawImage(pic, 0, 0); });
-  const b = await new Promise(r => out.toBlob(r, 'image/png')); for (const c of [pic, white, out]) c.width = 0; if (!b) throw new Error('No se ha podido poner ese dibujo.');
-  const blob = 'pin-' + id; await db.put('blobs', { id: blob, type: 'image/png', data: await b.arrayBuffer() }); return blob; // el mismo dibujo se guarda una sola vez
+  const blob = 'pin-' + id, old = await db.get('blobs', blob); if (old?.v === STUCK) return blob; // el mismo dibujo se guarda una sola vez
+  const N = 640, pad = 22, im = new Image(), c = el('canvas', { width: N, height: N }); im.src = pinSrc(id, N); await im.decode(); c.getContext('2d').drawImage(im, pad, pad, N - 2 * pad, N - 2 * pad);
+  const b = await new Promise(r => c.toBlob(r, 'image/png')); c.width = 0; if (!b) throw new Error('No se ha podido poner ese dibujo.');
+  await db.put('blobs', { id: blob, type: 'image/png', data: await b.arrayBuffer(), v: STUCK }); D.unload(blob); return blob;
 }
+// Las pegatinas ya puestas también pierden el borde blanco.
+async function cleanPins() { for (const k of await db.keys('blobs')) if (typeof k === 'string' && k.startsWith('pin-') && pinOf(k.slice(4))) await sticker(k.slice(4)); }
 const pinSheet = async title => { const g = pinGallery('', id => $('sheet').close(id)); g.querySelector('button').autofocus = true; const r = await sheet({ title, ok: null, cancel: 'Cerrar', body: [g] }); // sin esto, el buscador abre el teclado solo
   return pinOf(r) ? r : null; };
 async function addPin() {
@@ -1691,7 +1747,8 @@ function placeSel() {
   if (!sel) return;
   const q = sel.items && D.boxOf(sel.items), [x, y, w, h] = q ? [q[0], q[1], q[2] - q[0], q[3] - q[1]] : box(sel.item);
   sel.b.style.cssText = `left:${x * S}px;top:${y * S}px;width:${w * S}px;height:${h * S}px`;
-  sel.b.classList.toggle('low', y * S < 60);
+  const f = formOf(sel.items); if (f) { const G = sel.b.querySelectorAll('.grip'); grips(f).forEach((c, k) => { G[k].style.left = (c[0] - x) * S - 22 + 'px'; G[k].style.top = (c[1] - y) * S - 22 + 'px'; }); }
+  sel.b.classList.toggle('low', y * S < (f ? 84 : 60));
   const bar = sel.b.querySelector('div'), W = sel.v.el.clientWidth; bar.style.left = Math.max(-x * S, Math.min(0, W - x * S - bar.offsetWidth - 4)) + 'px';
 }
 // ---- Tablas ----
@@ -2073,4 +2130,4 @@ if ('serviceWorker' in navigator && !FRAME) {
 $('update').onclick = () => location.reload();
 navigator.storage?.persist?.().catch(() => {});
 if (FRAME) safe(() => openBook(FRAME))();
-else safe(async () => { await home(); if (DESK) window.launchQueue?.setConsumer(safe(async p => { if (p.files?.length) openFiles(await Promise.all(p.files.map(h => h.getFile()))); })); await seedColors(); await db.purge(); await db.sweep(); const line = cfg.winks && $('home').hidden === false && G.dayLine(); if (line) toast(line, 7000, false); })();
+else safe(async () => { await home(); if (DESK) window.launchQueue?.setConsumer(safe(async p => { if (p.files?.length) openFiles(await Promise.all(p.files.map(h => h.getFile()))); })); await seedColors(); await cleanPins(); await db.purge(); await db.sweep(); const line = cfg.winks && $('home').hidden === false && G.dayLine(); if (line) toast(line, 7000, false); })();
