@@ -17,7 +17,7 @@ export const GUIDE = [
     ['Paletas', 'En el círculo de colores, «En la barra» deja fija la paleta que elijas en vez de los recientes, una para escribir y otra para subrayar. Con «Nueva paleta» haces las tuyas, de hasta 12 colores.'],
     ['Goma', 'Su último botón cambia entre borrar el trazo entero, solo la parte que tocas o solo el subrayado.'],
     ['Goma rápida', 'Mantén el dedo en la goma mientras borras. Al soltarla vuelve lo que estuvieras usando.'],
-    ['Texto', 'Toca la página para escribir con el teclado. Con «Mover» lo cambias de sitio. La N lo pone en negrita.'],
+    ['Texto', 'Toca la página para escribir con el teclado. Con «Mover» lo cambias de sitio. «Letra y color» cambia la fuente y el color, también de los textos que escribas después. La N lo pone en negrita.'],
     ['Puntero láser', 'Señala sin escribir: el trazo desaparece solo.']]],
   ['Seleccionar', [
     ['Lazo', 'Rodea lo que quieras, o tócalo. Luego puedes moverlo, agrandarlo, cambiarle el color, copiarlo, duplicarlo o eliminarlo.'],
@@ -73,6 +73,7 @@ export const GUIDE = [
 ];
 // [número, fecha, novedades, título del capítulo, nombre que se ve]. Hasta la 22 fueron versiones de prueba.
 export const VERSIONS = [
+  [36, '2 de enero de 2027', ['Botón «Letra y color» en el cuadro de texto, para cambiar la fuente y el color mientras escribes'], 'El diablo viste de Futura', '1.9'],
   [35, '2 de enero de 2027', ['Al recibir cuadernos, cómo estaban antes se queda una semana en la papelera'], 'Regreso al cuaderno pasado', '1.8'],
   [34, '2 de enero de 2027', ['Botón en el inicio para enviar todos los cuadernos a otro dispositivo, sin elegir a cuál'], 'Houston, tenemos un botón', '1.7'],
   [33, '2 de enero de 2027', ['Deshacer con un solo toque de dos dedos'], 'Un toque para gobernarlos a todos', '1.6.1'],

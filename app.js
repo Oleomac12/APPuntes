@@ -1047,7 +1047,7 @@ $('redo').onclick = () => target().redo();
 let active = false; // true: el lado del marco
 const mine = {
   kind: () => kind(), item: () => edit?.item || sel?.item, restyle: p => restyle(p), steps: () => [past.length, future.length],
-  undo: () => step(past, future, 'a'), redo: () => step(future, past, 'b'), clean: () => { endEdit(); unselect(); }, erased: () => erasedAt,
+  undo: () => step(past, future, 'a'), redo: () => step(future, past, 'b'), clean: () => { endEdit(); unselect(); }, hold: on => { if (edit) { edit.held = on; if (!on) edit.a.focus({ preventScroll: true }); } }, erased: () => erasedAt,
   table: () => addTable(), note: () => addNote(), images: f => addImages(f), text: t => addText(t), clip: () => pasteClip(), busy: () => !!draw,
   set: o => { ({ tool, style, smooth, wholeErase, onlyHl, pal } = o); Object.assign(size, o.size); Object.assign(color, o.color); },
   bare: on => setBare(on), turnBare: () => bare(), pick: t => pick(t), draw: () => drawTools(), hist: () => hist(), activate: on => activate(on),
@@ -1086,10 +1086,10 @@ function drawTools() {
     const m = onlyHl ? 2 : wholeErase ? 0 : 1, set = (w, h) => { wholeErase = w; onlyHl = h; setPref('whole', w); setPref('onlyhl', h); };
     $('sizes').append(press(el('button', { textContent: ['Trazo entero', 'Solo la parte', 'Solo marcador'][m], className: 'word', onclick: () => { set(...[[false, false], [false, true], [true, false]][m]); drawTools(); } }), true));
   }
-  const fixed = k && k !== 'er' && barPal(k), list = fixed ? fixed.colors : k && k !== 'er' ? (pal || fresh())[palette(k)].map(x => x.c) : [], now = it?.c || color[k];
+  const list = k && k !== 'er' ? inksOf(k) : [], now = it?.c || color[k];
   const setC = c => { if (k !== 'tab' && k !== 'mix') { color[k] = c; setPref('color', color); } useColor(k, c); T.restyle({ c }); drawTools(); };
   $('colors').classList.toggle('dense', list.length > 7); $('colors').replaceChildren(...list.map(c => { const b = press(el('button', { ariaLabel: 'Color ' + c, onclick: () => setC(c) }), c === now); b.style.setProperty('--c', c); return b; }));
-  if (list.length) $('colors').append(press(el('button', { className: 'wheel', ariaLabel: 'Más colores', onclick: safe(async () => { const c = await colorSheet(now, k); if (c) setC(c); }) }), !!now && !list.includes(now)));
+  if (list.length) $('colors').append(press(el('button', { className: 'wheel', ariaLabel: 'Más colores', onclick: safe(async () => { T.hold(true); const c = await colorSheet(now, k); if (c) setC(c); T.hold(false); }) }), !!now && !list.includes(now)));
   const soft = k === 'pen' || k === 'hl'; if (soft && cfg.slide) { if (!$('smooths').querySelector('.slide')) $('smooths').replaceChildren(softSlider()); $('smooths').firstChild.show(); }
   else $('smooths').replaceChildren(...(soft ? SMOOTH : []).map(n => press(el('button', { textContent: n + '%', ariaLabel: `Suavidad ${n} %`, onclick: () => { smooth = n; setPref('smooth2', n); drawTools(); } }), n === smooth)));
   $('styles').replaceChildren(...(k === 'pen' ? [el('button', { className: 'icon', ariaLabel: `${STYLES.find(x => x[0] === style)[1]}. Tocar para cambiar`, innerHTML: `<svg><use href="#i-${style}"/></svg>`, onclick: safe(styleSheet) })]
@@ -1129,6 +1129,29 @@ async function styleSheet() {
 }
 // Colores: qué sale en la barra, las paletas (las tuyas primero) y cualquier otro.
 const colorDots = (list, now, more = {}) => el('div', { className: 'swatches' }, ...list.map(c => { const b = el('button', { value: c, ariaLabel: 'Color ' + c, ...more }); b.style.setProperty('--c', c); if (c === now) b.setAttribute('aria-current', 'true'); return b; }));
+// Los colores que salen en la barra para una herramienta.
+const inksOf = k => barPal(k)?.colors || (pal || fresh())[palette(k)].map(x => x.c);
+// Letra y color del texto que se está escribiendo. Sale junto al cuadro y no es una ventana, para que no se vaya el teclado. Lo elegido vale también para los textos siguientes.
+window.apText = {
+  colors: () => inksOf('text'), font: f => { setCfg('textFont', f); target().restyle({ f: f || undefined }); },
+  color: c => { color.text = c; setPref('color', color); useColor('text', c); target().restyle({ c }); drawTools(); },
+  more: async now => { const T = target(); T.hold(true); const c = await colorSheet(now, 'text'); if (c) P.apText.color(c); T.hold(false); }
+};
+let look = null; const closeLook = () => { look?.remove(); look = null; };
+function textLook(btn) {
+  if (look) return closeLook(); const X = P.apText, d = look = el('div', { id: 'look', role: 'group', ariaLabel: 'Letra y color' });
+  const stay = e => e.preventDefault(); d.onpointerdown = d.onmousedown = stay; // así el cuadro no pierde el teclado
+  const show = () => {
+    const i = edit.item, mark = (b, on) => { b.setAttribute('aria-pressed', on); return b; };
+    d.replaceChildren(el('div', { className: 'fonts' }, ...D.FONTS.map(([id, name]) => { const b = mark(el('button', { textContent: name, onclick: () => { X.font(id); show(); } }), (i.f || '') === id); b.style.fontFamily = D.family(id); return b; })),
+      el('div', { className: 'inks' }, ...X.colors().map(c => { const b = mark(el('button', { ariaLabel: 'Color ' + c, onclick: () => { X.color(c); show(); } }), c === i.c); b.style.setProperty('--c', c); return b; }), el('button', { className: 'wheel', ariaLabel: 'Más colores', onclick: safe(async () => { closeLook(); await X.more(i.c); }) })));
+  };
+  show(); document.body.append(d);
+  // En el iPad el teclado tapa la mitad de abajo: se coloca en lo que queda a la vista.
+  const r = btn.getBoundingClientRect(), vv = visualViewport, top = vv?.offsetTop || 0, H = vv?.height || innerHeight, h = d.offsetHeight, w = d.offsetWidth, low = edit.a.getBoundingClientRect().bottom;
+  const y = r.top - h - 8 >= top + 8 ? r.top - h - 8 : Math.max(r.bottom, low) + 10;
+  d.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px'; d.style.top = Math.max(top + 8, Math.min(top + H - h - 8, y)) + 'px';
+}
 async function colorSheet(now, kind) {
   const d = $('sheet'), own = el('input', { type: 'color', value: now || '#000000', ariaLabel: 'Elegir otro color', onchange: e => d.close(e.target.value) });
   const inBar = el('select', { ariaLabel: 'En la barra', onchange: e => { setBar(kind, e.target.value); drawTools(); } }, el('option', { value: '', textContent: 'Colores recientes' }), ...palettes().map(p => el('option', { value: p.id, textContent: p.name }))); inBar.value = barPal(kind)?.id || '';
@@ -1637,10 +1660,11 @@ function startEdit(v, item, before) {
   unselect();
   const a = el('textarea', { value: item.text, spellcheck: true, ariaLabel: 'Texto' });
   const b = el('div', { className: 'sel edit' }), mv = el('button', { className: 'move', innerHTML: MOVE }), g = el('span', { className: 'grip' });
-  b.append(el('div', {}, mv, el('button', { className: 'danger', onpointerdown: e => e.preventDefault(), onclick: () => { a.value = ''; a.oninput(); endEdit(); } }, ...lab('trash', 'Eliminar'))), g);
+  const lk = el('button', { onpointerdown: e => e.preventDefault(), onmousedown: e => e.preventDefault(), onclick: () => textLook(lk) }, ...lab('color', PHONE ? 'Letra' : 'Letra y color'));
+  b.append(el('div', {}, mv, lk, el('button', { className: 'danger', onpointerdown: e => e.preventDefault(), onclick: () => { a.value = ''; a.oninput(); endEdit(); } }, ...lab('trash', 'Eliminar'))), g);
   edit = { v, item, before, a, b, orig: item };
   grab(mv, edit, false); grab(g, edit, true);
-  a.oninput = () => { change(edit, { text: a.value }); placeArea(); queueText(); };
+  a.onpointerdown = closeLook; a.oninput = () => { closeLook(); change(edit, { text: a.value }); placeArea(); queueText(); };
   a.onblur = () => setTimeout(() => { if (edit?.a === a && !edit.held && document.activeElement !== a && document.hasFocus()) endEdit(); }, 250);
   v.el.append(a, b); placeArea(); a.focus({ preventScroll: false }); soon(v); drawTools();
 }
@@ -1651,9 +1675,10 @@ function placeArea() {
   a.style.height = Math.max(a.scrollHeight, i.size * S * D.LH) + 'px';
   edit.b.style.cssText = `left:${i.x * S}px;top:${i.y * S}px;width:${i.w * S}px;height:${a.style.height}`;
   edit.b.classList.toggle('low', i.y * S < 60);
+  const bar = edit.b.firstChild; bar.style.left = Math.max(-i.x * S + 4, Math.min(0, (edit.v.page.w - i.x) * S - bar.offsetWidth - 4)) + 'px'; // que los botones no se salgan de la página
 }
 function endEdit() {
-  const e = edit; if (!e) return; edit = null;
+  const e = edit; if (!e) return; edit = null; closeLook();
   e.a.onblur = null; e.a.remove(); e.b.remove();
   if (!e.item.text.trim()) setItems(e.v, e.v.page.items.filter(i => i !== e.item));
   if (!e.before.includes(e.orig) && !e.item.text.trim()) { setItems(e.v, e.before); save(e.v); }
