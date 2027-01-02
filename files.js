@@ -1,6 +1,7 @@
 // PDF (abrir y exportar), imágenes y copias de seguridad.
 import * as db from './db.js';
 import * as D from './draw.js';
+import * as Y from './sync.js';
 
 const V = new URL('./vendor/', import.meta.url).href;
 let lib;
@@ -209,27 +210,32 @@ export async function exportPdf(nb, onStep = () => {}, number = () => '', where 
 // Formato: "APUNTES1" + longitud del índice (uint32) + índice JSON + archivos uno detrás de otro.
 const MAGIC = 'APUNTES1';
 export async function makeBackup() {
-  const [folders, notebooks, pages, ids, templates] = await Promise.all([db.all('folders'), db.all('notebooks'), db.all('pages'), db.keys('blobs'), db.templates()]);
+  const [folders, notebooks, pages, ids, templates, sync] = await Promise.all([db.all('folders'), db.all('notebooks'), db.all('pages'), db.keys('blobs'), db.templates(), db.syncs()]);
   const prefs = Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('ap-') && k !== 'ap-icon')); // gustos: colores, barra, ajustes
+  return pack(MAGIC, { made: Date.now(), folders, notebooks, pages, templates, prefs, sync }, ids);
+}
+async function pack(magic, m, ids) {
   const blobs = [], parts = [];
   for (const id of ids) {
-    const b = await db.get('blobs', id);
+    const b = await db.get('blobs', id); if (!b) continue;
     blobs.push({ id, type: b.type, size: b.data.byteLength });
     parts.push(new Blob([b.data]));
   }
-  const head = new TextEncoder().encode(JSON.stringify({ made: Date.now(), folders, notebooks, pages, blobs, templates, prefs }));
-  return new Blob([MAGIC, new Uint32Array([head.length]), head, ...parts], { type: 'application/octet-stream' });
+  const head = new TextEncoder().encode(JSON.stringify({ ...m, blobs }));
+  return new Blob([magic, new Uint32Array([head.length]), head, ...parts], { type: 'application/octet-stream' });
 }
+// Sirve para los dos archivos de la app: la copia de seguridad y el envío entre dispositivos (`pass`).
 export async function readBackup(file) {
-  const bad = () => new Error('Ese archivo no es una copia de seguridad de APPuntes, o está dañado.');
-  if (await file.slice(0, 8).text() !== MAGIC) throw bad();
+  const bad = () => new Error('Ese archivo no es de APPuntes, o está dañado.'), magic = await file.slice(0, 8).text(), pass = magic === PASS;
+  if (magic !== MAGIC && !pass) throw bad();
   const n = new Uint32Array(await file.slice(8, 12).arrayBuffer())[0];
   let m;
   try { m = JSON.parse(await file.slice(12, 12 + n).text()); } catch { throw bad(); }
   let at = 12 + n;
   for (const b of m.blobs) { b.at = at; at += b.size; }
   if (at !== file.size) throw bad();
-  return { m, file };
+  if (pass && m.v > 1) throw new Error('Ese archivo es de una versión más nueva de APPuntes. Actualiza la app y vuelve a probar.');
+  return { m, file, pass };
 }
 // Nunca pisa apuntes: si un cuaderno ha cambiado respecto al de la copia, la versión de la copia entra aparte.
 export async function restoreBackup({ m, file }) {
@@ -264,7 +270,74 @@ export async function restoreBackup({ m, file }) {
     await db.put('blobs', { id: b.id, type: b.type, data: await file.slice(b.at, b.at + b.size).arrayBuffer() });
   await db.write(ops);
   for (const t of tpls) await db.putTemplate(t);
+  const put = new Set(ops.filter(o => o[1] === 'notebooks').map(o => o[2].id)), known = new Set((await db.syncs()).map(s => s.id));
+  await db.putSync((m.sync || []).filter(s => put.has(s.id) && !known.has(s.id) && !have.has(s.id)));
   const fresh = !have.size && !!m.prefs; // app recién instalada: vuelven también los ajustes
   if (fresh) for (const [k, v] of Object.entries(m.prefs)) if (/^ap-/.test(k) && typeof v === 'string') localStorage.setItem(k, v);
   return { added, copies, same, fresh };
+}
+
+// ---- Pasar cuadernos de un dispositivo a otro ----
+// Mismo formato que la copia, con otra cabecera. De la unión se encarga sync.js.
+const PASS = 'APPASAR1', tool = { place: D.place, height: D.textHeight };
+const signOf = ({ trash, ...nb }) => Y.sign(nb), blobsOf = (nb, pages) => [...(nb.cover?.img ? [nb.cover.img] : []), ...(nb.audio || []).map(a => a.blob), ...pages.flatMap(db.pageBlobs)];
+const inOrder = (nb, pages) => { const by = new Map(pages.map(p => [p.id, p])); return nb.pageIds.map(i => by.get(i)).filter(Boolean); };
+// Los cuadernos que han cambiado desde el último envío (o que nunca se han enviado).
+export async function unsent(nbs) { const st = new Map((await db.syncs()).map(s => [s.id, s])); return nbs.filter(n => st.get(n.id)?.sent !== signOf(n)); }
+// Devuelve el archivo y lo que hay que llamar cuando se haya enviado de verdad.
+export async function makePass(nbs) {
+  const now = Date.now(), all = new Map((await db.syncs()).map(s => [s.id, s])), books = [], pages = [], ids = new Set(), save = [];
+  for (const nb of nbs) {
+    const ps = await db.pagesOf(nb.id), st = { ...Y.stamp(nb, ps, all.get(nb.id), now), name: nb.name }, live = inOrder(nb, ps); save.push(st);
+    const { sent, asked, name, ...s } = st; books.push({ nb: { ...nb, pageIds: live.map(p => p.id) }, st: s }); pages.push(...live); for (const b of blobsOf(nb, live)) ids.add(b);
+  }
+  const use = new Set(nbs.map(n => n.folderId)), folders = (await db.all('folders')).filter(f => use.has(f.id)).map(({ trash, ...f }) => f), fs = all.get('*')?.f || {}, f = { ...fs };
+  for (const x of folders) f[x.id] = Y.stampFolder(x, fs[x.id], now);
+  // Los cuadernos que ya se habían pasado y aquí se han eliminado: el otro dispositivo pregunta qué hacer con ellos.
+  const mine = new Map((await db.all('notebooks')).map(n => [n.id, n])), gone = [...all.values()].filter(s => s.id !== '*' && (!mine.has(s.id) || mine.get(s.id).trash)).map(s => ({ id: s.id, name: mine.get(s.id)?.name || s.name, at: mine.get(s.id)?.trash || 1 }));
+  await db.putSync([...save, { id: '*', f }]);
+  const blob = await pack(PASS, { v: 1, made: now, books, pages, folders, f: Object.fromEntries(folders.map(x => [x.id, f[x.id]])), gone }, ids);
+  return { blob, done: async () => { const l = []; for (const nb of nbs) l.push({ ...await db.syncOf(nb.id), sent: signOf(nb) }); await db.putSync(l); } };
+}
+// Lo que hay que preguntar antes de recibir: cuadernos que están aquí en la papelera y cuadernos que se han eliminado en el otro lado.
+export async function askPass({ m }) {
+  const mine = new Map((await db.all('notebooks')).map(n => [n.id, n])), st = new Map((await db.syncs()).map(s => [s.id, s]));
+  return {
+    back: m.books.filter(({ nb }) => mine.has(nb.id) ? mine.get(nb.id).trash : st.has(nb.id)).map(({ nb }) => nb),
+    gone: m.gone.filter(g => mine.has(g.id) && !mine.get(g.id).trash && st.has(g.id) && mine.get(g.id).updated < m.made && st.get(g.id).asked !== g.at)
+  };
+}
+// Une lo que llega con lo que hay. `back`: ids de la papelera que se recuperan. Antes de tocar un cuaderno se guarda en «Versiones anteriores».
+export async function applyPass({ m, file }, back = new Set(), onStep = () => {}) {
+  const now = Date.now(), blobs = new Set(await db.keys('blobs')), by = new Map(), res = []; for (const p of m.pages) by.set(p.nb, [...by.get(p.nb) || [], p]);
+  const store = new Map(m.blobs.map(b => [b.id, b])), own = new Map((await db.all('folders')).map(f => [f.id, f])), fs = { ...(await db.syncOf('*'))?.f }, fops = [];
+  for (const f of m.folders) {
+    const a = own.get(f.id); if (!a) { own.set(f.id, f); fs[f.id] = m.f[f.id]; fops.push(f); continue; }
+    const r = Y.joinFolder(a, Y.stampFolder(a, fs[f.id], now), f, m.f[f.id]); fs[f.id] = r.f; if (r.got) { own.set(f.id, r.folder); fops.push(r.folder); }
+  }
+  for (const [n, { nb: far, st: fst }] of m.books.entries()) {
+    onStep(n + 1, m.books.length);
+    const here = await db.get('notebooks', far.id), old = await db.syncOf(far.id), fp = by.get(far.id) || [];
+    if ((here ? here.trash : old) && !back.has(far.id)) { res.push({ name: far.name, how: 'bin' }); continue; }
+    for (const id of blobsOf(far, fp)) { const b = store.get(id); if (b && !blobs.has(id)) { await db.put('blobs', { id, type: b.type, data: await file.slice(b.at, b.at + b.size).arrayBuffer() }); blobs.add(id); } }
+    let nb = far, st = fst, news = false, how = 'new', ops = fp.map(p => ['put', 'pages', p]);
+    if (here) {
+      const { trash, ...a } = here, pages = await db.pagesOf(a.id), r = Y.join({ nb: a, pages, st: Y.stamp(a, pages, old, now) }, { nb: far, pages: fp, st: fst }, { ...tool, now });
+      how = trash ? 'new' : r.changed ? 'upd' : 'same'; nb = r.nb; st = r.st; news = r.news;
+      if (r.changed) await db.keepVersion(a, inOrder(a, pages));
+      ops = [...[...r.put, ...r.bin].map(p => ['put', 'pages', p]), ...r.wipe.map(i => ['del', 'pages', i])]; if (!r.changed && !trash) ops = null;
+    }
+    const f = own.get(nb.folderId) || own.get(far.folderId); if (f && f.id !== nb.folderId) nb = { ...nb, folderId: f.id };
+    if (f?.trash) { const { trash, ...x } = f; own.set(f.id, x); fops.push(x); }
+    if (ops) await db.write([['put', 'notebooks', nb], ...ops, ...fops.splice(0).map(x => ['put', 'folders', x])]);
+    await db.putSync([{ ...st, name: nb.name, sent: news ? '' : signOf(nb) }]); res.push({ name: nb.name, how, news });
+  }
+  if (fops.length) await db.write(fops.map(x => ['put', 'folders', x]));
+  await db.putSync([{ id: '*', f: fs }]);
+  return res;
+}
+// Respuesta sobre los eliminados en el otro lado: no se vuelve a preguntar por lo mismo.
+export async function answerGone(list, drop) {
+  const trash = Date.now(), l = []; for (const g of list) l.push({ ...await db.syncOf(g.id), asked: g.at }); await db.putSync(l);
+  if (drop) await db.write((await db.all('notebooks')).filter(n => list.some(g => g.id === n.id)).map(n => ['put', 'notebooks', { ...n, trash }]));
 }

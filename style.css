@@ -269,3 +269,28 @@ dialog[open]{animation:in .15s ease-out}@keyframes in{from{opacity:0;transform:s
 /* Ahorro de batería: nada se mueve ni lleva sombra, que obliga a pintar de más. */
 .eco :is(dialog,.opt input,#toast,.fx,.fx *),.eco .opt input::after{animation:none!important;transition:none!important}
 .eco .page .live.fade{transition:opacity 0s .5s}.eco :is(.page,#draft,dialog,#toast,.sel button){box-shadow:none}.eco dialog:not(#over,#prefs){outline:1px solid var(--edge)}
+
+/* Versión 1.1: iPhone. Para leer; la barra va abajo y solo sale al añadir una nota. */
+html:not(.phone) :is(#get,#note-on,#note-off){display:none}
+.phone body{padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
+.phone #home{grid-template:auto minmax(0,1fr)/minmax(0,1fr)}
+.phone aside{max-height:none;padding:8px 14px 10px;gap:8px;overflow:visible}.phone h1{font-size:24px;padding:8px 0 0}.phone #search{margin:0}
+.phone :is(#new-folder,#shelf,#trash,#resume,#backup,#add-pdf,#new-nb,nav .icon,nav small){display:none}
+.phone #folders{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px}.phone nav div{margin:0;flex:none;background:var(--field);box-shadow:inset 0 0 0 1px var(--rim)}.phone nav button:not(.icon){min-height:40px;gap:9px}.phone nav .mini{width:24px;height:24px;margin:0 -4px}
+.phone #home section{padding:16px 14px calc(24px + env(safe-area-inset-bottom))}.phone #home header{gap:4px;margin-bottom:16px;flex-wrap:nowrap}.phone #folder-name{font-size:23px;flex:1}.phone #folder-name .mini{width:32px;height:32px;margin-right:8px}
+.phone #books{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px 16px}
+.phone :is(#tabs,#status,#split,#two,#zoom-in,#zoom-out){display:none}.phone #nb-name{display:block;flex:1}
+.phone #pages{padding:6px 6px 30vh;gap:8px}
+.phone #editor:not(.noting) :is(#tools,#add-page){display:none}
+.phone #note-on{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));z-index:5;min-height:50px;border-radius:25px;box-shadow:0 3px 14px #0007}.phone .noting #note-on{display:none}
+.phone #desk{flex-direction:column-reverse}
+.phone #tools{width:100%;padding:6px 8px max(8px,env(safe-area-inset-bottom));background:var(--panel);overflow:visible}
+.phone #panel{flex-direction:column-reverse;width:100%;margin:0;gap:4px}.phone #panel>div{flex-direction:row;width:100%;padding:0;border-radius:0;background:none}
+.phone #tools span{flex-direction:row}.phone #tools i{width:1px;height:24px;margin:0 6px}.phone #panel>div:first-child{justify-content:space-between}.phone #panel>div:first-child i{display:none}
+.phone #tools .icon{width:42px;height:44px}.phone :is([data-t=laser],[data-t=lasso],#add-table,#add-img,#paste,#rest,#redo,#smooths,#styles,#smooths+i,#sizes+i){display:none!important}
+.phone #options{overflow-x:auto;scrollbar-width:none}.phone #colors button{width:36px}.phone #sizes button{width:36px}.phone #sizes .word{width:auto;height:40px;margin:0;font-size:13px;padding:0 8px}
+.phone #note-off{padding:0 14px}
+.phone #prefs .bar .i{display:none}.phone #prefs .bar button{padding:0 11px}.phone #prefs .body{padding:0 16px 26px}
+.phone #over .bar{flex-wrap:wrap;padding:12px 14px}.phone #over .bar h2{flex:1 1 60%}.phone #over .bar .icon{order:-1;margin-left:auto}.phone #over .bar h2{order:-2}.phone #over .bar button:not(.icon){flex:1 1 auto;padding:0 8px;font-size:14px}.phone .tiles{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));padding:4px 14px 28px;gap:14px}
+.phone .sel button:has(>.i){padding:0 9px;font-size:14px}
+.phone #toast{left:14px;right:14px;bottom:auto;top:calc(var(--top) + 60px);transform:none;max-width:none;width:auto;text-align:center}

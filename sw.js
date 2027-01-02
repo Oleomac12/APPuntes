@@ -1,8 +1,8 @@
 // Guarda la app entera en el iPad para que abra sin internet.
 // Al cambiar cualquier archivo, sube este número.
-const VERSION = 'apuntes-23';
+const VERSION = 'apuntes-24';
 const F = 'FoxitDingbats.pfb FoxitFixed.pfb FoxitFixedBold.pfb FoxitFixedBoldItalic.pfb FoxitFixedItalic.pfb FoxitSerif.pfb FoxitSerifBold.pfb FoxitSerifBoldItalic.pfb FoxitSerifItalic.pfb FoxitSymbol.pfb LiberationSans-Bold.ttf LiberationSans-BoldItalic.ttf LiberationSans-Italic.ttf LiberationSans-Regular.ttf';
-const FILES = ['./', 'style.css', 'app.js', 'db.js', 'draw.js', 'files.js', 'scan.js', 'info.js', 'carteles.js', 'dibujos.js', 'guinos.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
+const FILES = ['./', 'style.css', 'app.js', 'db.js', 'draw.js', 'files.js', 'sync.js', 'scan.js', 'info.js', 'carteles.js', 'dibujos.js', 'guinos.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
   'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'vendor/pdf-lib.min.js', ...F.split(' ').map(f => 'vendor/standard_fonts/' + f)];
 addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => skipWaiting())));
 addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('apuntes-') && k !== VERSION).map(k => caches.delete(k)))).then(() => clients.claim())));

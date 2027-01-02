@@ -52,6 +52,10 @@ export const GUIDE = [
     ['Guardado', 'Todo se guarda solo, en este dispositivo, y funciona sin internet.'],
     ['Exportar', 'En los tres puntos del cuaderno: en PDF o como imagen, todas las páginas, la que ves, las marcadas o las que elijas. Sale siempre con el fondo liso.'],
     ['Versiones anteriores', 'En los tres puntos de un cuaderno, en el inicio. Se guardan solas al escribir: las 4 últimas y una por día, hasta 12.'],
+    ['Pasar cuadernos al iPhone', 'En los tres puntos de «Todos los cuadernos», «Enviar al iPhone». Mándalo por AirDrop o guárdalo en iCloud Drive, y en el iPhone toca «Recibir» y elige el archivo. Van solo los que han cambiado. También puedes enviar uno suelto desde sus tres puntos.'],
+    ['Traer las notas del iPhone', 'Igual, al revés: en el iPhone, en los tres puntos, «Enviar al iPad», y en el iPad, «Recibir del iPhone».'],
+    ['Qué pasa al recibir', 'Cada cuaderno se actualiza en su sitio, sin duplicarse, y se juntan los cambios de los dos. Si recibes un archivo antiguo o repetido, no pasa nada. Cómo estaba antes queda en «Versiones anteriores». Si cambias el nombre o la portada en los dos, se queda lo último. Si mueves o cambias lo mismo en los dos, quedan las dos copias.'],
+    ['En el iPhone', 'La app es para leer. «Añadir nota» saca la barra para escribir con el dedo o el teclado, y «Listo» la quita.'],
     ['Papelera', 'Los cuadernos y las páginas que eliminas se guardan ahí 30 días.'],
     ['Copia de seguridad', 'Está en Ajustes, y sale en el inicio cuando toca hacerla. Guárdala en iCloud Drive. Al recuperarla no se borra nada de lo que tengas.']]],
   ['Ajustes', [
@@ -66,6 +70,7 @@ export const GUIDE = [
 ];
 // [número, fecha, novedades, título del capítulo, nombre que se ve]. Hasta la 22 fueron versiones de prueba.
 export const VERSIONS = [
+  [24, '2 de enero de 2027', ['APPuntes también en el iPhone, pensada para leer y con «Añadir nota»', 'Enviar cuadernos del iPad al iPhone y al revés: se actualizan en vez de duplicarse y se juntan los cambios de los dos'], 'Regreso al futuro: dos sitios a la vez', '1.1'],
   [23, '2 de enero de 2027', ['75 portadas ilustradas nuevas: ya son 91', '117 dibujos para usar de pegatina, en los pósits, en las asignaturas y en las portadas', 'Los avisos llevan dibujos en vez de fotos', 'Ahorro de batería', 'Ajustes también desde dentro de un cuaderno', 'Color de los botones, fondo del inicio, tamaño de las portadas y portada de los cuadernos nuevos', 'App más rápida y ligera'], 'Uno punto cero: el estreno', '1.0'],
   [22, '2 de enero de 2027', ['El pósit se arrastra por su franja, con el dedo o el lápiz', 'Botón de pósit en la barra', 'Seleccionar varios cuadernos o varias páginas para exportarlos, moverlos, duplicarlos o eliminarlos a la vez'], 'Los Vengadores: selección múltiple'],
   [21, '2 de enero de 2027', ['Pósits de seis colores: se escribe encima y se mueven con lo que llevan'], 'Salvar al pósit Ryan'],
