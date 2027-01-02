@@ -1,7 +1,7 @@
 // Textos de Ajustes. Con cada novedad: añadirla en GUIDE y abrir VERSIONS con el número nuevo arriba.
 export const GUIDE = [
   ['Gestos', [
-    ['Dos toques con dos dedos', 'Deshacen lo último que hayas hecho en el cuaderno.'],
+    ['Un toque con dos dedos', 'Deshace lo último que hayas hecho en el cuaderno. Cada toque deshace una cosa más.'],
     ['Un toque con cuatro dedos', 'Oculta la interfaz. Otro toque la devuelve.'],
     ['Separar o juntar dos dedos', 'Acerca o aleja la página.'],
     ['Un dedo', 'Mueve la página. En Ajustes puedes hacer que también escriba.'],
@@ -73,6 +73,7 @@ export const GUIDE = [
 ];
 // [número, fecha, novedades, título del capítulo, nombre que se ve]. Hasta la 22 fueron versiones de prueba.
 export const VERSIONS = [
+  [33, '2 de enero de 2027', ['Deshacer con un solo toque de dos dedos'], 'Un toque para gobernarlos a todos', '1.6.1'],
   [32, '2 de enero de 2027', ['Grosor con barra deslizante, si lo activas en Ajustes', 'La línea recta larga sale antes, sin esperar tanto con el lápiz quieto'], 'El grosor sí importa', '1.6'],
   [31, '2 de enero de 2027', ['La línea recta sale aunque el trazo haga un arco enorme'], 'Recta final', '1.5.1'],
   [30, '2 de enero de 2027', ['La línea recta sale también con trazos largos, curvados o poco precisos', 'Ocho paletas de colores y las que tú crees', 'Elegir si en la barra salen los colores recientes o una paleta fija'], 'Cincuenta sombras de boli', '1.5'],

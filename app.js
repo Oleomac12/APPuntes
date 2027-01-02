@@ -349,7 +349,7 @@ async function prefs(tab = 'ajustes') {
         [sw('La goma borra trazos enteros', 'Si está apagado, borra solo lo que toca.', wholeErase, v => { wholeErase = v; onlyHl = false; setPref('whole', v); setPref('onlyhl', false); if (nb) drawTools(); })],
         [list('Letra de los textos', 'Para lo que escribas con el teclado desde ahora.', D.FONTS.map(f => f.slice(0, 2)), cfg.textFont, v => setCfg('textFont', v)), 'fuente tipografia']]],
       ['Gestos', [
-        [sw('Deshacer con dos dedos', 'Dos toques seguidos.', cfg.undo2, v => setCfg('undo2', v))],
+        [sw('Deshacer con dos dedos', 'Un toque con dos dedos sobre la página.', cfg.undo2, v => setCfg('undo2', v))],
         [sw('Ocultar la interfaz con cuatro dedos', '', cfg.hide4, v => setCfg('hide4', v))]]],
       ['Papel y páginas', [
         [list('Papel de los cuadernos nuevos', '', D.PAPERS, pref('paper', 'rayado'), v => setPref('paper', v)), 'hoja'],
@@ -1435,14 +1435,14 @@ for (const t of ['touchmove', 'touchend']) sc.addEventListener(t, rest, { passiv
 // Mientras escribes, los toques de la palma tampoco mueven nada.
 const mid = t => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2, d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) });
 // Solo cuentan los dedos que están sobre las páginas, no los de la barra de la izquierda.
-// Gestos: dos toques seguidos con dos dedos deshacen; un toque con cuatro dedos oculta o muestra la interfaz.
-let tap = null, twoAt = 0;
+// Gestos: un toque con dos dedos deshace; con cuatro oculta o muestra la interfaz.
+let tap = null;
 const ed = $('editor'), opt = { capture: true, passive: true };
 ed.addEventListener('touchstart', e => {
   if (!tap || e.touches.length === e.changedTouches.length) tap = { t: Date.now(), n: 0, moved: false, bad: false, at: new Map() };
   for (const t of e.changedTouches) { tap.at.set(t.identifier, [t.clientX, t.clientY]); if (!sc.contains(t.target)) tap.out = true; }
   tap.n = Math.max(tap.n, e.touches.length);
-  if (stylus(e) || draw?.type === 'pen' || Date.now() - penAt < 500) tap.bad = true;
+  if (stylus(e) || draw?.type === 'pen' || Date.now() - penAt < 500 || [...e.changedTouches].some(t => t.radiusX > 45)) tap.bad = true; // ni el lápiz ni la palma, que deja una mancha grande
 }, opt);
 ed.addEventListener('touchmove', e => {
   if (tap) for (const t of e.changedTouches) { const a = tap.at.get(t.identifier); if (a && Math.hypot(t.clientX - a[0], t.clientY - a[1]) > 12) tap.moved = true; }
@@ -1451,11 +1451,10 @@ ed.addEventListener('touchend', e => {
   if (!tap || e.touches.length) return;
   const g = tap, now = Date.now(); tap = null;
   const good = !g.bad && !g.moved && now - g.t < (g.n === 4 ? 600 : 350);
-  if (good && g.n === 4) { twoAt = 0; if (cfg.hide4) bare(); return; }
-  if (!good || g.n !== 2 || g.out || !cfg.undo2) { twoAt = 0; return; }
-  if (now - twoAt < 500) { twoAt = 0; if (draw) endDraw(true); step(past, future, 'a'); } else twoAt = now;
+  if (good && g.n === 4) { if (cfg.hide4) bare(); return; }
+  if (good && g.n === 2 && !g.out && cfg.undo2) { if (draw) endDraw(true); step(past, future, 'a'); }
 }, opt);
-ed.addEventListener('touchcancel', () => { tap = null; twoAt = 0; }, opt);
+ed.addEventListener('touchcancel', () => { tap = null; }, opt);
 // Quita o pone las barras, en los dos lados si hay dos cuadernos.
 function bare() {
   if (FRAME) return parent.ap.turnBare(); if (!nb) return;
