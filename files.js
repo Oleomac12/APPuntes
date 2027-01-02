@@ -317,6 +317,8 @@ export const DEV = DESK ? 'ordenador' : PHONE ? 'iPhone' : 'iPad';
 const PASS = 'APPASAR1', tool = { place: D.place, height: D.textHeight };
 const blobsOf = (nb, pages) => [...(nb.cover?.img ? [nb.cover.img] : []), ...(nb.audio || []).map(a => a.blob), ...pages.flatMap(db.pageBlobs)];
 const inOrder = (nb, pages) => { const by = new Map(pages.map(p => [p.id, p])); return nb.pageIds.map(i => by.get(i)).filter(Boolean); };
+// Tiene algo de la calculadora o de la carrera, aunque sea la marca de haberla quitado.
+export const graded = f => !!(f.marks || f.only || f.term || f.final !== undefined);
 // Devuelve el archivo. Sirve igual para cualquiera de los otros dispositivos.
 // `whole`: van todos los cuadernos, y con ellos el calendario y las asignaturas con notas aunque no tengan cuadernos.
 export async function makePass(nbs, whole) {
@@ -326,7 +328,7 @@ export async function makePass(nbs, whole) {
     const { sent, asked, via, at, name, ...s } = st; books.push({ nb: { ...nb, pageIds: live.map(p => p.id) }, st: s }); pages.push(...live); for (const b of blobsOf(nb, live)) ids.add(b);
   }
   const events = whole ? await db.events() : null, dated = new Set((events || []).map(e => e.folderId));
-  const use = new Set(nbs.map(n => n.folderId)), folders = (await db.all('folders')).filter(f => use.has(f.id) || !f.trash && (dated.has(f.id) || whole && f.marks)).map(({ trash, ...f }) => f), fs = all.get('*')?.f || {}, f = { ...fs };
+  const use = new Set(nbs.map(n => n.folderId)), folders = (await db.all('folders')).filter(f => use.has(f.id) || !f.trash && (dated.has(f.id) || whole && graded(f))).map(({ trash, ...f }) => f), fs = all.get('*')?.f || {}, f = { ...fs };
   for (const x of folders) f[x.id] = Y.stampFolder(x, fs[x.id], now);
   // Los cuadernos que ya se habían pasado y aquí se han eliminado: el otro dispositivo pregunta qué hacer con ellos.
   // `at` distingue una eliminación de otra; si aquí se eliminó por aceptar la de otro, sigue siendo la misma y el tercero no la pregunta dos veces.
@@ -349,7 +351,7 @@ export async function applyPass({ m, file }, back = new Set(), onStep = () => {}
   const now = Date.now(), blobs = new Set(await db.keys('blobs')), by = new Map(), res = []; for (const p of m.pages) by.set(p.nb, [...by.get(p.nb) || [], p]);
   const store = new Map(m.blobs.map(b => [b.id, b])), own = new Map((await db.all('folders')).map(f => [f.id, f])), fs = { ...(await db.syncOf('*'))?.f }, fops = []; let got = false, more = false; // notas que llegan y notas que el otro no tiene
   for (const f of m.folders) {
-    const a = own.get(f.id); if (!a) { own.set(f.id, f); fs[f.id] = m.f[f.id]; fops.push(f); if (f.marks) got = true; continue; }
+    const a = own.get(f.id); if (!a) { own.set(f.id, f); fs[f.id] = m.f[f.id]; fops.push(f); if (graded(f) && !f.gone) got = true; continue; }
     const r = Y.joinFolder(a, Y.stampFolder(a, fs[f.id], now), f, m.f[f.id]); fs[f.id] = r.f; got ||= r.marks; more ||= r.news; if (r.got) { own.set(f.id, r.folder); fops.push(r.folder); }
   }
   for (const [n, { nb: far, st: fst }] of m.books.entries()) {

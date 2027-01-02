@@ -51,8 +51,6 @@ export function tell(marks, plan) {
 }
 // Línea de la asignatura en el inicio, o '' si no hay nada que decir.
 export const lineOf = f => f?.marks ? tell(f.marks)[3] : '';
-// Nota que se lleva, para el menú de la asignatura.
-export const soFar = f => { const r = f.marks && reckon(f.marks); return r && r.now !== null && r.total <= 100 ? say(r.now) : ''; };
 
 const IDEAS = ['Exámenes', 'Entregas', 'Prácticas', 'Trabajo'];
 // El contenido de la ventana. `save` recibe las notas enteras cada vez que cambia algo (o null si ya no hay nada).

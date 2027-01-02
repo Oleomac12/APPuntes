@@ -78,15 +78,16 @@ function gather(v, at) {
   });
   return { ...f, marks: { goal: m.goal ?? 5, parts, at } };
 }
-// Las notas llevan la hora a la que se cambiaron (marks.at); lo demás, la del envío.
+// Las notas llevan la hora a la que se cambiaron (marks.at, y `noted` para lo de la carrera); lo demás, la del envío.
+const CAREER = ['term', 'credits', 'final', 'only', 'out', 'gone'], noteKey = k => k.startsWith('m:') || CAREER.includes(k);
 export function stampFolder(f, old, now) {
-  const v = pickOut(spread(f), ['id', 'created', 'trash']), all = stampF(v, old, now), at = f.marks?.at; if (!at || !old) return all;
-  const then = stampF(v, old, Math.min(at, now)); for (const k of Object.keys(all)) if (k.startsWith('m:')) all[k] = then[k]; return all;
+  const v = pickOut(spread(f), ['id', 'created', 'trash', 'noted']), all = stampF(v, old, now); if (!old) return all;
+  const then = t => t ? stampF(v, old, Math.min(t, now)) : all, m = then(f.marks?.at || f.noted), c = then(f.noted); for (const k of Object.keys(all)) if (noteKey(k)) all[k] = (k.startsWith('m:') ? m : c)[k]; return all;
 }
 // got: ha cambiado algo aquí · marks: han cambiado las notas · news: aquí hay notas que el otro no tiene
 export function joinFolder(a, fa, b, fb) {
-  const A = spread(a), r = joinF(A, fa, spread(b), fb), ks = Object.keys(r.f).filter(k => k.startsWith('m:')), differ = o => ks.some(k => o[k]?.[0] !== r.f[k][0] && (o[k] || r.f[k][0] !== sign(null)));
-  return { folder: gather({ ...pickOut(A, Object.keys(r.f)), ...r.v }, Math.max(a.marks?.at || 0, b.marks?.at || 0)), f: r.f, got: r.got, marks: differ(fa), news: differ(fb) };
+  const A = spread(a), r = joinF(A, fa, spread(b), fb), ks = Object.keys(r.f).filter(noteKey), noted = Math.max(a.noted || 0, b.noted || 0), differ = o => ks.some(k => o[k]?.[0] !== r.f[k][0] && (o[k] || r.f[k][0] !== sign(null)));
+  return { folder: { ...gather({ ...pickOut(A, Object.keys(r.f)), ...r.v }, Math.max(a.marks?.at || 0, b.marks?.at || 0)), ...(noted ? { noted } : {}) }, f: r.f, got: r.got, marks: differ(fa), news: differ(fb) };
 }
 
 const sameOrder = (a, b) => { const A = new Set(a), B = new Set(b); return a.filter(x => B.has(x)).join() === b.filter(x => A.has(x)).join(); };

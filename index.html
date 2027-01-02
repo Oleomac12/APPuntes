@@ -26,6 +26,7 @@
 <link rel="modulepreload" href="scan.js">
 <link rel="modulepreload" href="formas.js">
 <link rel="modulepreload" href="notas.js">
+<link rel="modulepreload" href="carrera.js">
 </head>
 <body>
 <svg hidden>
@@ -68,6 +69,8 @@
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900L3.500 9.700l5.900-.8L12 3.500z"/></symbol>
   <symbol id="i-color" viewBox="0 0 24 24"><path d="M12 3.500a8.500 8.500 0 000 17c1.500 0 2-1 1.600-2.200-.5-1.500.4-2.800 2-2.800h2c1.700 0 2.900-1.200 2.900-3.200 0-4.900-3.800-8.800-8.500-8.800z"/><path d="M7.500 12h.01M9.500 8h.01M14.500 8h.01" stroke-width="2.800"/></symbol>
   <symbol id="i-calc" viewBox="0 0 24 24"><rect x="5" y="3.500" width="14" height="17" rx="2"/><path d="M8.500 7.500h7"/><path d="M8.800 12h.01M12 12h.01M15.200 12h.01M8.800 16h.01M12 16h.01M15.200 16h.01" stroke-width="2.600"/></symbol>
+  <symbol id="i-cap" viewBox="0 0 24 24"><path d="M12 5L2.500 9.500 12 14l9.500-4.500zM6.500 11.500v4.700c1.500 1.500 3.300 2.300 5.500 2.300s4-.8 5.500-2.300v-4.700M21.500 9.500V15"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h16M7 16.500v-4M12 16.500v-11M17 16.500V9" /></symbol>
   <symbol id="i-box" viewBox="0 0 24 24"><path d="M3.500 4.500h17V9h-17zM5 9v10.500h14V9M10 13h4"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 11v5.500M12 7.700h.01"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M9.500 9.700c0-3.200 5-3 5 0 0 1.900-2.500 2-2.500 4M12 16.800h.01"/></symbol>
@@ -115,7 +118,7 @@
 <div id="edge"></div>
 <main id="home">
   <aside>
-    <div id="top"><h1>APPuntes</h1><button id="calendar" class="icon" aria-label="Calendario"><svg><use href="#i-cal"/></svg></button><button id="settings" class="icon" aria-label="Ajustes"><svg><use href="#i-gear"/></svg></button></div>
+    <div id="top"><h1>APPuntes</h1><button id="calendar" class="icon" aria-label="Calendario"><svg><use href="#i-cal"/></svg></button><button id="career" class="icon" aria-label="Notas de la carrera"><svg><use href="#i-cap"/></svg></button><button id="settings" class="icon" aria-label="Ajustes"><svg><use href="#i-gear"/></svg></button></div>
     <input id="search" type="search" placeholder="Buscar cuaderno" aria-label="Buscar cuaderno" autocomplete="off">
     <button id="next-up" hidden></button>
     <button id="resume" hidden></button>
@@ -134,6 +137,7 @@
     <p id="install" hidden><b>Antes de escribir, instala la app.</b> En Safari toca Compartir y luego «Añadir a pantalla de inicio», y ábrela desde el icono. Lo que escribas aquí, en Safari, no aparecerá en la app instalada.</p>
     <header>
       <h2 id="folder-name"></h2>
+      <button id="calc" class="icon" aria-label="Calcular la nota" hidden><svg><use href="#i-calc"/></svg></button>
       <button id="folder-more" class="icon" aria-label="Opciones de la asignatura"><svg><use href="#i-more"/></svg></button>
       <button id="many-all" hidden></button>
       <button id="many-do" class="main" hidden><svg class="i"><use href="#i-more"/></svg>Opciones</button>
@@ -186,6 +190,7 @@
 
 <dialog id="prefs" aria-label="Ajustes"></dialog>
 <dialog id="cal" aria-label="Calendario"></dialog>
+<dialog id="degree" aria-label="Notas de la carrera"></dialog>
 <dialog id="over" aria-label="Páginas"></dialog>
 <dialog id="sheet"><form method="dialog"></form></dialog>
 <div id="toast" role="alert" hidden></div>
