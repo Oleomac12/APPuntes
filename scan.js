@@ -25,10 +25,12 @@ function homography([[x0, y0], [x1, y1], [x2, y2], [x3, y3]]) {
   const sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3, a = x1 - x2, b = x3 - x2, c = y1 - y2, d = y3 - y2, q = a * d - b * c || 1e-9, g = (sx * d - b * sy) / q, h = (a * sy - sx * c) / q;
   return [x1 - x0 + g * x1, x3 - x0 + h * x3, x0, y1 - y0 + g * y1, y3 - y0 + h * y3, y0, g, h];
 }
-// Devuelve la hoja enderezada. clean: quita sombras y deja el papel blanco.
+// Devuelve la hoja enderezada, siempre en A4, de pie o tumbada. Casi todas lo son, y la foto inclinada engaña: si se parece, se ajusta justa.
+// Si es claramente de otra forma (un tique, un cuadrado), va entera en el centro de un A4 blanco, sin deformarla. clean: quita sombras y deja el papel blanco.
 export function straighten(cv, pts, clean) {
   const P = pts.map(([x, y]) => [x * cv.width, y * cv.height]), len = (i, j) => Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]);
-  let W = Math.max(len(0, 1), len(3, 2), 40), H = Math.max(len(0, 3), len(1, 2), 40); const k = Math.min(1, 2400 / Math.max(W, H)); W = Math.round(W * k); H = Math.round(H * k);
+  let W = Math.max(len(0, 1), len(3, 2), 40), H = Math.max(len(0, 3), len(1, 2), 40); const side = Math.max(W, H), r = side / Math.min(W, H) / Math.SQRT2, near = r > .8 && r < 1.25; if (near) W > H ? H = W / Math.SQRT2 : W = H / Math.SQRT2;
+  const k = Math.min(1, 2400 / Math.max(W, H)); W = Math.round(W * k); H = Math.round(H * k);
   const src = read(cv), s = src.data, sw = cv.width, sh = cv.height, out = document.createElement('canvas'); out.width = W; out.height = H;
   const g = out.getContext('2d'), img = g.createImageData(W, H), o = img.data, [a, b, c, d, e, f, m, n] = homography(P);
   for (let y = 0, t = 0; y < H; y++) for (let x = 0; x < W; x++, t += 4) {
@@ -39,7 +41,9 @@ export function straighten(cv, pts, clean) {
   }
   g.putImageData(img, 0, 0);
   if (clean) { whiten(out, img); g.putImageData(img, 0, 0); }
-  return out;
+  if (near) return out;
+  const a4 = document.createElement('canvas'), tall = Math.max(W, H, Math.min(W, H) * Math.SQRT2), low = tall / Math.SQRT2; a4.width = Math.round(W > H ? tall : low); a4.height = Math.round(W > H ? low : tall);
+  const q = a4.getContext('2d'); q.fillStyle = '#fff'; q.fillRect(0, 0, a4.width, a4.height); q.drawImage(out, (a4.width - W) / 2, (a4.height - H) / 2); return a4;
 }
 // Cada punto se compara con el papel que tiene alrededor: las sombras desaparecen y la tinta se oscurece.
 function whiten(cv, img) {

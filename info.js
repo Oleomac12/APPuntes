@@ -34,7 +34,7 @@ export const GUIDE = [
     ['Pegatinas', 'En los tres puntos del cuaderno, «Poner una pegatina». Luego se mueven y se agrandan como una imagen.'],
     ['Imágenes', 'Desde la galería, o copiadas de otra app con «Pegar».'],
     ['Cambiar lo que ya está puesto', 'Toca el lazo de la barra y luego la imagen, la tabla o el texto.'],
-    ['Escanear una hoja', 'En los tres puntos del cuaderno. Haz la foto, ajusta las esquinas y se añade como página, recta y sin sombras.'],
+    ['Escanear una hoja', 'En los tres puntos del cuaderno. Haz la foto, ajusta las esquinas y se añade como página A4, recta y sin sombras. Si no tiene esa forma, como un tique, va entera en el centro.'],
     ['PDF', 'Con «Añadir PDF», en el inicio del iPad, del iPhone y del ordenador, se convierte en un cuaderno y se abre: puedes escribir encima y seguir con páginas nuevas al final o entre medias. En el ordenador también puedes arrastrarlo a la ventana.']]],
   ['Calendario', [
     ['Exámenes y entregas', 'El botón del calendario está en el inicio, arriba. Con «Añadir» pones el tipo, el día y, si quieres, la asignatura, la hora y notas. Sale con el color de la asignatura.'],
@@ -86,6 +86,7 @@ export const GUIDE = [
 ];
 // [número, fecha, novedades, título del capítulo, nombre que se ve]. Hasta la 22 fueron versiones de prueba.
 export const VERSIONS = [
+  [44, '2 de enero de 2027', ['Las hojas escaneadas quedan siempre en tamaño A4'], 'Ojo de halcón', '2.3.1'],
   [43, '2 de enero de 2027', ['En la calculadora, cada nota puede llevar su nombre: Parcial, Final, Memoria…', 'Para los exámenes puedes elegir que cuente lo mejor: todas las notas o solo el final', 'La calculadora se ve más clara, con una barra de lo que ya tienes y lo que queda'], 'Siempre nos quedará el final', '2.3'],
   [42, '2 de enero de 2027', ['Notas de toda la carrera, por cuatrimestres, con el birrete del inicio. También de asignaturas sin cuadernos o de las que solo recuerdas la final', 'Estadísticas de la carrera, con gráficas', 'La calculadora de notas tiene su botón junto al nombre de la asignatura'], 'Graduado en el último minuto', '2.2'],
   [41, '2 de enero de 2027', ['Calculadora de notas en los tres puntos de cada asignatura: pones lo que vale cada cosa y te dice qué necesitas para aprobar', 'Cada asignatura dice en el inicio lo que te falta, y «Si sigo así» calcula cómo acabarías', 'Las notas se pasan a tus otros dispositivos. Actualiza la app en todos antes de enviar nada', 'En Ajustes, «Funciones», puedes quitar la calculadora'], 'Una mente maravillosa', '2.1'],

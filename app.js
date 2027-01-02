@@ -2270,7 +2270,7 @@ $('f-scan').onchange = safe(async () => {
     hey('Enderezando la hoja…', 'scanning', 0); await new Promise(ok => setTimeout(ok, 30));
     const out = straighten(cv, pts, r.look === 'limpia'); cv.width = 0;
     if (nb.board) { const b = await new Promise(ok => out.toBlob(ok, 'image/jpeg', .9)); $('toast').hidden = true; await addImages([new File([b], 'hoja.jpg', { type: 'image/jpeg' })]); continue; }
-    const m = await F.storeCanvas(out), k = D.A4[1] / Math.max(m.w, m.h), w = r2(m.w * k), h = r2(m.h * k), v = here_();
+    const m = await F.storeCanvas(out), [w, h] = m.w > m.h ? [...D.A4].reverse() : D.A4, v = here_();
     addPage(views.indexOf(v) + 1, { ...blank(nb.id, 'liso', w, h), under: [{ t: 'i', blob: m.blob, x: 0, y: 0, w, h }] }); G.award('mejora'); hey('Hoja añadida.', 'scan', 3000);
   }
 });
