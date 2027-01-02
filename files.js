@@ -279,25 +279,32 @@ export async function restoreBackup({ m, file }) {
 
 // ---- Pasar cuadernos de un dispositivo a otro ----
 // Mismo formato que la copia, con otra cabecera. De la unión se encarga sync.js.
+// En qué dispositivo está la app. El iPad dice que es un Mac, pero con pantalla táctil.
+export const DESK = /Windows|CrOS/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && !navigator.maxTouchPoints, PHONE = !DESK && Math.min(screen.width, screen.height) < 500;
+export const DEV = DESK ? 'ordenador' : PHONE ? 'iPhone' : 'iPad', OTHERS = ['iPad', 'iPhone', 'ordenador'].filter(d => d !== DEV);
+// Lo último que se sabe que tiene cada uno de los otros: {iPhone: firma…}. Hasta la 1.1 era una sola firma, la del otro dispositivo.
+const sentOf = s => typeof s?.sent === 'string' ? { [OTHERS[0]]: s.sent } : s?.sent || {};
 const PASS = 'APPASAR1', tool = { place: D.place, height: D.textHeight };
 const signOf = ({ trash, ...nb }) => Y.sign(nb), blobsOf = (nb, pages) => [...(nb.cover?.img ? [nb.cover.img] : []), ...(nb.audio || []).map(a => a.blob), ...pages.flatMap(db.pageBlobs)];
 const inOrder = (nb, pages) => { const by = new Map(pages.map(p => [p.id, p])); return nb.pageIds.map(i => by.get(i)).filter(Boolean); };
-// Los cuadernos que han cambiado desde el último envío (o que nunca se han enviado).
-export async function unsent(nbs) { const st = new Map((await db.syncs()).map(s => [s.id, s])); return nbs.filter(n => st.get(n.id)?.sent !== signOf(n)); }
+// Los cuadernos que han cambiado desde el último envío a ese dispositivo (o que nunca se le han enviado).
+export async function unsent(nbs, to) { const st = new Map((await db.syncs()).map(s => [s.id, s])); return nbs.filter(n => sentOf(st.get(n.id))[to] !== signOf(n)); }
 // Devuelve el archivo y lo que hay que llamar cuando se haya enviado de verdad.
 export async function makePass(nbs) {
   const now = Date.now(), all = new Map((await db.syncs()).map(s => [s.id, s])), books = [], pages = [], ids = new Set(), save = [];
   for (const nb of nbs) {
     const ps = await db.pagesOf(nb.id), st = { ...Y.stamp(nb, ps, all.get(nb.id), now), name: nb.name }, live = inOrder(nb, ps); save.push(st);
-    const { sent, asked, name, ...s } = st; books.push({ nb: { ...nb, pageIds: live.map(p => p.id) }, st: s }); pages.push(...live); for (const b of blobsOf(nb, live)) ids.add(b);
+    const { sent, asked, via, at, name, ...s } = st; books.push({ nb: { ...nb, pageIds: live.map(p => p.id) }, st: s }); pages.push(...live); for (const b of blobsOf(nb, live)) ids.add(b);
   }
   const use = new Set(nbs.map(n => n.folderId)), folders = (await db.all('folders')).filter(f => use.has(f.id)).map(({ trash, ...f }) => f), fs = all.get('*')?.f || {}, f = { ...fs };
   for (const x of folders) f[x.id] = Y.stampFolder(x, fs[x.id], now);
   // Los cuadernos que ya se habían pasado y aquí se han eliminado: el otro dispositivo pregunta qué hacer con ellos.
-  const mine = new Map((await db.all('notebooks')).map(n => [n.id, n])), gone = [...all.values()].filter(s => s.id !== '*' && (!mine.has(s.id) || mine.get(s.id).trash)).map(s => ({ id: s.id, name: mine.get(s.id)?.name || s.name, at: mine.get(s.id)?.trash || 1 }));
+  // `at` distingue una eliminación de otra; si aquí se eliminó por aceptar la de otro, sigue siendo la misma y el tercero no la pregunta dos veces.
+  const mine = new Map((await db.all('notebooks')).map(n => [n.id, n])), gone = [...all.values()].filter(s => s.id !== '*' && (!mine.has(s.id) || mine.get(s.id).trash)).map(s => { const t = mine.get(s.id)?.trash; return { s, at: (t && s.via === t ? s.asked : t) || s.at || 1 }; });
+  save.push(...gone.map(({ s, at }) => ({ ...s, at })));
   await db.putSync([...save, { id: '*', f }]);
-  const blob = await pack(PASS, { v: 1, made: now, books, pages, folders, f: Object.fromEntries(folders.map(x => [x.id, f[x.id]])), gone }, ids);
-  return { blob, done: async () => { const l = []; for (const nb of nbs) l.push({ ...await db.syncOf(nb.id), sent: signOf(nb) }); await db.putSync(l); } };
+  const blob = await pack(PASS, { v: 1, from: DEV, made: now, books, pages, folders, f: Object.fromEntries(folders.map(x => [x.id, f[x.id]])), gone: gone.map(({ s, at }) => ({ id: s.id, name: mine.get(s.id)?.name || s.name, at })) }, ids);
+  return { blob, done: async to => { if (!to) return; const l = []; for (const nb of nbs) { const s = await db.syncOf(nb.id); l.push({ ...s, sent: { ...sentOf(s), [to]: signOf(nb) } }); } await db.putSync(l); } };
 }
 // Lo que hay que preguntar antes de recibir: cuadernos que están aquí en la papelera y cuadernos que se han eliminado en el otro lado.
 export async function askPass({ m }) {
@@ -330,7 +337,7 @@ export async function applyPass({ m, file }, back = new Set(), onStep = () => {}
     const f = own.get(nb.folderId) || own.get(far.folderId); if (f && f.id !== nb.folderId) nb = { ...nb, folderId: f.id };
     if (f?.trash) { const { trash, ...x } = f; own.set(f.id, x); fops.push(x); }
     if (ops) await db.write([['put', 'notebooks', nb], ...ops, ...fops.splice(0).map(x => ['put', 'folders', x])]);
-    await db.putSync([{ ...st, name: nb.name, sent: news ? '' : signOf(nb) }]); res.push({ name: nb.name, how, news });
+    await db.putSync([{ ...st, name: nb.name, sent: { ...sentOf(old), [m.from || OTHERS[0]]: news ? '' : signOf(nb) } }]); res.push({ name: nb.name, how, news });
   }
   if (fops.length) await db.write(fops.map(x => ['put', 'folders', x]));
   await db.putSync([{ id: '*', f: fs }]);
@@ -338,6 +345,6 @@ export async function applyPass({ m, file }, back = new Set(), onStep = () => {}
 }
 // Respuesta sobre los eliminados en el otro lado: no se vuelve a preguntar por lo mismo.
 export async function answerGone(list, drop) {
-  const trash = Date.now(), l = []; for (const g of list) l.push({ ...await db.syncOf(g.id), asked: g.at }); await db.putSync(l);
+  const trash = Date.now(), l = []; for (const g of list) l.push({ ...await db.syncOf(g.id), asked: g.at, ...(drop ? { via: trash } : {}) }); await db.putSync(l);
   if (drop) await db.write((await db.all('notebooks')).filter(n => list.some(g => g.id === n.id)).map(n => ['put', 'notebooks', { ...n, trash }]));
 }

@@ -271,7 +271,7 @@ dialog[open]{animation:in .15s ease-out}@keyframes in{from{opacity:0;transform:s
 .eco .page .live.fade{transition:opacity 0s .5s}.eco :is(.page,#draft,dialog,#toast,.sel button){box-shadow:none}.eco dialog:not(#over,#prefs){outline:1px solid var(--edge)}
 
 /* Versión 1.1: iPhone. Para leer; la barra va abajo y solo sale al añadir una nota. */
-html:not(.phone) :is(#get,#note-on,#note-off){display:none}
+html:not(.reader) :is(#get,#note-on,#note-off),.frame #note-on{display:none}
 .phone body{padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
 .phone #home{grid-template:auto minmax(0,1fr)/minmax(0,1fr)}
 .phone aside{max-height:none;padding:8px 14px 10px;gap:8px;overflow:visible}.phone h1{font-size:24px;padding:8px 0 0}.phone #search{margin:0}
@@ -281,8 +281,8 @@ html:not(.phone) :is(#get,#note-on,#note-off){display:none}
 .phone #books{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px 16px}
 .phone :is(#tabs,#status,#split,#two,#zoom-in,#zoom-out){display:none}.phone #nb-name{display:block;flex:1}
 .phone #pages{padding:6px 6px 30vh;gap:8px}
-.phone #editor:not(.noting) :is(#tools,#add-page){display:none}
-.phone #note-on{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));z-index:5;min-height:50px;border-radius:25px;box-shadow:0 3px 14px #0007}.phone .noting #note-on{display:none}
+.reader #editor:not(.noting) :is(#tools,#add-page){display:none}
+.reader #note-on{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));z-index:5;min-height:50px;border-radius:25px;box-shadow:0 3px 14px #0007}.reader .noting #note-on{display:none}
 .phone #desk{flex-direction:column-reverse}
 .phone #tools{width:100%;padding:6px 8px max(8px,env(safe-area-inset-bottom));background:var(--panel);overflow:visible}
 .phone #panel{flex-direction:column-reverse;width:100%;margin:0;gap:4px}.phone #panel>div{flex-direction:row;width:100%;padding:0;border-radius:0;background:none}
@@ -294,3 +294,13 @@ html:not(.phone) :is(#get,#note-on,#note-off){display:none}
 .phone #over .bar{flex-wrap:wrap;padding:12px 14px}.phone #over .bar h2{flex:1 1 60%}.phone #over .bar .icon{order:-1;margin-left:auto}.phone #over .bar h2{order:-2}.phone #over .bar button:not(.icon){flex:1 1 auto;padding:0 8px;font-size:14px}.phone .tiles{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));padding:4px 14px 28px;gap:14px}
 .phone .sel button:has(>.i){padding:0 9px;font-size:14px}
 .phone #toast{left:14px;right:14px;bottom:auto;top:calc(var(--top) + 60px);transform:none;max-width:none;width:auto;text-align:center}
+
+/* Versión 1.2: ordenador. También para leer, pero con la pantalla grande del iPad. */
+.desk{--top:0px}.desk #edge{display:none}
+.desk :is(#new-folder,#shelf,#trash,#backup,#add-pdf,#new-nb){display:none}
+.desk #note-on{right:28px;bottom:24px}.desk #note-off{order:-1;width:auto;padding:0 12px;min-height:40px;margin:4px 0 6px;font-size:14px}.desk #note-off .i{display:none}
+.desk #editor:not(.noting) .page{cursor:grab}.desk #scroll.grab,.desk #scroll.grab *{cursor:grabbing!important}
+.desk :is(#scroll,section,aside,dialog,.body){scrollbar-width:thin;scrollbar-color:var(--edge) #0000}
+.desk .book .open:hover{outline:2px solid var(--rim);outline-offset:3px}
+.desk #install{background:var(--up);color:var(--text);display:flex;align-items:center;gap:14px}.desk #install span{flex:1}
+.drop::after{content:"Suelta aquí el archivo";position:fixed;inset:10px;z-index:20;display:grid;place-items:center;border:3px dashed var(--accent);border-radius:18px;background:color-mix(in srgb,var(--bg) 82%,#0000);color:var(--text);font:600 24px var(--font,system-ui);pointer-events:none}

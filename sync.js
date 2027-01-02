@@ -37,6 +37,8 @@ function joinSet(a = none(), b = none()) {
     const k = base(t), o = by.get(k); if (o === undefined || o === t) { by.set(k, t); continue; }
     dead.add(o < t ? t : o); by.set(k, o < t ? o : t);
   }
+  // Con tres dispositivos, cada uno puede haber descartado la marca del otro: si los dos lo tienen puesto, se queda.
+  const other = new Set(b.live.map(base)); for (const t of a.live) { const k = base(t); if (!by.has(k) && other.has(k)) by.set(k, fresh(k)); }
   return { by, dead };
 }
 // Lo que no es una lista: nombre, portada, papel… Gana el cambio más reciente.
@@ -111,7 +113,7 @@ export function join(a, b, tool) {
   }
   const order = { a: a.st.order[1].filter(i => set.by.has(i)), b: b.st.order[1].filter(i => set.by.has(i)) };
   if (!order.a.length && !order.b.length && a.nb.pageIds[0]) { revive(a.nb.pageIds[0]); order.a = [a.nb.pageIds[0]]; } // nunca queda sin páginas
-  const useB = b.st.order[0] > a.st.order[0] || b.st.order[0] === a.st.order[0] && bNewer, when = Math.max(a.st.order[0], b.st.order[0]);
+  const useB = b.st.order[0] > a.st.order[0] || b.st.order[0] === a.st.order[0] && (b.nb.updated === a.nb.updated ? order.b.join() > order.a.join() : bNewer), when = Math.max(a.st.order[0], b.st.order[0]);
   let ids = useB ? weave(order.b, order.a) : weave(order.a, order.b);
   const pg = { ...b.st.pg, ...a.st.pg }, pages = new Map(); let changed = false, news = false;
   for (const id of ids) pages.set(id, joinPage(id, A.get(id), a.st.pg[id], B.get(id), b.st.pg[id], bNewer, tool));
