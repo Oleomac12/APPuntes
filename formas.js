@@ -5,8 +5,10 @@ const r2 = n => Math.round(n * 100) / 100, len = ([x, y]) => Math.hypot(x, y), s
 const avg = l => l.reduce((a, b) => a + b, 0) / l.length, RAD = Math.PI / 180;
 
 // Puntos a distancias iguales: si no, pesaría más lo que se dibuja despacio.
-function even(raw, n) {
-  const P = []; for (let i = 0; i < raw.length; i += 3) P.push([raw[i], raw[i + 1]]);
+// El temblor no cuenta: los puntos pegados al anterior se saltan, o alargarían el recorrido (sobre todo con el lápiz quieto al final).
+function even(raw, n, gap) {
+  const P = [[raw[0], raw[1]]], m = raw.length; for (let i = 3; i < m; i += 3) if (len(sub([raw[i], raw[i + 1]], P.at(-1))) > gap) P.push([raw[i], raw[i + 1]]);
+  if (P.length < 2) P.push([raw[m - 3], raw[m - 2]]);
   const d = [0]; for (let i = 1; i < P.length; i++) d.push(d[i - 1] + len(sub(P[i], P[i - 1])));
   const L = d.at(-1), out = []; let j = 1;
   for (let i = 0; i < n; i++) { const t = L * i / (n - 1); while (j < P.length - 1 && d[j] < t) j++; const k = (t - d[j - 1]) / (d[j] - d[j - 1] || 1); out.push([0, 1].map(a => P[j - 1][a] + (P[j][a] - P[j - 1][a]) * k)); }
@@ -20,8 +22,8 @@ export function straight(a, b) {
 // raw = [x, y, presión, …]; min = tamaño más pequeño que cuenta. Devuelve { f, C } o null si no se parece a nada.
 export function recognise(raw, min) {
   if (raw.length < 6) return null;
-  const { P, L } = even(raw, 96), a = P[0], b = P.at(-1), c = sub(b, a), l = len(c);
-  if (l > min && L < l * 1.12 && P.every(p => Math.abs(c[0] * (p[1] - a[1]) - c[1] * (p[0] - a[0])) / l < l * .06)) return { f: 'l', C: [a, straight(a, b)] };
+  const { P, L } = even(raw, 96, min * .14), a = P[0], b = P.at(-1), c = sub(b, a), l = len(c);
+  if (l > min && L < l * 1.2 && P.every(p => Math.abs(c[0] * (p[1] - a[1]) - c[1] * (p[0] - a[0])) / l < l * .08)) return { f: 'l', C: [a, straight(a, b)] };
   // La caja más pequeña que lo rodea, probando giros.
   let best = null;
   for (let g = -45; g < 45; g += 1.5) {
@@ -33,21 +35,21 @@ export function recognise(raw, min) {
     return { u, v, Q, box: [x0, y0, x1, y1], w: x1 - x0, h: y1 - y0 };
   };
   let F = fit(Math.abs(best.g) < 12 ? 0 : best.g), size = (F.w + F.h) / 2;
-  if (Math.max(F.w, F.h) < min || Math.min(F.w, F.h) < min * .3 || l > .3 * Math.max(F.w, F.h) || L > 3.1 * (F.w + F.h)) return null;
+  if (Math.max(F.w, F.h) < min || Math.min(F.w, F.h) < min * .3 || l > .4 * Math.max(F.w, F.h) || L > 3.4 * (F.w + F.h)) return null;
   const back = (F, [x, y]) => [0, 1].map(i => F.u[i] * x + F.v[i] * y), corners = (F, [x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(q => back(F, q));
   // Tiene que dar la vuelta entera: ni una U ni una C.
   const mid = F => [(F.box[0] + F.box[2]) / 2, (F.box[1] + F.box[3]) / 2], m = mid(F), A = F.Q.map(q => Math.atan2((q[1] - m[1]) / F.h, (q[0] - m[0]) / F.w)).sort((a, b) => a - b);
-  if (A.some((t, i) => (i ? t - A[i - 1] : t + 2 * Math.PI - A.at(-1)) > 1.2)) return null;
+  if (A.some((t, i) => (i ? t - A[i - 1] : t + 2 * Math.PI - A.at(-1)) > 1.35)) return null;
   // Rectángulo: cada lado pasa por la media de sus puntos, sin contar las esquinas.
   const near = ([x0, y0, x1, y1], [x, y]) => [Math.abs(x - x0), Math.abs(y - y0), Math.abs(x - x1), Math.abs(y - y1)], R = [...F.box];
   for (let s = 0; s < 4; s++) { const k = s % 2, o = 1 - k, side = F.Q.filter(q => { const d = near(F.box, q); return d[s] === Math.min(...d) && q[o] > F.box[o] + .15 * (F.box[o + 2] - F.box[o]) && q[o] < F.box[o + 2] - .15 * (F.box[o + 2] - F.box[o]); }); if (side.length > 2) R[s] = avg(side.map(q => q[k])); }
   const off = F.Q.map(q => Math.min(...near(R, q)) / size), er = avg(off);
   const eo = avg(F.Q.map(q => { const x = q[0] - m[0], y = q[1] - m[1], ρ = Math.hypot(x / F.w, y / F.h) * 2; return Math.hypot(x, y) * Math.abs(1 - 1 / (ρ || 1)); })) / size;
   if (er / .05 < eo / .06) {
-    if (er > .05 || Math.max(...off) > .15) return null; // un triángulo se queda como está
+    if (er > .07 || Math.max(...off) > .15) return null; // un triángulo se queda como está
     return { f: 'r', C: corners(F, R) };
   }
-  if (eo > .055) return null;
+  if (eo > .08) return null;
   if (Math.min(F.w, F.h) > .8 * Math.max(F.w, F.h)) { // casi redondo: círculo
     F = fit(0); const c = mid(F), r = avg(F.Q.map(q => len(sub(q, c)))); return { f: 'o', C: corners(F, [c[0] - r, c[1] - r, c[0] + r, c[1] + r]) };
   }

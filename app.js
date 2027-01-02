@@ -1197,11 +1197,11 @@ function feed(e) {
     return;
   }
   if (d.form) { // ya es una forma perfecta: sin levantar el lápiz se ajusta
-    const [hx, hy] = d.hold; if (!d.pulled && Math.hypot(x - hx, y - hy) * S < 7) return; d.pulled = true;
-    const c = d.form.C[d.grip], m = d.o ? 1e5 : 0, { w: W, h: H } = d.v.page, to = d.from ??= [c[0] - x, c[1] - y];
+    const [hx, hy] = d.hold; if (!d.pulled && Math.hypot(x - hx, y - hy) * S < 10) return; d.pulled = true;
+    const c = d.form.C[d.grip], m = d.o ? 1e5 : 0, { w: W, h: H } = d.v.page, to = d.from ??= d.form.f === 'l' ? [0, 0] : [c[0] - hx, c[1] - hy];
     d.form = { ...d.form, C: pull(d.form.f, d.form.C, d.grip, [Math.max(-m, Math.min(W + m, x + to[0])), Math.max(0, Math.min(H, y + to[1]))]) }; return;
   }
-  if (cfg.shapes && (!d.still || Math.hypot(x - d.still[0], y - d.still[1]) * S > 5)) { d.still = [x, y]; d.stillAt = performance.now(); d.watch ||= setTimeout(() => holding(d), HOLD); }
+  if (cfg.shapes && (!d.still || Math.hypot(x - d.still[0], y - d.still[1]) * S > 10)) { d.still = [x, y]; d.stillAt = performance.now(); d.stillN = d.raw.length; d.watch ||= setTimeout(() => holding(d), HOLD); }
   const p = d.raw, n = p.length, last = e.type === 'pointerup';
   let pr = e.pointerType === 'mouse' ? .5 : e.pressure || (n ? p[n - 1] : .3);
   if (n) { if (Math.hypot(x - p[n - 3], y - p[n - 2]) * S < (last ? .1 : .4)) return; pr = p[n - 1] * .6 + pr * .4; }
@@ -1210,13 +1210,13 @@ function feed(e) {
 }
 // ---- Formas perfectas ----
 // Al dejar quieto el lápiz al final de un trazo, si parece una línea, un rectángulo o un círculo, se convierte en uno.
-const HOLD = 550;
+const HOLD = 450;
 function holding(d) {
   d.watch = 0; if (draw !== d || d.form) return;
   const left = HOLD - (performance.now() - d.stillAt); if (left > 5) { d.watch = setTimeout(() => holding(d), left); return; }
-  const form = recognise(d.raw, 36 / S); if (!form) return;
+  const form = recognise(d.raw.slice(0, Math.max(6, d.stillN + 3)), 36 / S); if (!form) return; // lo que se mueve la mano mientras espera no cuenta
   const n = d.raw.length, x = d.raw[n - 3], y = d.raw[n - 2], pr = D.nib(d.s, d.raw).filter((_, i) => i % 3 === 2), far = c => Math.hypot(c[0] - x, c[1] - y);
-  d.own = d.s; d.form = form; d.hold = d.still; d.pr = pr.reduce((a, b) => a + b, 0) / pr.length;
+  d.own = d.s; d.form = form; d.hold = [x, y]; d.pr = pr.reduce((a, b) => a + b, 0) / pr.length;
   d.grip = form.f === 'l' ? 1 : form.C.reduce((a, c, i) => far(c) < far(form.C[a]) ? i : a, 0); showForm(d);
 }
 function showForm(d) {
