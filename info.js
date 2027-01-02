@@ -24,6 +24,7 @@ export const GUIDE = [
     ['Lazo', 'Rodea lo que quieras, o tócalo. Luego puedes moverlo, agrandarlo, cambiarle el color, copiarlo, duplicarlo o eliminarlo.'],
     ['Copiar y pegar', 'Lo que copias con el lazo se puede pegar en otra página o en otro cuaderno.']]],
   ['Estudiar', [
+    ['Calcular la nota', 'En los tres puntos de una asignatura. Añade lo que puntúa (exámenes, entregas, prácticas…), cuánto vale cada cosa y las notas que ya tengas: te dice qué necesitas en lo que queda. Con el + pones una casilla por cada examen o entrega, y todas las de esa parte valen lo mismo. Si no es así, en los tres puntos de la parte marca «No todas valen lo mismo» y pon lo que vale cada una. Ahí está también la nota mínima para hacer media. «Si sigo así» rellena lo que queda con la media que llevas en cada parte, solo para ver cómo acabarías: no se guarda. En el inicio, cada asignatura dice lo que necesitas. Las notas van con «Enviar a otro dispositivo», y al recibir se juntan las de los dos. Se apaga en Ajustes, «Funciones», sin perder nada.'],
     ['Etiquetas', 'En los tres puntos del cuaderno, «Opciones de la página» y «Etiquetas». También sirve con varias páginas elegidas. Para verlas juntas, sean del cuaderno que sean: en el inicio, los tres puntos de arriba, «Ver etiquetas». El buscador también las encuentra.'],
     ['Dudas', 'En los tres puntos, «Marcar una duda» y rodea lo que no entiendas. En los tres puntos de la asignatura las ves todas juntas. Toca la interrogación con el dedo para quitarla.']]],
   ['Añadir', [
@@ -84,6 +85,7 @@ export const GUIDE = [
 ];
 // [número, fecha, novedades, título del capítulo, nombre que se ve]. Hasta la 22 fueron versiones de prueba.
 export const VERSIONS = [
+  [41, '2 de enero de 2027', ['Calculadora de notas en los tres puntos de cada asignatura: pones lo que vale cada cosa y te dice qué necesitas para aprobar', 'Cada asignatura dice en el inicio lo que te falta, y «Si sigo así» calcula cómo acabarías', 'Las notas se pasan a tus otros dispositivos. Actualiza la app en todos antes de enviar nada', 'En Ajustes, «Funciones», puedes quitar la calculadora'], 'Una mente maravillosa', '2.1'],
   [40, '2 de enero de 2027', ['Calendario para exámenes, entregas y lo que quieras recordar. Lo primero que venga sale en el inicio', 'El calendario se pasa a tus otros dispositivos y va en la copia de seguridad', 'En Ajustes, «Funciones», puedes quitar el calendario'], 'Salvar el día', '2.0'],
   [39, '2 de enero de 2027', ['Rellenar de color los rectángulos y los círculos', 'Etiquetas en las páginas, para ver juntas las de todos tus cuadernos', 'Juntar varios cuadernos en uno o separar páginas en otro'], 'Juntos, pero no revueltos', '1.12'],
   [38, '2 de enero de 2027', ['Dividir una asignatura en apartados, como teoría y problemas'], 'Divide y aprobarás', '1.11'],

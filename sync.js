@@ -54,14 +54,40 @@ function stampF(now, old, t) {
 function joinF(va, fa, vb, fb, bNewer) {
   const v = {}, f = {}; let got = false, kept = false;
   for (const k of new Set([...Object.keys(fa), ...Object.keys(fb)])) {
-    const a = fa[k], b = fb[k], diff = a?.[0] !== b?.[0], useB = !a || b && (b[1] > a[1] || b[1] === a[1] && diff && bNewer);
+    const a = fa[k], b = fb[k], diff = a?.[0] !== b?.[0], useB = !a || b && (b[1] > a[1] || b[1] === a[1] && diff && (bNewer ?? b[0] > a[0]));
     f[k] = useB ? b : a; const x = (useB ? vb : va)[k]; if (x !== undefined) v[k] = x;
     if (diff && useB) got = true; if (diff && !useB) kept = true;
   }
   return { v, f, got, kept };
 }
-export const stampFolder = (f, old, now) => stampF(pickOut(f, ['id', 'created', 'trash']), old, now);
-export function joinFolder(a, fa, b, fb) { const r = joinF(pickOut(a, []), fa, pickOut(b, []), fb, false); return { folder: { ...pickOut(a, Object.keys(r.f)), ...r.v }, f: r.f, got: r.got }; }
+// Las notas de una asignatura (folder.marks, ver notas.js) se reparten en trozos, para que una nota puesta en cada dispositivo no pise la del otro:
+// m:goal, m:order, m:<parte> = [nombre], y de cada parte w, min, d (no todas valen lo mismo), n:<casilla> = [nota] y v:<casilla> = [lo que vale].
+function spread({ marks, ...f }) {
+  if (!marks) return f;
+  f['m:goal'] = marks.goal; f['m:order'] = marks.parts.map(p => p.id);
+  for (const p of marks.parts) { const k = `m:${p.id}`; Object.assign(f, { [k]: [p.name], [k + ':w']: p.w, [k + ':min']: p.min, [k + ':d']: p.v ? 1 : undefined }); p.n.forEach((x, n) => { f[`${k}:n:${n}`] = [x]; if (p.v) f[`${k}:v:${n}`] = [p.v[n] ?? null]; }); }
+  return f;
+}
+function gather(v, at) {
+  const f = {}, m = {}; for (const [k, x] of Object.entries(v)) k.startsWith('m:') ? m[k.slice(2)] = x : f[k] = x;
+  const own = Object.keys(m).filter(k => !k.includes(':') && k !== 'goal' && k !== 'order'), order = [...(m.order || []).filter(i => own.includes(i)), ...own.filter(i => !m.order?.includes(i)).sort()];
+  if (!order.length) return f;
+  const parts = order.map(id => {
+    const ks = Object.keys(m).filter(k => k.startsWith(id + ':n:')).map(k => +k.split(':')[2]).sort((a, b) => a - b), get = (t, k) => m[`${id}:${t}:${k}`]?.[0] ?? null;
+    return { id, name: m[id][0], w: m[id + ':w'] ?? null, n: ks.length ? ks.map(k => get('n', k)) : [null], ...(m[id + ':min'] ? { min: m[id + ':min'] } : {}), ...(m[id + ':d'] ? { v: ks.length ? ks.map(k => get('v', k)) : [null] } : {}) };
+  });
+  return { ...f, marks: { goal: m.goal ?? 5, parts, at } };
+}
+// Las notas llevan la hora a la que se cambiaron (marks.at); lo demás, la del envío.
+export function stampFolder(f, old, now) {
+  const v = pickOut(spread(f), ['id', 'created', 'trash']), all = stampF(v, old, now), at = f.marks?.at; if (!at || !old) return all;
+  const then = stampF(v, old, Math.min(at, now)); for (const k of Object.keys(all)) if (k.startsWith('m:')) all[k] = then[k]; return all;
+}
+// got: ha cambiado algo aquí · marks: han cambiado las notas · news: aquí hay notas que el otro no tiene
+export function joinFolder(a, fa, b, fb) {
+  const A = spread(a), r = joinF(A, fa, spread(b), fb), ks = Object.keys(r.f).filter(k => k.startsWith('m:')), differ = o => ks.some(k => o[k]?.[0] !== r.f[k][0] && (o[k] || r.f[k][0] !== sign(null)));
+  return { folder: gather({ ...pickOut(A, Object.keys(r.f)), ...r.v }, Math.max(a.marks?.at || 0, b.marks?.at || 0)), f: r.f, got: r.got, marks: differ(fa), news: differ(fb) };
+}
 
 const sameOrder = (a, b) => { const A = new Set(a), B = new Set(b); return a.filter(x => B.has(x)).join() === b.filter(x => A.has(x)).join(); };
 // Pone al día lo que se recuerda de un cuaderno. `pages`: todas sus páginas guardadas, también las de la papelera.
