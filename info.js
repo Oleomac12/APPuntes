@@ -54,7 +54,7 @@ export const GUIDE = [
     ['Guardado', 'Todo se guarda solo, en este dispositivo, y funciona sin internet.'],
     ['Exportar', 'En los tres puntos del cuaderno: en PDF o como imagen, todas las páginas, la que ves, las marcadas o las que elijas. Sale siempre con el fondo liso.'],
     ['Versiones anteriores', 'En los tres puntos de un cuaderno, en el inicio. Se guardan solas al escribir: las 4 últimas y una por día, hasta 12.'],
-    ['Pasar cuadernos a otro dispositivo', 'Todo: en los tres puntos de «Todos los cuadernos», «Enviar al iPhone» o «Enviar al ordenador»; van solo los que han cambiado. Una asignatura o un cuaderno: en sus tres puntos, «Enviar a otro dispositivo». Entre iPad y iPhone puedes usar AirDrop; para el ordenador, guárdalo en iCloud Drive.'],
+    ['Pasar cuadernos a otro dispositivo', 'Todos: en el inicio, abajo a la izquierda, «Enviar a otro dispositivo» (en el iPhone, en los tres puntos). El mismo archivo vale para todos tus dispositivos. Una asignatura o un cuaderno: en sus tres puntos, «Enviar a otro dispositivo». Entre iPad y iPhone puedes usar AirDrop; para el ordenador, guárdalo en iCloud Drive.'],
     ['Recibir', 'En el iPhone y en el ordenador, con el botón «Recibir». En el iPad, en los tres puntos de «Todos los cuadernos», «Recibir cuadernos». En el ordenador también puedes arrastrar el archivo a la ventana o, con la app instalada, abrirlo con doble clic.'],
     ['Qué pasa al recibir', 'Cada cuaderno se actualiza en su sitio, sin duplicarse, y se juntan los cambios de todos. Da igual en qué orden los pases. Si recibes un archivo antiguo o repetido, no pasa nada. Cómo estaba antes queda en «Versiones anteriores». Si cambias el nombre o la portada en los dos, se queda lo último. Si mueves o cambias lo mismo en los dos, quedan las dos copias.'],
     ['En el iPhone y en el ordenador', 'La app es para leer. «Añadir nota» saca la barra para escribir con el dedo, el ratón o el teclado, y «Listo» la quita.'],
@@ -73,6 +73,7 @@ export const GUIDE = [
 ];
 // [número, fecha, novedades, título del capítulo, nombre que se ve]. Hasta la 22 fueron versiones de prueba.
 export const VERSIONS = [
+  [34, '2 de enero de 2027', ['Botón en el inicio para enviar todos los cuadernos a otro dispositivo, sin elegir a cuál'], 'Houston, tenemos un botón', '1.7'],
   [33, '2 de enero de 2027', ['Deshacer con un solo toque de dos dedos'], 'Un toque para gobernarlos a todos', '1.6.1'],
   [32, '2 de enero de 2027', ['Grosor con barra deslizante, si lo activas en Ajustes', 'La línea recta larga sale antes, sin esperar tanto con el lápiz quieto'], 'El grosor sí importa', '1.6'],
   [31, '2 de enero de 2027', ['La línea recta sale aunque el trazo haga un arco enorme'], 'Recta final', '1.5.1'],

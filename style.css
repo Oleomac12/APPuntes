@@ -315,3 +315,6 @@ html:not(.reader) :is(#get,#note-on,#note-off),.frame #note-on{display:none}
 .desk .book .open:hover{outline:2px solid var(--rim);outline-offset:3px}
 .desk #install{background:var(--up);color:var(--text);display:flex;align-items:center;gap:14px}.desk #install span{flex:1}
 .drop::after{content:"Suelta aquí el archivo";position:fixed;inset:10px;z-index:20;display:grid;place-items:center;border:3px dashed var(--accent);border-radius:18px;background:color-mix(in srgb,var(--bg) 82%,#0000);color:var(--text);font:600 24px var(--font,system-ui);pointer-events:none}
+
+/* Enviar todos los cuadernos: siempre abajo a la izquierda, aunque haya muchas asignaturas. */
+#send{margin-top:auto;position:sticky;bottom:0;flex:none;background:var(--panel)}#backup:not([hidden])+#send{margin-top:2px}.desk #backup+#send{margin-top:auto}.phone #send{display:none}.desk #sheet .row button{white-space:nowrap;padding:0 10px}

@@ -281,15 +281,11 @@ export async function restoreBackup({ m, file }) {
 // Mismo formato que la copia, con otra cabecera. De la unión se encarga sync.js.
 // En qué dispositivo está la app. El iPad dice que es un Mac, pero con pantalla táctil.
 export const DESK = /Windows|CrOS/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && !navigator.maxTouchPoints, PHONE = !DESK && Math.min(screen.width, screen.height) < 500;
-export const DEV = DESK ? 'ordenador' : PHONE ? 'iPhone' : 'iPad', OTHERS = ['iPad', 'iPhone', 'ordenador'].filter(d => d !== DEV);
-// Lo último que se sabe que tiene cada uno de los otros: {iPhone: firma…}. Hasta la 1.1 era una sola firma, la del otro dispositivo.
-const sentOf = s => typeof s?.sent === 'string' ? { [OTHERS[0]]: s.sent } : s?.sent || {};
+export const DEV = DESK ? 'ordenador' : PHONE ? 'iPhone' : 'iPad';
 const PASS = 'APPASAR1', tool = { place: D.place, height: D.textHeight };
-const signOf = ({ trash, ...nb }) => Y.sign(nb), blobsOf = (nb, pages) => [...(nb.cover?.img ? [nb.cover.img] : []), ...(nb.audio || []).map(a => a.blob), ...pages.flatMap(db.pageBlobs)];
+const blobsOf = (nb, pages) => [...(nb.cover?.img ? [nb.cover.img] : []), ...(nb.audio || []).map(a => a.blob), ...pages.flatMap(db.pageBlobs)];
 const inOrder = (nb, pages) => { const by = new Map(pages.map(p => [p.id, p])); return nb.pageIds.map(i => by.get(i)).filter(Boolean); };
-// Los cuadernos que han cambiado desde el último envío a ese dispositivo (o que nunca se le han enviado).
-export async function unsent(nbs, to) { const st = new Map((await db.syncs()).map(s => [s.id, s])); return nbs.filter(n => sentOf(st.get(n.id))[to] !== signOf(n)); }
-// Devuelve el archivo y lo que hay que llamar cuando se haya enviado de verdad.
+// Devuelve el archivo. Sirve igual para cualquiera de los otros dispositivos.
 export async function makePass(nbs) {
   const now = Date.now(), all = new Map((await db.syncs()).map(s => [s.id, s])), books = [], pages = [], ids = new Set(), save = [];
   for (const nb of nbs) {
@@ -304,7 +300,7 @@ export async function makePass(nbs) {
   save.push(...gone.map(({ s, at }) => ({ ...s, at })));
   await db.putSync([...save, { id: '*', f }]);
   const blob = await pack(PASS, { v: 1, from: DEV, made: now, books, pages, folders, f: Object.fromEntries(folders.map(x => [x.id, f[x.id]])), gone: gone.map(({ s, at }) => ({ id: s.id, name: mine.get(s.id)?.name || s.name, at })) }, ids);
-  return { blob, done: async to => { if (!to) return; const l = []; for (const nb of nbs) { const s = await db.syncOf(nb.id); l.push({ ...s, sent: { ...sentOf(s), [to]: signOf(nb) } }); } await db.putSync(l); } };
+  return blob;
 }
 // Lo que hay que preguntar antes de recibir: cuadernos que están aquí en la papelera y cuadernos que se han eliminado en el otro lado.
 export async function askPass({ m }) {
@@ -337,7 +333,7 @@ export async function applyPass({ m, file }, back = new Set(), onStep = () => {}
     const f = own.get(nb.folderId) || own.get(far.folderId); if (f && f.id !== nb.folderId) nb = { ...nb, folderId: f.id };
     if (f?.trash) { const { trash, ...x } = f; own.set(f.id, x); fops.push(x); }
     if (ops) await db.write([['put', 'notebooks', nb], ...ops, ...fops.splice(0).map(x => ['put', 'folders', x])]);
-    await db.putSync([{ ...st, name: nb.name, sent: { ...sentOf(old), [m.from || OTHERS[0]]: news ? '' : signOf(nb) } }]); res.push({ name: nb.name, how, news });
+    await db.putSync([{ ...st, name: nb.name }]); res.push({ name: nb.name, how, news });
   }
   if (fops.length) await db.write(fops.map(x => ['put', 'folders', x]));
   await db.putSync([{ id: '*', f: fs }]);

@@ -38,7 +38,7 @@ const setPref = (k, v) => { try { localStorage.setItem('ap-' + k, JSON.stringify
 const FRAME = window !== window.top && new URLSearchParams(location.search).get('libro');
 if (FRAME) document.documentElement.classList.add('frame');
 // En el teléfono y en el ordenador la app es para leer (READER): la barra solo sale al tocar «Añadir nota» (`noting`). El iPad nunca entra aquí, ni con la ventana pequeña.
-const { PHONE, DESK, DEV, OTHERS } = F, READER = PHONE || DESK;
+const { PHONE, DESK, DEV } = F, READER = PHONE || DESK;
 let noting = false; window.apNoting = () => noting; const reading = () => READER && !(FRAME ? parent.apNoting() : noting), PAD = PHONE ? 6 : 16;
 for (const [on, c] of [[PHONE, 'phone'], [DESK, 'desk'], [READER, 'reader']]) document.documentElement.classList.toggle(c, on);
 const SERIE = { undo2: true, hide4: true, shapes: true, slide: false, slide2: false, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, auto: true, winks: true, num: '', font: '', textFont: '', off: DESK ? ['split'] : [], theme: '', accent: '', wall: '', tiles: '', newCover: '', eco: false }; // los ajustes de serie
@@ -251,11 +251,11 @@ function drawHome() {
   }));
   const bare = show.length ? '' : q ? 'lost' : 'empty'; if (!still[bare]) still = {};
   if (bare) $('books').append(el('div', { className: 'empty' }, ...(cfg.winks ? [el('img', { src: pinUi(still.art ??= PINS[Math.floor(Math.random() * PINS.length)][0]), alt: '' })] : []), ...(q ? [el('b', { textContent: 'No hay ningún cuaderno con ese nombre ni ese texto' })]
-    : READER && !books.length ? [el('b', { textContent: 'Trae tus cuadernos' }), `En el iPad, en los tres puntos de «Todos los cuadernos», toca «Enviar al ${DEV}». Después, aquí, ${DESK ? 'pulsa «Recibir» y elige ese archivo, o arrástralo a esta ventana.' : 'toca «Recibir» y elige ese archivo.'} También puedes empezar con un PDF.`] : folders.length ? [el('b', { textContent: 'Aquí todavía no hay nada' }), 'Crea un cuaderno o añade un PDF.'] : [el('b', { textContent: 'Empieza por una asignatura' }), 'Crea la primera con «Nueva asignatura» y después añade cuadernos dentro. También puedes empezar con un PDF.']), ...wink(stay(bare))));
+    : READER && !books.length ? [el('b', { textContent: 'Trae tus cuadernos' }), `En el iPad, abajo a la izquierda, toca «Enviar a otro dispositivo». Después, aquí, ${DESK ? 'pulsa «Recibir» y elige ese archivo, o arrástralo a esta ventana.' : 'toca «Recibir» y elige ese archivo.'} También puedes empezar con un PDF.`] : folders.length ? [el('b', { textContent: 'Aquí todavía no hay nada' }), 'Crea un cuaderno o añade un PDF.'] : [el('b', { textContent: 'Empieza por una asignatura' }), 'Crea la primera con «Nueva asignatura» y después añade cuadernos dentro. También puedes empezar con un PDF.']), ...wink(stay(bare))));
   // La copia de seguridad solo sale en el inicio cuando toca hacerla; el resto del tiempo está en Ajustes.
   const last = pref('backup', 0), newest = Math.max(0, ...books.map(b => b.updated)), days = Math.floor((Date.now() - last) / 864e5);
   const late = cfg.remind && books.length && newest > last && (!last || days >= cfg.remind);
-  $('backup').hidden = !late;
+  $('backup').hidden = !late; $('send').hidden = !books.length;
   if (late) $('backup-info').replaceChildren(last ? lastCopy() : 'Aún no tienes copia de seguridad. Tus apuntes solo están en este dispositivo.', ...wink(lateWink ||= W('late')));
 }
 let lateWink = '';
@@ -362,7 +362,7 @@ async function prefs(tab = 'ajustes') {
         [sw('Mantener la pantalla encendida', 'Mientras tengas un cuaderno abierto.', cfg.awake, v => { setCfg('awake', v); stayAwake(); }), 'apagar bloquear'],
         [list('Ordenar los cuadernos', '', [['reciente', 'Último usado'], ['nombre', 'Nombre'], ['creado', 'Más nuevo']], cfg.order, v => { setCfg('order', v); if (!nb) home().catch(fail); })]]],
       ['Pasar a otro dispositivo', [
-        ...OTHERS.map(to => [act('send', `Enviar todo al ${to}`, safe(async () => { if (!nb || await leaveBook()) await sendBooks(null, to); })), 'sincronizar compartir airdrop icloud movil telefono ordenador pc']),
+        [act('send', 'Enviar todos los cuadernos', safe(async () => { if (!nb || await leaveBook()) await sendBooks(); })), 'sincronizar compartir airdrop icloud movil telefono ordenador pc'],
         [act('save', 'Recibir cuadernos', pickFile), 'sincronizar actualizar airdrop icloud movil telefono ordenador pc']]],
       ['Copia de seguridad', [
         [room, 'espacio tamaño memoria'],
@@ -498,9 +498,9 @@ $('trash').onclick = safe(async () => {
 });
 const wipe = async nbs => { const ops = []; for (const n of nbs) { ops.push(['del', 'notebooks', n.id]); for (const p of await db.pagesOf(n.id)) ops.push(['del', 'pages', p.id]); } return ops; };
 $('folder-more').onclick = safe(async () => { if (subject(here)) return folderMenu(subject(here)); 
-  const m = await menu(READER ? 'Tus cuadernos' : 'Todos los cuadernos', [...(books.length ? OTHERS.map(to => ['send:' + to, `Enviar al ${to}`]) : []), ...(READER ? [] : [['get', 'Recibir cuadernos', '', pickFile]]), ...(books.length ? [['many', 'Seleccionar cuadernos']] : []),
+  const m = await menu(READER ? 'Tus cuadernos' : 'Todos los cuadernos', [...(PHONE && books.length ? [['send', 'Enviar todos los cuadernos']] : []), ...(READER ? [] : [['get', 'Recibir cuadernos', '', pickFile]]), ...(books.length ? [['many', 'Seleccionar cuadernos']] : []),
     ...(READER ? [...(folders.length ? [['nb', 'Nuevo cuaderno']] : []), ['sub', 'Nueva asignatura'], ...['shelf', 'trash'].filter(i => !$(i).hidden).map(i => [i, $(i).textContent, ''])] : [])]);
-  if (m === 'many') choose(); if (m?.startsWith('send:')) await sendBooks(null, m.slice(5)); const b = { nb: 'new-nb', sub: 'new-folder', shelf: 'shelf', trash: 'trash' }[m]; if (b) $(b).click();
+  if (m === 'many') choose(); if (m === 'send') await sendBooks(); const b = { nb: 'new-nb', sub: 'new-folder', shelf: 'shelf', trash: 'trash' }[m]; if (b) $(b).click();
 });
 // ---- Varios cuadernos a la vez ----
 function choose(...ids) { many = new Set(ids); drawHome(); }
@@ -548,7 +548,7 @@ async function doubtSheet(f) {
 async function folderMenu(f) {
   const qs = doubts.filter(d => books.some(b => b.id === d.nb && b.folderId === f.id)).length;
   const m = await menu(f.name, [...(qs ? [['qs', `Ver tus dudas (${qs})`]] : []), ['edit', 'Cambiar nombre, color o dibujo'], ['arch', f.arch ? 'Sacar del archivo' : 'Archivar'], ...(books.some(b => b.folderId === f.id) ? [['send', 'Enviar a otro dispositivo'], ['many', 'Seleccionar cuadernos']] : []), ['del', 'Eliminar asignatura']]);
-  if (m === 'send') return sendBooks(books.filter(b => b.folderId === f.id), '', f.name);
+  if (m === 'send') return sendBooks(books.filter(b => b.folderId === f.id), f.name);
   if (m === 'many') { here = f.id; setPref('folder', here); $('search').value = ''; return choose(); }
   if (m === 'qs' && await doubtSheet(f)) return;
   if (m === 'arch') { await db.put('folders', { ...f, arch: f.arch ? 0 : 1 }); if (!f.arch && here === f.id) here = null; hey(f.arch ? `${f.name} vuelve a estar a la vista.` : `${f.name} está archivada. La tienes abajo a la izquierda, en «Archivadas».`, f.arch ? 'unarch' : 'arch', 6000); }
@@ -696,19 +696,14 @@ async function openFile(f) {
 // ---- Pasar cuadernos entre el iPad, el iPhone y el ordenador ----
 // iOS no deja que una web instalada reciba archivos de «Compartir» ni que se abran con ella: se eligen desde «Recibir».
 const pickFile = () => $('f-bak').click();
-// Sin lista, los que han cambiado desde el último envío a `to`; si no ha cambiado ninguno, todos. Con lista (un cuaderno, varios o la asignatura `name`) van esos y no importa a cuál.
-async function sendBooks(list, to, name) {
-  await settle(); const all = list || books, L = list || await F.unsent(books, to), some = L.length && L.length < all.length; if (!all.length) return false;
-  const where = to ? `en el ${to}` : 'en el otro dispositivo', how = DESK ? 'Guárdalo en iCloud Drive.' : to === 'ordenador' ? 'Guárdalo en iCloud Drive.' : to ? 'Mándalo por AirDrop o guárdalo en iCloud Drive.' : 'Guárdalo en iCloud Drive, o mándalo por AirDrop si es un iPad o un iPhone.';
-  for (let now = L.length ? L : all; ;) {
-    hey('Preparando el envío…', 'load', 0); const { blob, done } = await F.makePass(now); $('toast').hidden = true;
-    const d = new Date(), what = list && (name || now.length === 1 && now[0].name), safeName = what ? ' ' + what.replace(/[\\/:*?"<>|\n]+/g, ' ').trim().slice(0, 40) : '', file = `APPuntes${safeName} ${today()} ${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}.apuntes`, n = plural(now.length, 'cuaderno', 'cuadernos');
-    const r = await offer([new File([blob], file, { type: blob.type })], `${how} Después, ${where}, abre APPuntes y toca «Recibir».`, '', list ? `Enviar ${what || n}` : some && now === L ? `${n} con cambios` : L.length ? `Enviar ${n}` : 'No hay cambios desde el último envío',
-      some && now === L ? [el('button', { value: 'all', className: 'ghost' }, ...lab('grid', `Enviar todos (${all.length})`))] : []);
-    if (r === 'all') { now = all; continue; }
-    if (r) await done(to); return !!r;
-  }
+// Sin lista van todos, y el mismo archivo vale para cualquier dispositivo: no hay que elegir a cuál ni recordar qué tiene cada uno. Con lista van esos (un cuaderno, varios o la asignatura `name`).
+async function sendBooks(list, name) {
+  await settle(); const now = list || books; if (!now.length) return false;
+  hey('Preparando el envío…', 'load', 0); const blob = await F.makePass(now); $('toast').hidden = true;
+  const d = new Date(), what = list && (name || now.length === 1 && now[0].name), safeName = what ? ' ' + what.replace(/[\\/:*?"<>|\n]+/g, ' ').trim().slice(0, 40) : '', file = `APPuntes${safeName} ${today()} ${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}.apuntes`;
+  return !!await offer([new File([blob], file, { type: blob.type })], `Guárdalo en iCloud Drive${DESK ? '' : ', o mándalo por AirDrop si es un iPad o un iPhone'}. Después, en el otro dispositivo, abre APPuntes y toca «Recibir».`, '', `Enviar ${what || plural(now.length, 'cuaderno', 'cuadernos')}`);
 }
+$('send').onclick = safe(() => sendBooks());
 async function receive(b) {
   const sender = b.m.from && b.m.from !== DEV ? 'el ' + b.m.from : 'el otro dispositivo', At = b.m.from && b.m.from !== DEV ? 'En ' + sender : 'En el otro dispositivo';
   if (nb && !await leaveBook()) return;
