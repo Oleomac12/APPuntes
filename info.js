@@ -8,7 +8,7 @@ export const GUIDE = [
     ['Mantener el dedo en un cuaderno', 'Abre sus opciones en el inicio. También funciona con las asignaturas.'],
     ['Tocar fuera', 'Cierra los menús y los Ajustes.']]],
   ['Escribir', [
-    ['Bolígrafo y subrayador', 'Cada uno recuerda su color y su grosor. Los porcentajes de la barra son la suavidad del trazo: cuanto más alta, menos se nota el temblor. En Ajustes, «Escribir», puedes cambiarlos por una barra deslizante.'],
+    ['Bolígrafo y subrayador', 'Cada uno recuerda su color y su grosor. Los porcentajes de la barra son la suavidad del trazo: cuanto más alta, menos se nota el temblor. En Ajustes, «Escribir», puedes cambiar los botones de suavidad y los de grosor por barras deslizantes.'],
     ['Tipo de lápiz', 'El último botón de la barra: con presión, uniforme, discontinuo, pluma, lápiz o pincel.'],
     ['Formas perfectas', 'Dibuja una línea, un rectángulo o un círculo y, sin levantar el lápiz, déjalo quieto un momento. Si sigues sin levantarlo, puedes ajustar el tamaño. Al soltar, los puntos azules lo cambian y «Mover» lo lleva a otro sitio. Para una recta no hace falta buen pulso: sale aunque el trazo haga un arco grande. Más tarde, tócalo con el dedo para volver a cambiarlo. Deshacer devuelve tu trazo.'],
     ['Copiar el estilo', 'Deja el lápiz quieto un momento sobre un trazo y coges su color, su grosor y su tipo.'],
@@ -73,6 +73,7 @@ export const GUIDE = [
 ];
 // [número, fecha, novedades, título del capítulo, nombre que se ve]. Hasta la 22 fueron versiones de prueba.
 export const VERSIONS = [
+  [32, '2 de enero de 2027', ['Grosor con barra deslizante, si lo activas en Ajustes', 'La línea recta larga sale antes, sin esperar tanto con el lápiz quieto'], 'El grosor sí importa', '1.6'],
   [31, '2 de enero de 2027', ['La línea recta sale aunque el trazo haga un arco enorme'], 'Recta final', '1.5.1'],
   [30, '2 de enero de 2027', ['La línea recta sale también con trazos largos, curvados o poco precisos', 'Ocho paletas de colores y las que tú crees', 'Elegir si en la barra salen los colores recientes o una paleta fija'], 'Cincuenta sombras de boli', '1.5'],
   [29, '2 de enero de 2027', ['Un grosor más, entre el segundo y el tercero', 'Suavizado al 20 %, y el del 100 % mucho más suave', 'Suavizado con barra deslizante, si lo activas en Ajustes'], 'Más suave que un guante de seda', '1.4'],

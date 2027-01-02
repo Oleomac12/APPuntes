@@ -41,7 +41,7 @@ if (FRAME) document.documentElement.classList.add('frame');
 const { PHONE, DESK, DEV, OTHERS } = F, READER = PHONE || DESK;
 let noting = false; window.apNoting = () => noting; const reading = () => READER && !(FRAME ? parent.apNoting() : noting), PAD = PHONE ? 6 : 16;
 for (const [on, c] of [[PHONE, 'phone'], [DESK, 'desk'], [READER, 'reader']]) document.documentElement.classList.toggle(c, on);
-const SERIE = { undo2: true, hide4: true, shapes: true, slide: false, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, auto: true, winks: true, num: '', font: '', textFont: '', off: DESK ? ['split'] : [], theme: '', accent: '', wall: '', tiles: '', newCover: '', eco: false }; // los ajustes de serie
+const SERIE = { undo2: true, hide4: true, shapes: true, slide: false, slide2: false, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, auto: true, winks: true, num: '', font: '', textFont: '', off: DESK ? ['split'] : [], theme: '', accent: '', wall: '', tiles: '', newCover: '', eco: false }; // los ajustes de serie
 const cfg = { ...SERIE, ...pref('cfg', {}) };
 // Colores de la interfaz: cada uno es un bloque [data-theme=…] de style.css. Un guion de index.html lo pone antes de pintar nada.
 const THEMES = [['', 'Oscuro'], ['negro', 'Negro'], ['azul', 'Noche'], ['verde', 'Bosque'], ['morado', 'Ciruela'], ['cafe', 'Café'], ['claro', 'Claro'], ['crema', 'Crema']];
@@ -345,6 +345,7 @@ async function prefs(tab = 'ajustes') {
         [sw('Escribir también con el dedo', 'Si está apagado, el dedo mueve la página.', fingers, v => { fingers = v; setPref('fingers', v); told(); })],
         [sw('Formas perfectas', 'Mantén el lápiz quieto al acabar una línea, un rectángulo o un círculo.', cfg.shapes, v => setCfg('shapes', v)), 'recta cuadrado circulo elipse figura geometria'],
         [sw('Suavizado con barra deslizante', 'En la barra de herramientas, en lugar de los cuatro botones.', cfg.slide, v => { setCfg('slide', v); fitSmooth(); if (nb) drawTools(); }), 'suavidad porcentaje alisar temblor trazo'],
+        [sw('Grosor con barra deslizante', 'Para el bolígrafo, el subrayador, la goma y las tablas, en lugar de los botones.', cfg.slide2, v => { setCfg('slide2', v); fitSizes(); if (nb) drawTools(); }), 'tamaño ancho punta pincel lapiz trazo'],
         [sw('La goma borra trazos enteros', 'Si está apagado, borra solo lo que toca.', wholeErase, v => { wholeErase = v; onlyHl = false; setPref('whole', v); setPref('onlyhl', false); if (nb) drawTools(); })],
         [list('Letra de los textos', 'Para lo que escribas con el teclado desde ahora.', D.FONTS.map(f => f.slice(0, 2)), cfg.textFont, v => setCfg('textFont', v)), 'fuente tipografia']]],
       ['Gestos', [
@@ -400,7 +401,7 @@ async function factory() {
   Object.assign(cfg, SERIE, { off: [] }); setPref('cfg', cfg);
   fingers = false; wholeErase = true; onlyHl = false; const flat = () => { two = false; }; nb && two ? reflow(flat) : flat();
   for (const [k, v] of [['fingers', fingers], ['whole', wholeErase], ['onlyhl', onlyHl], ['two', two], ['paper', 'rayado']]) setPref(k, v);
-  fitSmooth();  told(); lookFont(); dockSide(); barLook(); still = {}; lateWink = ''; $('prefs').close(); refresh(); refresh(true); if (nb) drawTools(); else await home(); toast('Ajustes por defecto. Tus cuadernos siguen igual.');
+  fitSmooth(); fitSizes(); told(); lookFont(); dockSide(); barLook(); still = {}; lateWink = ''; $('prefs').close(); refresh(); refresh(true); if (nb) drawTools(); else await home(); toast('Ajustes por defecto. Tus cuadernos siguen igual.');
 }
 // Ajustes e Información: un desplegable por tema. Al buscar quedan abiertos solo los temas con resultados, sin distinguir tildes ni plurales.
 // `keep` recuerda los que se dejan abiertos; `end` es lo que va suelto al final.
@@ -733,7 +734,10 @@ const BOARD = D.PAPERS.filter(p => ['liso', 'cuadricula', 'puntos'].includes(p[0
 let two = pref('two', false), touched = null; // touched: última página usada, para saber cuál de las dos que se ven es la actual
 const size = { pen: 1.6, hl: 14, er: 8, text: PHONE ? 22 : 16, ...pref('size', {}) }, color = { pen: INKS[0], hl: MARKS[0], text: INKS[0], ...pref('color', {}) };
 const SIZES = { pen: [.9, 1.6, 2.1, 2.8, 5, 8], hl: [8, 14, 22, 32], er: [4, 8, 18], text: [12, 16, 22, 32], tab: [.9, 1.6, 2.1, 2.8, 5, 8] };
+const SPAN = { pen: [.5, 12], hl: [4, 40], er: [2, 40], tab: [.5, 12] }; // con barra deslizante, del más fino al más grueso
 const DOTS = [5, 9, 12, 16, 21, 26]; // el punto de cada grosor en la barra
+// Al volver a los botones, cada herramienta se queda con el más parecido.
+function fitSizes() { const was = JSON.stringify(size); if (cfg.slide2) return; for (const k in SPAN) if (size[k]) size[k] = SIZES[k].reduce((a, b) => Math.abs(b - size[k]) < Math.abs(a - size[k]) ? b : a); if (JSON.stringify(size) !== was) setPref('size', size); }
 let style = pref('style', 'pluma');
 const STYLES = [['pluma', 'Trazo con presión'], ['boli', 'Trazo uniforme'], ['raya', 'Trazo discontinuo'], ['fuente', 'Pluma'], ['grafito', 'Lápiz'], ['pincel', 'Pincel']];
 const inkOf = (c, w) => ({ t: 's', c, w: r2(w * (D.NIB[style] || 1)), ...(D.NIB[style] ? { k: style } : style === 'pluma' ? {} : { u: 1, ...(style === 'raya' ? { d: 1 } : {}) }) });
@@ -1065,10 +1069,12 @@ function drawTools() {
   for (const b of $('tool-list').children) { press(b, b.dataset.t === tool); b.hidden = cfg.off.includes(b.dataset.t); }
   const far = cfg.off.includes(tool); $('rest').hidden = !BAR().some(x => cfg.off.includes(x[0])); press($('rest'), far); $('rest').querySelector('use').setAttribute('href', far ? '#i-' + tool : '#i-more');
   const k = T.kind(), it = T.item();
-  $('sizes').replaceChildren(...(SIZES[k] || []).map((s, i) => {
+  const setSize = s => { if (k !== 'tab') { size[k] = s; setPref('size', size); } T.restyle({ size: s }); drawTools(); }, had = $('sizes').firstChild;
+  if (cfg.slide2 && SPAN[k]) { const b = had?.k === k ? had : sizeSlider(k); if (b !== had) $('sizes').replaceChildren(b); else while (b.nextSibling) b.nextSibling.remove(); b.pick = setSize; b.at(it?.size || size[k] || size.pen); }
+  else $('sizes').replaceChildren(...(SIZES[k] || []).map((s, i) => {
     const u = el(k === 'text' ? 'span' : 'u');
     if (k === 'text') { u.textContent = 'A'; u.style.fontSize = 13 + i * 5 + 'px'; } else u.style.width = u.style.height = (SIZES[k].length > 5 ? DOTS[i] : 5 + i * 5) + 'px';
-    return press(el('button', { ariaLabel: `Tamaño ${i + 1}`, onclick: () => { if (k !== 'tab') { size[k] = s; setPref('size', size); } T.restyle({ size: s }); drawTools(); } }, u), s === (it?.size || size[k]));
+    return press(el('button', { ariaLabel: `Tamaño ${i + 1}`, onclick: () => setSize(s) }, u), s === (it?.size || size[k]));
   }));
   if (k === 'er') { // un solo botón que va cambiando: todo el trazo, solo lo que se toca, o solo el subrayador
     const m = onlyHl ? 2 : wholeErase ? 0 : 1, set = (w, h) => { wholeErase = w; onlyHl = h; setPref('whole', w); setPref('onlyhl', h); };
@@ -1078,7 +1084,7 @@ function drawTools() {
   const setC = c => { if (k !== 'tab' && k !== 'mix') { color[k] = c; setPref('color', color); } useColor(k, c); T.restyle({ c }); drawTools(); };
   $('colors').classList.toggle('dense', list.length > 7); $('colors').replaceChildren(...list.map(c => { const b = press(el('button', { ariaLabel: 'Color ' + c, onclick: () => setC(c) }), c === now); b.style.setProperty('--c', c); return b; }));
   if (list.length) $('colors').append(press(el('button', { className: 'wheel', ariaLabel: 'Más colores', onclick: safe(async () => { const c = await colorSheet(now, k); if (c) setC(c); }) }), !!now && !list.includes(now)));
-  const soft = k === 'pen' || k === 'hl'; if (soft && cfg.slide) { if (!$('smooths').querySelector('.slide')) $('smooths').replaceChildren(slider()); $('smooths').firstChild.show(); }
+  const soft = k === 'pen' || k === 'hl'; if (soft && cfg.slide) { if (!$('smooths').querySelector('.slide')) $('smooths').replaceChildren(softSlider()); $('smooths').firstChild.show(); }
   else $('smooths').replaceChildren(...(soft ? SMOOTH : []).map(n => press(el('button', { textContent: n + '%', ariaLabel: `Suavidad ${n} %`, onclick: () => { smooth = n; setPref('smooth2', n); drawTools(); } }), n === smooth)));
   $('styles').replaceChildren(...(k === 'pen' ? [el('button', { className: 'icon', ariaLabel: `${STYLES.find(x => x[0] === style)[1]}. Tocar para cambiar`, innerHTML: `<svg><use href="#i-${style}"/></svg>`, onclick: safe(styleSheet) })]
     : k === 'text' ? [press(el('button', { className: 'icon', textContent: 'N', ariaLabel: 'Negrita', style: 'font-weight:800', onclick: () => { const b = it ? !it.b : !bold; if (!it) bold = b; T.restyle({ b: b ? 1 : 0 }); drawTools(); } }), it ? !!it.b : bold)] : []));
@@ -1086,17 +1092,24 @@ function drawTools() {
   hist();
 }
 let bold = false;
-// Suavidad con barra deslizante: se arrastra con el dedo, el lápiz o el ratón, de 5 en 5.
-function slider() {
-  const tag = el('b'), fill = el('i'), track = el('div', { className: 'track' }, fill), box = el('div', { className: 'slide', role: 'slider', tabIndex: 0, ariaLabel: 'Suavidad del trazo', ariaValueMin: 0, ariaValueMax: 100, ariaOrientation: 'vertical' }, tag, track);
-  box.show = () => { tag.textContent = smooth + '%'; fill.style.height = smooth + '%'; box.ariaValueNow = smooth; };
-  const put = v => { smooth = Math.max(0, Math.min(100, v)); box.show(); }, done = () => { setPref('smooth2', smooth); drawTools(); };
-  let id = null; const move = e => { const r = track.getBoundingClientRect(); put(Math.round((r.bottom - e.clientY) / r.height * 20) * 5); };
+// Barra deslizante para la suavidad y el grosor: se arrastra con el dedo, el lápiz o el ratón. get y put van de 0 a 100; by es el salto.
+function slider({ label, get, put, done, text, by, dot }) {
+  const ball = dot && el('u'), tag = el('b'), track = el('div', { className: 'track' }, el('i')), box = el('div', { className: 'slide', role: 'slider', tabIndex: 0, ariaLabel: label, ariaValueMin: 0, ariaValueMax: 100 }, ...(ball ? [el('span', {}, ball)] : []), tag, track);
+  box.show = () => { const v = get(); tag.textContent = box.ariaValueText = text(); track.style.setProperty('--v', v + '%'); box.ariaValueNow = Math.round(v); if (ball) ball.style.width = ball.style.height = Math.max(2, Math.min(28, dot())) + 'px'; };
+  const to = v => { put(Math.max(0, Math.min(100, Math.round(v / by) * by))); box.show(); };
+  let id = null; const move = e => { const r = track.getBoundingClientRect(); to(100 * (r.width > r.height ? (e.clientX - r.left) / r.width : (r.bottom - e.clientY) / r.height)); };
   box.onpointerdown = e => { if (id !== null || e.button > 0) return; e.preventDefault(); id = e.pointerId; try { box.setPointerCapture(id); } catch {} move(e); };
   box.onpointermove = e => { if (e.pointerId === id) move(e); };
   box.onpointerup = box.onpointercancel = e => { if (e.pointerId === id) { id = null; done(); } };
-  box.onkeydown = e => { const d = { ArrowUp: 5, ArrowRight: 5, ArrowDown: -5, ArrowLeft: -5 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); put(smooth + d); done(); } };
+  box.onkeydown = e => { const d = { ArrowUp: 5, ArrowRight: 5, ArrowDown: -5, ArrowLeft: -5 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); to(get() + d); done(); } };
   return box;
+}
+const softSlider = () => slider({ label: 'Suavidad del trazo', by: 5, get: () => smooth, put: v => { smooth = v; }, text: () => smooth + '%', done: () => { setPref('smooth2', smooth); drawTools(); } });
+// El grosor crece más deprisa hacia arriba: abajo es donde hace falta afinar. El punto sale al tamaño que tendrá en la página.
+function sizeSlider(k) {
+  const [a, b] = SPAN[k]; let v = 0;
+  const box = slider({ label: 'Grosor', by: 1, get: () => Math.max(0, Math.min(100, 100 * Math.log(v / a) / Math.log(b / a))), put: p => { v = Math.round(a * (b / a) ** (p / 100) * 10) / 10; }, text: () => String(v).replace('.', ','), dot: () => v * S, done: () => box.pick(v) });
+  box.k = k; box.at = s => { v = s; box.show(); }; return box;
 }
 // Tipos de lápiz, cada uno con una muestra de verdad.
 async function styleSheet() {
@@ -1249,7 +1262,7 @@ function feed(e) {
     const c = d.form.C[d.grip], m = d.o ? 1e5 : 0, { w: W, h: H } = d.v.page, to = d.from ??= d.form.f === 'l' ? [0, 0] : [c[0] - hx, c[1] - hy];
     d.form = { ...d.form, C: pull(d.form.f, d.form.C, d.grip, [Math.max(-m, Math.min(W + m, x + to[0])), Math.max(0, Math.min(H, y + to[1]))]) }; return;
   }
-  if (cfg.shapes && (!d.still || Math.hypot(x - d.still[0], y - d.still[1]) * S > 13)) { d.still = [x, y]; d.stillAt = performance.now(); d.stillN = d.raw.length; d.watch ||= setTimeout(() => holding(d), HOLD); }
+  if (cfg.shapes && (!d.still || Math.hypot(x - d.still[0], y - d.still[1]) * S > 13)) { d.still = [x, y]; d.stillAt = performance.now(); d.stillN = d.raw.length; d.watch ||= setTimeout(() => holding(d), 280); }
   const p = d.raw, n = p.length, last = e.type === 'pointerup';
   let pr = e.pointerType === 'mouse' ? .5 : e.pressure || (n ? p[n - 1] : .3);
   if (n) { if (Math.hypot(x - p[n - 3], y - p[n - 2]) * S < (last ? .1 : .4)) return; pr = p[n - 1] * .6 + pr * .4; }
@@ -1258,10 +1271,11 @@ function feed(e) {
 }
 // ---- Formas perfectas ----
 // Al dejar quieto el lápiz al final de un trazo, si parece una línea, un rectángulo o un círculo, se convierte en uno.
-const HOLD = 450;
+// Un trazo que acaba lejos de donde empezó no es una letra: se espera menos, porque al acabar una línea larga el lápiz se levanta antes.
+const HOLD = 450, rush = ({ raw: r, still: [x, y] }) => Math.hypot(x - r[0], y - r[1]) * S > 90 ? 280 : HOLD;
 function holding(d) {
   d.watch = 0; if (draw !== d || d.form) return;
-  const left = HOLD - (performance.now() - d.stillAt); if (left > 5) { d.watch = setTimeout(() => holding(d), left); return; }
+  const left = rush(d) - (performance.now() - d.stillAt); if (left > 5) { d.watch = setTimeout(() => holding(d), left); return; }
   const form = recognise(d.raw.slice(0, Math.max(6, d.stillN + 3)), 36 / S); if (!form) return; // lo que se mueve la mano mientras espera no cuenta
   const n = d.raw.length, x = d.raw[n - 3], y = d.raw[n - 2], pr = D.nib(d.s, d.raw).filter((_, i) => i % 3 === 2), far = c => Math.hypot(c[0] - x, c[1] - y);
   d.own = d.s; d.form = form; d.hold = [x, y]; d.pr = pr.reduce((a, b) => a + b, 0) / pr.length;
