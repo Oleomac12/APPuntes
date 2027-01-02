@@ -47,6 +47,7 @@ export const GUIDE = [
     ['Plantillas', 'Usa de papel una página tuya, una imagen o la primera página de un PDF. Se añaden en Ajustes o en las opciones de una página, y salen con los demás papeles.'],
     ['Página automática', 'Al escribir al final de la última página se añade otra. Se puede apagar en Ajustes.'],
     ['Botones a la vista', 'En Ajustes eliges cuáles se ven. El resto queda en «Más» o en los tres puntos.'],
+    ['Apartados', 'En los tres puntos de una asignatura, «Dividir en apartados»: por ejemplo, teoría y problemas. Ahí mismo cambias sus nombres, añades otros o los quitas, sin perder ningún cuaderno. El apartado se elige al crear el cuaderno o en sus tres puntos. Toca el título de un apartado para plegarlo.'],
     ['Archivar', 'En los tres puntos de una asignatura. Deja de verse, pero no se borra nada.'],
     ['Buscar', 'El buscador encuentra cuadernos por su nombre y por los textos escritos con el teclado. No lee la letra a mano.'],
     ['Favoritos y copias', 'En los tres puntos de un cuaderno puedes ponerlo el primero o duplicarlo.']]],
@@ -73,6 +74,7 @@ export const GUIDE = [
 ];
 // [número, fecha, novedades, título del capítulo, nombre que se ve]. Hasta la 22 fueron versiones de prueba.
 export const VERSIONS = [
+  [38, '2 de enero de 2027', ['Dividir una asignatura en apartados, como teoría y problemas'], 'Divide y aprobarás', '1.11'],
   [37, '2 de enero de 2027', ['Al exportar puedes elegir el fondo: liso o como en la app, con sus líneas, cuadros o puntos y su color'], 'Con fondo y a lo loco', '1.10'],
   [36, '2 de enero de 2027', ['Botón «Letra y color» en el cuadro de texto, para cambiar la fuente y el color mientras escribes'], 'El diablo viste de Futura', '1.9'],
   [35, '2 de enero de 2027', ['Al recibir cuadernos, cómo estaban antes se queda una semana en la papelera'], 'Regreso al cuaderno pasado', '1.8'],

@@ -1,5 +1,5 @@
 // Guardado local en el dispositivo (IndexedDB).
-// folders {id,name,color,created} · notebooks {id,folderId,name,color,paper,pageIds,pdf?,created,updated}
+// folders {id,name,color,parts?,created} · notebooks {id,folderId,part?,name,color,paper,pageIds,pdf?,created,updated}
 // pages {id,nb,w,h,paper,pdf?:{blob,n},under?:[] (debajo de lo escrito: hoja escaneada o plantilla; la goma no lo toca),tpl?,items[]} · blobs {id,type,data:ArrayBuffer}
 const STORES = ['folders', 'notebooks', 'pages', 'blobs'];
 let dbp;

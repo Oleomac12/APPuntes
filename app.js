@@ -15,7 +15,7 @@ const ico = id => el('template', { innerHTML: `<svg class="i"><use href="#i-${id
 const lab = (id, ...text) => [ico(id), ...text], put = (b, id, text) => b.replaceChildren(...lab(id, text));
 // Por la clave de cada opción de `menu`, por el texto del botón de aceptar y por «grupo:valor» en las casillas de `choice`.
 const ICON = { edit: 'pen', cover: 'color', star: 'star', dup: 'dup', copy: 'copy', pdf: 'share', old: 'clock', del: 'trash', arch: 'box', qs: 'help', ask: 'help', draft: 'note', scan: 'scan', split: 'split', two: 'two', audio: 'play',
-  copies: 'clock', fold: 'folder', many: 'check', fit: 'fit', paper: 'p-rayado', clear: 'er', all: 'grid', page: 'page', fingers: 'hand', add: 'plus', new: 'plus', move: 'move', png: 'img', tpl: 'tpl', back: 'undo', ok: 'check', in: 'lasso', out: 'paste', pin: 'pin', prefs: 'gear', send: 'send', get: 'save', nb: 'plus', addpdf: 'pdf', sub: 'folder', shelf: 'box', trash: 'trash' };
+  copies: 'clock', fold: 'folder', many: 'check', fit: 'fit', paper: 'p-rayado', clear: 'er', all: 'grid', page: 'page', fingers: 'hand', add: 'plus', new: 'plus', move: 'move', png: 'img', tpl: 'tpl', back: 'undo', ok: 'check', in: 'lasso', out: 'paste', pin: 'pin', prefs: 'gear', send: 'send', get: 'save', nb: 'plus', addpdf: 'pdf', sub: 'folder', parts: 'folder', shelf: 'box', trash: 'trash' };
 const OKS = { Eliminar: 'trash', 'Eliminar todo': 'trash', Vaciar: 'trash', Crear: 'plus', 'Añadir': 'plus', 'Añadir hoja': 'plus', 'Guardar o compartir': 'share', 'Guardar archivo': 'save', Recuperar: 'undo', Restablecer: 'undo', Seguir: 'next', Mover: 'move', Enviar: 'send' };
 const CHIP = { 'icon:': 'x', 'pat:': 'p-liso', 'pat:rayas': 'p-rayado', 'pat:diagonal': 'p-diagonal', 'pat:puntos': 'p-puntos', 'pat:cuadros': 'p-cuadricula', 'pat:ondas': 'p-ondas', 'pat:degradado': 'p-degradado', 'label:claro': 'tag', 'label:oscuro': 'tag-o', 'label:texto': 'text', 'band:si': 'book', 'band:no': 'vert',
   'turn:v': 'vert', 'turn:h': 'land', 'turn:inf': 'inf', 'as:pdf': 'pdf', 'as:img': 'img', 'back:liso': 'p-liso', 'back:app': 'p-puntos', 'which:all': 'grid', 'which:now': 'page', 'which:star': 'star', 'which:some': 'check', 'to:one': 'page', 'to:all': 'book', 'look:limpia': 'page', 'look:foto': 'img',
@@ -144,10 +144,33 @@ const fold = (title, open, ...kids) => el('details', { open }, el('summary', { t
 // El dibujo de una asignatura, dentro de un formulario.
 const artPick = (v = '') => { const i = el('input', { type: 'hidden', name: 'art', value: v }); return fold('Dibujo', !!v, pinGallery(v, id => { i.value = id; }, 'Ninguno'), i); };
 const withArt = (o, art) => { const { art: _, ...r } = o; return art ? { ...r, art } : r; };
-const folderPick = v => {
+const folderPick = (v, part) => {
   const own = shelf.find(f => f.id === v), s = el('select', { name: 'folderId' }, ...[...folders, ...(own ? [own] : [])].map(f => el('option', { value: f.id, textContent: f.name })));
-  s.value = v || folders[0]?.id; return el('label', {}, 'Asignatura', s);
+  s.value = v || folders[0]?.id;
+  // El apartado solo sale si la asignatura elegida está dividida.
+  const ps = el('select', { name: 'part' }), pl = el('label', {}, 'Apartado', ps), fill = () => { const l = partsOf(subject(s.value)); pl.hidden = ps.disabled = !l.length; ps.replaceChildren(...['', ...l].map(n => el('option', { value: n, textContent: n || LOOSE }))); };
+  fill(); ps.value = partsOf(subject(s.value)).includes(part) ? part : ''; s.onchange = fill;
+  return el('div', { className: 'where' }, el('label', {}, 'Asignatura', s), pl);
 };
+// ---- Apartados de una asignatura ----
+// folder.parts: nombres, en orden. notebook.part: nombre del suyo. Van por nombre, y no por id, para que al juntar lo de
+// varios dispositivos un cuaderno nunca se quede en un apartado que no existe: el que use alguno sale siempre.
+const LOOSE = 'Sin apartado';
+const partsOf = f => f ? [...new Set([...f.parts || [], ...books.filter(b => b.folderId === f.id && b.part).map(b => b.part)])] : [];
+const withPart = ({ part: _, ...b }, part) => part ? { ...b, part } : b;
+// Crear, cambiar de nombre y quitar apartados, todo en la misma ventana. La primera vez propone teoría y problemas.
+async function partSheet(f) {
+  const had = partsOf(f), list = el('div', { className: 'parts' });
+  const row = (old, name) => { const r = el('div', {}, el('input', { value: name, required: true, maxLength: 40, autocomplete: 'off', ariaLabel: 'Nombre del apartado' }), el('button', { type: 'button', className: 'icon', ariaLabel: 'Quitar apartado', innerHTML: '<svg><use href="#i-x"/></svg>', onclick: () => r.remove() })); r.old = old; list.append(r); return r; };
+  if (had.length) for (const n of had) row(n, n); else for (const n of ['Teoría', 'Problemas']) row(null, n);
+  const r = await sheet({ title: `Apartados de ${f.name}`, text: had.length ? 'Si quitas un apartado, sus cuadernos siguen en la asignatura.' : '', body: [list, el('button', { type: 'button', onclick: () => row(null, '').firstChild.focus() }, ...lab('plus', 'Añadir apartado'))], ok: 'Guardar' });
+  if (!r) return;
+  const parts = [], to = new Map(); // dos con el mismo nombre se juntan en uno
+  for (const x of list.children) { const n = x.firstChild.value.trim(); if (!n) continue; const same = parts.find(p => p.toLocaleLowerCase('es') === n.toLocaleLowerCase('es')); if (!same) parts.push(n); if (x.old) to.set(x.old, same || n); }
+  const { parts: _, ...g } = f, mine = (await db.all('notebooks')).filter(b => b.folderId === f.id); // también los de la papelera
+  await db.write([['put', 'folders', parts.length ? { ...g, parts } : g], ...mine.filter(b => b.part && to.get(b.part) !== b.part).map(b => ['put', 'notebooks', withPart(b, to.get(b.part))])]);
+  if (!had.length && parts.length) { here = f.id; setPref('folder', here); if (mine.some(b => !b.trash)) toast('Para repartir los cuadernos que ya tienes: en los tres puntos de la asignatura, «Seleccionar cuadernos».', 7000); }
+}
 // `base`: icono de las opciones que son cosas de David (cuadernos, plantillas…), que no están en ICON.
 // Lo que borra va en rojizo.
 const menu = (title, items, k, base = 'page') => sheet({
@@ -243,13 +266,20 @@ function drawHome() {
   }
   const go = now.find(b => b.id === pref('last', null)) || [...now].sort((a, b) => b.updated - a.updated)[0];
   $('resume').hidden = !go || !!many; if (go) { $('resume').replaceChildren(ico('next'), el('span', {}, 'Continuar con ', el('b', { textContent: go.name }))); $('resume').onclick = once(() => openBook(go.id)); }
-  $('books').replaceChildren(...show.map(b => {
+  const tile = b => {
     const o = el('button', { className: 'open', onclick: once(() => openBook(b.id, found.get(b.id)?.n)) }, ...(b.star ? [el('i', { className: 'star', textContent: '★', ariaLabel: 'Favorito' })] : []), ...(b.isPdf ? [el('em', { textContent: 'PDF' })] : []));
     dress(o, b); if (many) { o.onclick = () => { many.has(b.id) ? many.delete(b.id) : many.add(b.id); drawHome(); }; o.setAttribute('aria-pressed', many.has(b.id)); }
     const n = b.pageIds.length;
     return el('div', { className: 'book' }, o, el('p', {}, el('span', {}, ...(b.cover?.img && b.cover.full ? [el('strong', { textContent: b.name })] : []), found.has(b.id) ? `En la página ${found.get(b.id).n + 1}` : b.board ? 'Pizarra' : plural(n, 'página', 'páginas')), ...(many ? [] : [el('button', { className: 'icon', ariaLabel: 'Opciones de ' + b.name, innerHTML: '<svg><use href="#i-more"/></svg>', onclick: safe(() => bookMenu(b)) })])));
-  }));
-  const bare = show.length ? '' : q ? 'lost' : 'empty'; if (!still[bare]) still = {};
+  };
+  // Con apartados, cada uno lleva su título, que se pliega al tocarlo. Al elegir varios salen todos abiertos.
+  const parts = q ? [] : partsOf(f), shut = pref('shut', []), group = n => {
+    const l = show.filter(b => (b.part || '') === n), key = `${f.id}/${n}`, open = !!many || !shut.includes(key); if (!n && !l.length) return [];
+    const h = el('button', { className: 'part', disabled: !!many, onclick: () => { setPref('shut', open ? [...shut, key] : shut.filter(k => k !== key)); drawHome(); } }, ...lab('book', el('span', { textContent: n || LOOSE }), el('small', { textContent: l.length })));
+    h.setAttribute('aria-expanded', open); return [h, ...(open ? l.map(tile) : [])];
+  };
+  $('books').replaceChildren(...(parts.length ? [...parts, ''].flatMap(group) : show.map(tile)));
+  const bare = show.length || parts.length ? '' : q ? 'lost' : 'empty'; if (!still[bare]) still = {};
   if (bare) $('books').append(el('div', { className: 'empty' }, ...(cfg.winks ? [el('img', { src: pinUi(still.art ??= PINS[Math.floor(Math.random() * PINS.length)][0]), alt: '' })] : []), ...(q ? [el('b', { textContent: 'No hay ningún cuaderno con ese nombre ni ese texto' })]
     : READER && !books.length ? [el('b', { textContent: 'Trae tus cuadernos' }), `En el iPad, abajo a la izquierda, toca «Enviar a otro dispositivo». Después, aquí, ${DESK ? 'pulsa «Recibir» y elige ese archivo, o arrástralo a esta ventana.' : 'toca «Recibir» y elige ese archivo.'} También puedes empezar con un PDF.`] : folders.length ? [el('b', { textContent: 'Aquí todavía no hay nada' }), 'Crea un cuaderno o añade un PDF.'] : [el('b', { textContent: 'Empieza por una asignatura' }), 'Crea la primera con «Nueva asignatura» y después añade cuadernos dentro. También puedes empezar con un PDF.']), ...wink(stay(bare))));
   // La copia de seguridad solo sale en el inicio cuando toca hacerla; el resto del tiempo está en Ajustes.
@@ -516,9 +546,9 @@ function choose(...ids) { many = new Set(ids); drawHome(); }
 $('many-x').onclick = () => { many = null; drawHome(); };
 $('many-do').onclick = safe(async () => {
   const L = books.filter(b => many?.has(b.id)), n = L.length, t = plural(n, 'cuaderno', 'cuadernos'), star = L.every(b => b.star), now = Date.now(); if (!n) return;
-  const m = await menu(t, [['fold', 'Cambiar de asignatura'], ['star', star ? 'Quitar de favoritos' : 'Añadir a favoritos'], ['dup', 'Duplicar'], ['pdf', 'Exportar en PDF'], ['send', 'Enviar a otro dispositivo'], ['del', 'Eliminar']]); if (!m) return;
+  const m = await menu(t, [['fold', 'Cambiar de asignatura o apartado'], ['star', star ? 'Quitar de favoritos' : 'Añadir a favoritos'], ['dup', 'Duplicar'], ['pdf', 'Exportar en PDF'], ['send', 'Enviar a otro dispositivo'], ['del', 'Eliminar']]); if (!m) return;
   if (m === 'send' && !await sendBooks(L)) return;
-  if (m === 'fold') { const r = await sheet({ title: `Mover ${t}`, body: [folderPick(here)], ok: 'Mover' }); if (!r) return; await db.write(L.map(b => ['put', 'notebooks', { ...b, folderId: r.folderId, updated: now }])); toast(`${t} en ${subject(r.folderId).name}.`); }
+  if (m === 'fold') { const r = await sheet({ title: `Mover ${t}`, body: [folderPick(here)], ok: 'Mover' }); if (!r) return; await db.write(L.map(b => ['put', 'notebooks', { ...withPart(b, r.part), folderId: r.folderId, updated: now }])); toast(`${t} en ${subject(r.folderId).name}${r.part ? `, ${r.part}` : ''}.`); }
   if (m === 'star') await db.write(L.map(b => ['put', 'notebooks', { ...b, star: !star }]));
   if (m === 'dup') { if (n > 1) hey('Duplicando…', 'load', 0); for (const b of L) await dupBook(b); toast(n > 1 ? `${t} duplicados.` : 'Cuaderno duplicado.'); }
   if (m === 'pdf') {
@@ -557,10 +587,11 @@ async function doubtSheet(f) {
 }
 async function folderMenu(f) {
   const qs = doubts.filter(d => books.some(b => b.id === d.nb && b.folderId === f.id)).length;
-  const m = await menu(f.name, [...(qs ? [['qs', `Ver tus dudas (${qs})`]] : []), ['edit', 'Cambiar nombre, color o dibujo'], ['arch', f.arch ? 'Sacar del archivo' : 'Archivar'], ...(books.some(b => b.folderId === f.id) ? [['send', 'Enviar a otro dispositivo'], ['many', 'Seleccionar cuadernos']] : []), ['del', 'Eliminar asignatura']]);
+  const m = await menu(f.name, [...(qs ? [['qs', `Ver tus dudas (${qs})`]] : []), ['edit', 'Cambiar nombre, color o dibujo'], ['parts', partsOf(f).length ? 'Cambiar apartados' : 'Dividir en apartados'], ['arch', f.arch ? 'Sacar del archivo' : 'Archivar'], ...(books.some(b => b.folderId === f.id) ? [['send', 'Enviar a otro dispositivo'], ['many', 'Seleccionar cuadernos']] : []), ['del', 'Eliminar asignatura']]);
   if (m === 'send') return sendBooks(books.filter(b => b.folderId === f.id), f.name);
   if (m === 'many') { here = f.id; setPref('folder', here); $('search').value = ''; return choose(); }
   if (m === 'qs' && await doubtSheet(f)) return;
+  if (m === 'parts') await partSheet(f);
   if (m === 'arch') { await db.put('folders', { ...f, arch: f.arch ? 0 : 1 }); if (!f.arch && here === f.id) here = null; hey(f.arch ? `${f.name} vuelve a estar a la vista.` : `${f.name} está archivada. La tienes abajo a la izquierda, en «Archivadas».`, f.arch ? 'unarch' : 'arch', 6000); }
   if (m === 'edit') {
     const r = await sheet({ title: 'Asignatura', body: [field('Nombre', 'name', f.name), colors(f.color), artPick(f.art)], ok: 'Guardar' });
@@ -589,14 +620,14 @@ $('new-nb').onclick = safe(async () => {
   if (!r) return;
   const inf = r.turn === 'inf', tp = !inf && tpls.find(t => 'tpl:' + t.id === r.paper); if (tp) r.paper = tp.paper; else if (!inf) setPref('paper', r.paper); setPref('tint', r.tint);
   const now = Date.now(), id = db.uid(), p = { ...blank(id, r.paper, ...(r.turn === 'h' ? [...D.A4].reverse() : D.A4)), ...(r.tint ? { tint: r.tint } : {}), ...(inf ? { inf: 1 } : {}), ...(tp ? fromTpl(tp) : {}) };
-  await db.write([['put', 'notebooks', { ...(inf ? { board: 1 } : {}), id, folderId: r.folderId, name: r.name.trim() || 'Cuaderno', color: r.color, ...firstCover(), paper: r.paper, pageIds: [p.id], created: now, updated: now }], ['put', 'pages', p]]);
+  await db.write([['put', 'notebooks', { ...(inf ? { board: 1 } : {}), id, folderId: r.folderId, ...(r.part ? { part: r.part } : {}), name: r.name.trim() || 'Cuaderno', color: r.color, ...firstCover(), paper: r.paper, pageIds: [p.id], created: now, updated: now }], ['put', 'pages', p]]);
   await openBook(id); const line = cfg.winks && G.named(r.name); if (line) toast(line, 4000, false);
 });
 // La portada con la que nace un cuaderno, según Ajustes.
 const firstCover = () => { const one = l => l[Math.floor(Math.random() * l.length)][0]; return cfg.newCover === 'film' ? { cover: { film: one(FILMS) } } : cfg.newCover === 'art' ? { cover: { art: one(PINS) } } : {}; };
 const blank = (nb, paper, w = D.A4[0], h = D.A4[1]) => ({ id: db.uid(), nb, w, h, paper, items: [] });
 async function bookMenu(b) {
-  const m = await menu(b.name, [['edit', 'Cambiar nombre, asignatura o color'], ['cover', 'Personalizar portada'], ['star', b.star ? 'Quitar de favoritos' : 'Añadir a favoritos'], ['dup', 'Duplicar'], ['pdf', 'Exportar'], ['send', 'Enviar a otro dispositivo'], ['old', 'Versiones anteriores'], ['many', 'Seleccionar varios'], ['del', 'Eliminar cuaderno']]);
+  const m = await menu(b.name, [['edit', `Cambiar nombre, ${partsOf(subject(b.folderId)).length ? 'apartado' : 'asignatura'} o color`], ['cover', 'Personalizar portada'], ['star', b.star ? 'Quitar de favoritos' : 'Añadir a favoritos'], ['dup', 'Duplicar'], ['pdf', 'Exportar'], ['send', 'Enviar a otro dispositivo'], ['old', 'Versiones anteriores'], ['many', 'Seleccionar varios'], ['del', 'Eliminar cuaderno']]);
   if (m === 'send') return sendBooks([b]);
   if (m === 'pdf') return exportSheet(b);
   if (m === 'cover') await coverSheet(b);
@@ -605,8 +636,8 @@ async function bookMenu(b) {
   if (m === 'dup') await dupBook(b);
   if (m === 'many') return choose(b.id);
   if (m === 'edit') {
-    const r = await sheet({ title: 'Cuaderno', body: [field('Nombre', 'name', b.name), folderPick(b.folderId), colors(b.color)], ok: 'Guardar' });
-    if (r) await db.put('notebooks', { ...b, name: r.name.trim() || b.name, folderId: r.folderId, color: r.color, updated: Date.now() });
+    const r = await sheet({ title: 'Cuaderno', body: [field('Nombre', 'name', b.name), folderPick(b.folderId, b.part), colors(b.color)], ok: 'Guardar' });
+    if (r) await db.put('notebooks', { ...withPart(b, r.part), name: r.name.trim() || b.name, folderId: r.folderId, color: r.color, updated: Date.now() });
   } else if (m === 'del' && await sheet({ title: `¿Eliminar ${b.name}?`, art: true, wink: 'bin', text: 'Irá a la papelera. Podrás recuperarlo durante 30 días.', ok: 'Eliminar', danger: true })) await db.write(bin([b]));
   await home(); if (openOld) { const id = openOld; openOld = null; await openBook(id); }
 }
@@ -621,7 +652,7 @@ async function useOld(b, id, how) {
   const v = await db.version(id), now = Date.now(); if (!v) return;
   if (how === 'copy') {
     const nid = db.uid(), ps = v.pages.map(p => ({ ...p, id: db.uid(), nb: nid }));
-    await db.write([['put', 'notebooks', { ...v.nb, folderId: b.folderId, id: nid, name: `${b.name} (versión anterior)`, star: false, audio: [], pageIds: ps.map(p => p.id), created: now, updated: now }], ...ps.map(p => ['put', 'pages', p])]);
+    await db.write([['put', 'notebooks', { ...withPart(v.nb, b.part), folderId: b.folderId, id: nid, name: `${b.name} (versión anterior)`, star: false, audio: [], pageIds: ps.map(p => p.id), created: now, updated: now }], ...ps.map(p => ['put', 'pages', p])]);
     return openOld = nid;
   }
   // Antes de volver atrás se guarda lo de ahora, para poder arrepentirse; las páginas que sobran van a la papelera.
@@ -670,13 +701,13 @@ $('f-pdf').onchange = safe(() => { const files = take($('f-pdf')); return addPdf
 // Cada PDF pasa a ser un cuaderno. Si es uno solo, se abre. Sin ninguna asignatura todavía, se crea «PDF».
 async function addPdfs(files) {
   if (!files.length) return;
-  let to = subject(here) ? here : '';
-  if (!to && folders.length) { const r = await sheet({ title: '¿En qué asignatura lo guardo?', body: [folderPick()], ok: 'Añadir' }); if (!r) return; to = r.folderId; }
+  let to = subject(here) ? here : '', part = '';
+  if (to ? partsOf(subject(to)).length : folders.length) { const r = await sheet({ title: to ? '¿En qué apartado lo guardo?' : '¿En qué asignatura lo guardo?', body: [folderPick(to)], ok: 'Añadir' }); if (!r) return; to = r.folderId; part = r.part; }
   const errs = [], done = [];
   for (const f of files) {
     hey(`Añadiendo ${f.name}…`, 'load', 0);
     try {
-      const own = to ? subject(to) : { id: db.uid(), name: 'PDF', color: COVERS[0], created: Date.now() }, n = await F.importPdf(f, own.id, own.color); done.push(n);
+      const own = to ? subject(to) : { id: db.uid(), name: 'PDF', color: COVERS[0], created: Date.now() }, n = await F.importPdf(f, own.id, own.color, part); done.push(n);
       if (!to) { await db.put('folders', own); folders.push(own); to = own.id; }
     } catch (e) { console.error(e); errs.push(`${f.name}: ${e.message}`); }
   }
@@ -841,7 +872,7 @@ async function bookPick(title, skip) {
   const [fs, bs] = await Promise.all([db.all('folders'), db.all('notebooks')]), hid = new Set(fs.filter(f => f.arch).map(f => f.id)), list = bs.filter(b => !b.trash && !hid.has(b.folderId) && !skip.includes(b.id)).sort((a, b) => b.updated - a.updated);
   if (!list.length) { toast('No tienes ningún otro cuaderno.'); return null; }
   const name = new Map(fs.map(f => [f.id, f.name]));
-  return menu(title, list.map(b => [b.id, `${b.name} · ${name.get(b.folderId) || ''}`]), '', 'book');
+  return menu(title, list.map(b => [b.id, `${b.name} · ${name.get(b.folderId) || ''}${b.part ? `, ${b.part}` : ''}`]), '', 'book');
 }
 // Cambia el espacio de la página sin perder el sitio por el que ibas. Si estaba ajustada al ancho, se vuelve a ajustar.
 function reflow(change) {

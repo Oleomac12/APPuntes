@@ -54,7 +54,7 @@ export async function pdfSheet(file) {
   await db.put('blobs', { id: blob, type: 'application/pdf', data });
   return { w: v.width, h: v.height, paper: 'liso', pdf: { blob, n: 1 } };
 }
-export async function importPdf(file, folderId, color) {
+export async function importPdf(file, folderId, color, part) {
   const data = await file.arrayBuffer();
   let doc;
   try { doc = await openPdf(data); }
@@ -66,7 +66,7 @@ export async function importPdf(file, folderId, color) {
     ops.push(['put', 'pages', { id: pid, nb: id, w: v.width, h: v.height, paper: 'liso', pdf: { blob, n }, items: [] }]);
   }
   doc.destroy();
-  const nb = { id, folderId, name: file.name.replace(/\.pdf$/i, '') || 'PDF', color, paper: 'liso', isPdf: true, pageIds, created: now, updated: now };
+  const nb = { id, folderId, ...(part ? { part } : {}), name: file.name.replace(/\.pdf$/i, '') || 'PDF', color, paper: 'liso', isPdf: true, pageIds, created: now, updated: now };
   ops.push(['put', 'notebooks', nb]);
   await db.write(ops);
   return nb;
