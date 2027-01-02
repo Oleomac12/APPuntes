@@ -19,16 +19,16 @@ export function straight(a, b) {
   const [dx, dy] = sub(b, a), t = Math.tan(3 * RAD);
   return Math.abs(dy) < Math.abs(dx) * t ? [b[0], a[1]] : Math.abs(dx) < Math.abs(dy) * t ? [a[0], b[1]] : b;
 }
-// Una línea: un trazo abierto que avanza sin hacer nada raro. Una línea larga a mano se curva y serpentea bastante, así que se admite mucho;
-// lo que se descarta es lo que vuelve atrás, da vueltas o hace esquina. Va de donde se empezó a donde está el lápiz.
+// Una línea: cualquier trazo abierto que vaya de un sitio a otro sin hacer nada raro, aunque haga un arco de casi media vuelta.
+// Solo se descarta lo que se cierra, vuelve atrás, da vueltas o hace esquina. Va de donde se empezó a donde está el lápiz.
 function asLine(P, min) {
-  const c = [0, 1].map(i => avg(P.map(p => p[i]))), Q = P.map(p => sub(p, c)), g = Math.atan2(2 * avg(Q.map(q => q[0] * q[1])), avg(Q.map(q => q[0] ** 2 - q[1] ** 2))) / 2, u = [Math.cos(g), Math.sin(g)], v = [-u[1], u[0]];
-  const T = Q.map(q => dot(q, u)), D = Q.map(q => dot(q, v)), l = Math.max(...T) - Math.min(...T), far = Math.max(...D) - Math.min(...D);
-  if (l < min * .75 || far > Math.max(l * .3, min * .25) || Math.abs(T.at(-1) - T[0]) < l * .55) return null;
-  let back = 0, fine = 0; for (let i = 1; i < P.length; i++) { back += Math.max(0, (T[i - 1] - T[i]) * Math.sign(T.at(-1) - T[0])); fine += len(sub(P[i], P[i - 1])); }
-  if (back > l * .12 + min * .6 || fine > l * 1.55 + min * .7) return null; // letra seguida
-  let at = P[0], L = 0; for (const p of P) { const d = len(sub(p, at)); if (d > l * .06) { L += d; at = p; } } // a pasos grandes, para no sumar el temblor
-  return L > l * 1.4 + min * .6 ? null : { f: 'l', C: [P[0], straight(P[0], P.at(-1))] };
+  const e = sub(P.at(-1), P[0]), l = len(e); if (l < min * .7) return null;
+  const u = [e[0] / l, e[1] / l], v = [-u[1], u[0]], T = P.map(p => dot(sub(p, P[0]), u)), D = P.map(p => dot(sub(p, P[0]), v)), wide = l => Math.max(...l) - Math.min(...l);
+  if (wide(D) > l * .62 + min * .2 || wide(T) > l * 1.3 + min * .4) return null;
+  let back = 0, fine = 0; for (let i = 1; i < P.length; i++) { back += Math.max(0, T[i - 1] - T[i]); fine += len(sub(P[i], P[i - 1])); }
+  if (back > l * .3 + min * .7 || fine > l * 1.95 + min * .8) return null; // letra seguida, zigzag
+  const w = 12; for (let i = 24; i < P.length - 24; i++) { const a = sub(P[i], P[i - w]), b = sub(P[i + w], P[i]); if (dot(a, b) < .4 * len(a) * len(b) && Math.min(len(sub(P[i], P[0])), len(sub(P.at(-1), P[i]))) > min * .75) return null; } // esquina, no un gancho al parar
+  return { f: 'l', C: [P[0], straight(P[0], P.at(-1))] };
 }
 // raw = [x, y, presión, …]; min = tamaño más pequeño que cuenta. Devuelve { f, C } o null si no se parece a nada.
 export function recognise(raw, min) {

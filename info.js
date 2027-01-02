@@ -73,6 +73,7 @@ export const GUIDE = [
 ];
 // [número, fecha, novedades, título del capítulo, nombre que se ve]. Hasta la 22 fueron versiones de prueba.
 export const VERSIONS = [
+  [31, '2 de enero de 2027', ['La línea recta sale aunque el trazo haga un arco enorme'], 'Recta final', '1.5.1'],
   [30, '2 de enero de 2027', ['La línea recta sale también con trazos largos, curvados o poco precisos', 'Ocho paletas de colores y las que tú crees', 'Elegir si en la barra salen los colores recientes o una paleta fija'], 'Cincuenta sombras de boli', '1.5'],
   [29, '2 de enero de 2027', ['Un grosor más, entre el segundo y el tercero', 'Suavizado al 20 %, y el del 100 % mucho más suave', 'Suavizado con barra deslizante, si lo activas en Ajustes'], 'Más suave que un guante de seda', '1.4'],
   [28, '2 de enero de 2027', ['La línea recta sale aunque el trazo sea corto, se curve un poco o rebote al frenar'], 'Atrapa una línea', '1.3.2'],
