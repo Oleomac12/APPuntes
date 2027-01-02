@@ -7,7 +7,7 @@ import { GUIDE, VERSIONS } from './info.js';
 import { FILMS, filmOf, filmUrl, filmSrc, sceneSrc } from './carteles.js';
 import { PINS, TOPICS, pinOf, pinSrc, mosaic } from './dibujos.js';
 import * as G from './guinos.js';
-import { marksPanel, soFar } from './notas.js';
+import { marksPanel, soFar, lineOf } from './notas.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -242,6 +242,7 @@ function drawHome() {
     $('folder-name').textContent = many.size ? `${many.size} ${many.size > 1 ? 'elegidos' : 'elegido'}` : 'Toca los cuadernos'; $('many-do').disabled = !many.size;
     put($('many-all'), all ? 'x' : 'check', all ? 'Ninguno' : 'Todos'); $('many-all').onclick = () => { for (const b of show) all ? many.delete(b.id) : many.add(b.id); drawHome(); };
   }
+  const line = cfg.marks && f && !q && !many ? lineOf(f) : ''; $('mark-line').hidden = !line; if (line) { put($('mark-line'), 'calc', line); $('mark-line').onclick = safe(async () => { await marksSheet(f); await home(); }); }
   const go = now.find(b => b.id === pref('last', null)) || [...now].sort((a, b) => b.updated - a.updated)[0];
   $('resume').hidden = !go || !!many; if (go) { $('resume').replaceChildren(ico('next'), el('span', {}, 'Continuar con ', el('b', { textContent: go.name }))); $('resume').onclick = once(() => openBook(go.id)); }
   $('books').replaceChildren(...show.map(b => {
@@ -341,7 +342,7 @@ async function prefs(tab = 'ajustes') {
         [list('Tamaño de las portadas', '', [['s', 'Pequeñas'], ['', 'Medianas'], ['l', 'Grandes']], cfg.tiles, v => { setCfg('tiles', v); drawHome(); }), 'cuadernos'],
         [list('Portada de los cuadernos nuevos', '', [['', 'De color'], ['art', 'Con un dibujo al azar'], ['film', 'Ilustrada al azar']], cfg.newCover, v => setCfg('newCover', v)), 'dibujos']]],
       ['Funciones', [
-        [sw('Calculadora de notas', 'En los tres puntos de cada asignatura. Si la apagas, las notas que hayas puesto se conservan.', cfg.marks, v => setCfg('marks', v)), 'nota media examen entrega practica porcentaje aprobar desactivar activar ocultar quitar']]],
+        [sw('Calculadora de notas', 'En los tres puntos de cada asignatura. Si la apagas, las notas que hayas puesto se conservan.', cfg.marks, v => { setCfg('marks', v); drawHome(); }), 'nota media examen entrega practica porcentaje aprobar desactivar activar ocultar quitar']]],
       ['Batería', [
         [sw('Ahorro de batería', 'Interfaz en negro, sin animaciones, menos nitidez en pantalla y la pantalla se apaga sola. Lo que guardas y exportas sale igual.', cfg.eco, v => { setCfg('eco', v); refresh(); prefs(); }), 'bateria energia consumo optimizar rendimiento']]],
       ['Escribir', [
