@@ -18,7 +18,7 @@ const ICON = { edit: 'pen', cover: 'color', star: 'star', dup: 'dup', copy: 'cop
   copies: 'clock', fold: 'folder', many: 'check', fit: 'fit', paper: 'p-rayado', clear: 'er', all: 'grid', page: 'page', fingers: 'hand', add: 'plus', new: 'plus', move: 'move', png: 'img', tpl: 'tpl', back: 'undo', ok: 'check', in: 'lasso', out: 'paste', pin: 'pin', prefs: 'gear', send: 'send', get: 'save', nb: 'plus', addpdf: 'pdf', sub: 'folder', shelf: 'box', trash: 'trash' };
 const OKS = { Eliminar: 'trash', 'Eliminar todo': 'trash', Vaciar: 'trash', Crear: 'plus', 'Añadir': 'plus', 'Añadir hoja': 'plus', 'Guardar o compartir': 'share', 'Guardar archivo': 'save', Recuperar: 'undo', Restablecer: 'undo', Seguir: 'next', Mover: 'move', Enviar: 'send' };
 const CHIP = { 'icon:': 'x', 'pat:': 'p-liso', 'pat:rayas': 'p-rayado', 'pat:diagonal': 'p-diagonal', 'pat:puntos': 'p-puntos', 'pat:cuadros': 'p-cuadricula', 'pat:ondas': 'p-ondas', 'pat:degradado': 'p-degradado', 'label:claro': 'tag', 'label:oscuro': 'tag-o', 'label:texto': 'text', 'band:si': 'book', 'band:no': 'vert',
-  'turn:v': 'vert', 'turn:h': 'land', 'turn:inf': 'inf', 'as:pdf': 'pdf', 'as:img': 'img', 'which:all': 'grid', 'which:now': 'page', 'which:star': 'star', 'which:some': 'check', 'to:one': 'page', 'to:all': 'book', 'look:limpia': 'page', 'look:foto': 'img',
+  'turn:v': 'vert', 'turn:h': 'land', 'turn:inf': 'inf', 'as:pdf': 'pdf', 'as:img': 'img', 'back:liso': 'p-liso', 'back:app': 'p-puntos', 'which:all': 'grid', 'which:now': 'page', 'which:star': 'star', 'which:some': 'check', 'to:one': 'page', 'to:all': 'book', 'look:limpia': 'page', 'look:foto': 'img',
   ...Object.fromEntries(D.PAPERS.map(([k]) => ['paper:' + k, 'p-' + k])) };
 const COVERS = ['#3f63e0', '#e5484d', '#f2a516', '#1f9d8b', '#8a4fd0', '#e0569b', '#3a3f55'];
 const PASTELS = ['#f7a8b8', '#f9b9a4', '#fbcf9d', '#fbe59a', '#dcec9f', '#b5e3a8', '#a3e0c4', '#9fdfe0', '#a5d4f5', '#aebff5', '#c6b3f2', '#e3b0ea',
@@ -522,8 +522,9 @@ $('many-do').onclick = safe(async () => {
   if (m === 'star') await db.write(L.map(b => ['put', 'notebooks', { ...b, star: !star }]));
   if (m === 'dup') { if (n > 1) hey('Duplicando…', 'load', 0); for (const b of L) await dupBook(b); toast(n > 1 ? `${t} duplicados.` : 'Cuaderno duplicado.'); }
   if (m === 'pdf') {
-    const files = [], used = new Set();
-    for (const b of L) { let name = fileName(b.name); for (let k = 2; used.has(name.toLowerCase()); k++) name = `${fileName(b.name)} (${k})`; used.add(name.toLowerCase()); files.push(...await render(b, pagesOut(b, await db.pagesOf(b.id)), 'pdf', name)); }
+    const files = [], used = new Set(), ps = new Map(); for (const b of L) ps.set(b.id, await db.pagesOf(b.id));
+    const r = await askBack(`Exportar ${t}`, [...ps.values()].flat()); if (!r) return;
+    for (const b of L) { let name = fileName(b.name); for (let k = 2; used.has(name.toLowerCase()); k++) name = `${fileName(b.name)} (${k})`; used.add(name.toLowerCase()); files.push(...await render(b, pagesOut(b, ps.get(b.id)), 'pdf', r.back, name)); }
     if (!await handOver(files, 'pdf')) return; // si no se guarda, siguen elegidos
   }
   if (m === 'del') {
@@ -632,25 +633,28 @@ async function useOld(b, id, how) {
 let openOld = null;
 // Exportar: todas las páginas, la que se está viendo, las marcadas o las que se elijan; en PDF o como imágenes.
 const FORMATS = [['pdf', 'PDF'], ['img', 'Imagen']];
+// El fondo solo se pregunta si alguna página tiene papel o color. `askBack` es para lo que no pregunta nada más.
+const backPick = ps => ps.some(D.hasPaper) ? [choice('Fondo', 'back', [['liso', 'Liso'], ['app', 'Como en la app']], 'liso')] : [];
+async function askBack(title, ps) { const body = backPick(ps); return body.length ? sheet({ title, body, ok: 'Seguir' }) : {}; }
 // Las páginas que salen: todas menos la que se añadió sola y sigue vacía.
 const pagesOut = (b, ps, now) => { const by = new Map(ps.map(p => [p.id, p])); return b.pageIds.filter(i => by.has(i) && (i === now || !by.get(i).auto || by.get(i).items.length)); };
 async function exportSheet(b, now) {
   const ps = await db.pagesOf(b.id), by = new Map(ps.map(p => [p.id, p])), all = pagesOut(b, ps, now), star = all.filter(i => by.get(i).star);
   const opts = [['all', `Todas (${all.length})`], ...(now ? [['now', `Solo la ${all.indexOf(now) + 1}`]] : []), ...(star.length ? [['star', `Las marcadas (${star.length})`]] : []), ['some', 'Elegir páginas']];
-  const r = await sheet({ title: 'Exportar', body: [choice('Formato', 'as', FORMATS, 'pdf'), ...(all.length > 1 ? [choice('Páginas', 'which', opts, 'all')] : [])], ok: 'Seguir' });
+  const r = await sheet({ title: 'Exportar', body: [choice('Formato', 'as', FORMATS, 'pdf'), ...(all.length > 1 ? [choice('Páginas', 'which', opts, 'all')] : []), ...backPick(all.map(i => by.get(i)))], ok: 'Seguir' });
   if (!r) return;
-  if (r.which === 'some') { if (nb?.id !== b.id) await openBook(b.id); picked = new Set(); pickAs = r.as; return overview(); }
-  await doExport(b, r.which === 'now' ? [now] : r.which === 'star' ? star : all, r.as);
+  if (r.which === 'some') { if (nb?.id !== b.id) await openBook(b.id); picked = new Set(); pickAs = r.as; pickBack = r.back; return overview(); }
+  await doExport(b, r.which === 'now' ? [now] : r.which === 'star' ? star : all, r.as, r.back);
 }
-const doExport = async (b, ids, as) => handOver(await render(b, ids, as), as);
-async function render(b, ids, as, name = fileName(b.name)) {
+const doExport = async (b, ids, as, back) => handOver(await render(b, ids, as, back), as);
+async function render(b, ids, as, back, name = fileName(b.name)) {
   const files = [], line = W('load');
   if (as === 'pdf') {
     toast('Preparando el PDF…', 0, false, line);
-    files.push(new File([await F.exportPdf({ ...b, pageIds: ids }, (i, n) => toast(`Preparando el PDF: página ${i} de ${n}`, 0, false, line), p => cfg.num ? numberOf(p, b.pageIds.indexOf(p.id)) : '', cfg.num)], name + '.pdf', { type: 'application/pdf' }));
+    files.push(new File([await F.exportPdf({ ...b, pageIds: ids }, (i, n) => toast(`Preparando el PDF: página ${i} de ${n}`, 0, false, line), p => cfg.num ? numberOf(p, b.pageIds.indexOf(p.id)) : '', cfg.num, back === 'app')], name + '.pdf', { type: 'application/pdf' }));
   } else for (const [n, id] of ids.entries()) {
     toast(ids.length > 1 ? `Preparando la imagen ${n + 1} de ${ids.length}` : 'Preparando la imagen…', 0, false, line);
-    const p = await db.get('pages', id); if (p) files.push(new File([await pageImage(p, numberOf(p, b.pageIds.indexOf(id)))], b.board ? name + '.png' : `${name} - página ${b.pageIds.indexOf(id) + 1}.png`, { type: 'image/png' }));
+    const p = await db.get('pages', id); if (p) files.push(new File([await pageImage(p, numberOf(p, b.pageIds.indexOf(id)), back === 'app')], b.board ? name + '.png' : `${name} - página ${b.pageIds.indexOf(id) + 1}.png`, { type: 'image/png' }));
   }
   return files;
 }
@@ -1980,17 +1984,18 @@ async function delPages(L) {
 }
 const delPage = v => delPages([v]);
 const asTemplate = p => addTemplate({ w: p.w, h: p.h, paper: p.paper, tint: p.tint || '', ...(p.pdf ? { pdf: p.pdf } : {}), under: D.printed(p) }, nb.name);
-async function pageImage(page, n) {
+async function pageImage(page, n, paper) {
   const p = page.inf ? D.crop(page) : page, k = p.inf ? Math.min(3, 8000 / Math.max(p.w, p.h), Math.sqrt(16e6 / (p.w * p.h))) : Math.min(3, 4000 / Math.max(p.w, p.h)), cv = el('canvas', { width: Math.round(p.w * k), height: Math.round(p.h * k) }), c = cv.getContext('2d');
   c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
   if (p.pdf) await F.renderPdfPage(p.pdf, cv, k);
+  else if (paper) { if (p.at) while (p.at.u * k < 9) p.at.u *= 2; c.setTransform(k, 0, 0, k, 0, 0); D.drawPaper(c, p, !p.inf && cfg.num); }
   const L = D.printed(p), pics = await D.loadImages(L); c.setTransform(k, 0, 0, k, 0, 0); D.drawItems(c, L, pics); if (cfg.num && n) D.drawNumber(c, p, n, cfg.num);
   const blob = await new Promise(r => cv.toBlob(r, 'image/png')); cv.width = 0;
   if (!blob) throw new Error('No se ha podido preparar esa imagen.');
   return blob;
 }
 // Todas las páginas en pequeño: ir, marcar, mover, duplicar y eliminar.
-let starred = false, thumbs = null, picked = null, pickAs = ''; // picked: páginas elegidas; pickAs: 'pdf' o 'img' si se eligen solo para exportar
+let starred = false, thumbs = null, picked = null, pickAs = '', pickBack = ''; // picked: páginas elegidas; pickAs: 'pdf' o 'img' si se eligen solo para exportar
 async function overview() {
   endEdit(); unselect(); thumbs?.disconnect();
   const d = $('over'), now = views.indexOf(here_()), list = views.map((v, i) => [v, i]).filter(([v]) => picked || !starred || v.page.star), todo = []; let working = false;
@@ -2006,7 +2011,7 @@ async function overview() {
       if (m === 'add') addPage(i + 1);
       if (m === 'dup') addPage(i + 1, { ...v.page, id: db.uid(), star: 0 });
       if (m === 'move') { const r = await sheet({ title: `Mover la página ${i + 1}`, body: [el('label', {}, `Nueva posición, de 1 a ${views.length}`, el('input', { name: 'n', type: 'number', min: 1, max: views.length, value: i + 1, inputMode: 'numeric', required: true }))], ok: 'Mover' }); if (r) movePage(i, r.n - 1); }
-      if (m === 'png') { await flush(); return doExport(nb, [v.page.id], 'img'); }
+      if (m === 'png') { await flush(); const r = await askBack('Exportar como imagen', [v.page]); return r && doExport(nb, [v.page.id], 'img', r.back); }
       if (m === 'del') await delPage(v);
       if (m === 'tpl') await asTemplate(v.page);
       if (m) await overview();
@@ -2031,7 +2036,7 @@ function pickTile(v, i, go) {
 }
 function pickBar(list) {
   const title = el('h2'), every = el('button', { onclick: () => { picked = new Set(picked.size < list.length ? list.map(v => v.page.id) : []); overview(); } });
-  const ok = !pickAs ? el('button', { className: 'main', onclick: safe(pagesMenu) }, ...lab('more', 'Opciones')) : el('button', { className: 'main', onclick: safe(async () => { const ids = nb.pageIds.filter(i => picked.has(i)); $('over').close(); await flush(); await doExport(nb, ids, pickAs); }) }, ...lab('share', 'Exportar'));
+  const ok = !pickAs ? el('button', { className: 'main', onclick: safe(pagesMenu) }, ...lab('more', 'Opciones')) : el('button', { className: 'main', onclick: safe(async () => { const ids = nb.pageIds.filter(i => picked.has(i)); $('over').close(); await flush(); await doExport(nb, ids, pickAs, pickBack); }) }, ...lab('share', 'Exportar'));
   const count = $('over').count = () => { title.textContent = picked.size ? `${picked.size} ${picked.size > 1 ? 'páginas elegidas' : 'página elegida'}` : 'Toca las páginas que quieras'; picked.size < list.length ? put(every, 'check', 'Todas') : put(every, 'x', 'Ninguna'); ok.disabled = !picked.size; };
   count(); return el('div', { className: 'bar' }, title, every, ok, el('button', { className: 'icon', textContent: '×', ariaLabel: pickAs ? 'Cerrar' : 'Dejar de seleccionar', onclick: () => { if (pickAs) return $('over').close(); picked = null; overview(); } }));
 }
@@ -2039,7 +2044,7 @@ function pickBar(list) {
 async function pagesMenu() {
   const L = views.filter(v => picked.has(v.page.id)), n = L.length, t = plural(n, 'página', 'páginas'), star = L.every(v => v.page.star), own = L.filter(v => v.page.tpl || !v.page.pdf && !v.page.under); if (!n) return;
   const m = await menu(t, [['pdf', 'Exportar'], ['star', star ? 'Quitar la marca' : 'Marcar'], ['dup', 'Duplicar'], ...(n < views.length ? [['move', 'Mover a otra posición']] : []), ...(own.length ? [['paper', 'Cambiar el papel']] : []), ['del', 'Eliminar']]); if (!m) return;
-  if (m === 'pdf') { const r = await sheet({ title: `Exportar ${t}`, body: [choice('Formato', 'as', FORMATS, 'pdf')], ok: 'Seguir' }); if (!r) return; const ids = L.map(v => v.page.id); $('over').close(); await flush(); return doExport(nb, ids, r.as); }
+  if (m === 'pdf') { const r = await sheet({ title: `Exportar ${t}`, body: [choice('Formato', 'as', FORMATS, 'pdf'), ...backPick(L.map(v => v.page))], ok: 'Seguir' }); if (!r) return; const ids = L.map(v => v.page.id); $('over').close(); await flush(); return doExport(nb, ids, r.as, r.back); }
   if (m === 'star') for (const v of L) { v.page = { ...v.page, star: star ? 0 : 1 }; save(v); }
   if (m === 'dup') { let i = views.indexOf(L.at(-1)) + 1; for (const v of L) addPage(i++, { ...v.page, id: db.uid(), star: 0 }); }
   if (m === 'move') {
