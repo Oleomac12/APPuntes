@@ -348,18 +348,23 @@ dialog textarea{width:100%;padding:10px 12px;font:inherit;color:inherit;border:1
 .tags{display:flex;flex-wrap:wrap;gap:8px;padding:2px 22px 16px}.tags button{display:flex;align-items:center;gap:8px}.tags [aria-pressed=true]{background:var(--accent);color:var(--on)}.phone .tags{padding:2px 14px 14px}
 .phone .sel>div>button:nth-child(n+3):nth-last-child(-n+3){font-size:0;gap:0}
 /* Calcular la nota de una asignatura (notas.js). */
-#sheet:has(.marks){width:min(520px,calc(100vw - 32px))}.marks{display:grid;gap:14px}
-.sum{display:grid;gap:2px;position:sticky;top:-22px;z-index:1;background:var(--panel);padding:10px 0;margin:-10px 0;color:var(--dim)}.sum b{font-size:21px;line-height:1.25;color:var(--text)}.sum[data-tone=good] b{color:var(--accent)}.sum[data-tone=bad] b{color:var(--warn)}
+#sheet:has(.marks){width:min(560px,calc(100vw - 32px))}.marks{display:grid;gap:14px}
+.sum{display:grid;gap:3px;position:sticky;top:-22px;z-index:2;background:var(--panel);padding:10px 0;margin:-10px 0;color:var(--dim)}.sum b{font-size:22px;line-height:1.25;color:var(--text)}.sum[data-tone=good] b{color:var(--accent)}.sum[data-tone=bad] b{color:var(--warn)}.sum span:empty{display:none}
+.gauge{position:relative;display:flex;gap:2px;height:10px;margin:10px 0 4px;background:var(--field);border-radius:5px;box-shadow:inset 0 0 0 1px var(--rim)}.gauge i{border-radius:5px;background:var(--accent)}.gauge i+i{background:var(--edge)}.gauge u{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--text);box-shadow:0 0 0 2px var(--panel)}
 .marks .goal{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}.marks .goal:not(:has(>:not([hidden]))){display:none}.marks .goal label{display:flex;align-items:center;gap:10px}.marks .goal [aria-pressed=true]{background:var(--accent);color:var(--on)}#sheet .goal select{width:72px}
-.scoreds{display:grid;gap:10px}.scored{background:var(--field);border-radius:14px;padding:8px;display:grid;gap:8px}[data-theme=claro] .scored,[data-theme=crema] .scored{background:var(--bg)}
-.scored .head,.scored .cells{display:flex;align-items:center;gap:6px}.scored .cells{flex-wrap:wrap}
-#sheet .scored .nm{flex:1;border-color:#0000;background:none;font-weight:600;font-size:17px;padding:0 6px}#sheet .scored .nm:focus{border-color:var(--edge)}
-.scored .pc{display:flex!important;align-items:center;gap:5px}#sheet :is(.pc,.cells,.extra) input{width:66px;padding:0 4px;text-align:center;background:var(--panel)}
+.scoreds{display:grid;gap:12px}.scored{background:var(--field);border-radius:16px;padding:10px 10px 12px;display:grid;gap:10px}[data-theme=claro] .scored,[data-theme=crema] .scored{background:var(--bg)}
+.scored .head{display:flex;align-items:center;gap:6px}.head>div{flex:1}.head small{display:block;padding-left:8px;margin-top:-6px;font-size:14px;color:var(--dim)}
+#sheet .scored .nm{border-color:#0000;background:none;font-weight:600;font-size:18px;padding:0 6px}#sheet .scored .nm:focus{border-color:var(--edge)}
+.scored .pc{display:flex!important;align-items:center;gap:5px}#sheet .marks .num{width:66px;padding:0 4px;text-align:center;background:var(--panel)}
 #sheet .marks input[aria-invalid=true]{border-color:var(--warn)!important;color:var(--warn)}
-.extra{display:flex;flex-wrap:wrap;gap:8px}.extra label{flex:1 0 100%;display:flex!important;align-items:center;justify-content:space-between;padding-left:6px}.extra button{flex:1 1 auto}
+.cells{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px 8px}.cell{position:relative;width:88px;display:grid;gap:2px}.cells>.icon{margin-top:30px;border-radius:11px;box-shadow:inset 0 0 0 1.5px var(--rim)}
+#sheet .cell .tag{height:28px;padding:0 2px;border-color:#0000;background:none;text-align:center;font-size:14px;color:var(--dim);text-overflow:ellipsis}#sheet .cell .tag:focus{border-color:var(--edge);color:var(--text)}#sheet .cell .num{width:100%;font-size:18px;font-weight:600}#sheet .cell .num::placeholder{font-size:15px;font-weight:400}
+.cell label{display:flex!important;align-items:center;gap:4px}.cell label small{font-size:13px;font-weight:400;color:var(--dim)}#sheet .cell label .num{flex:1;width:auto;height:34px;font-size:15px;font-weight:400;padding:0 2px;border-color:#0000}
+.cell .off{position:absolute;right:-7px;top:18px;width:30px;min-height:30px;padding:0;border-radius:50%;display:grid;place-items:center;box-shadow:0 0 0 2px var(--field)}.cell:has(.off) .tag{padding:0 20px!important}.cell .off::after{content:'';position:absolute;inset:-7px}.cell .off svg{width:16px;height:16px}
+.way{display:flex!important;align-items:center;justify-content:space-between;gap:12px;padding-left:6px}.way:has(select){flex-wrap:wrap}.way select{flex:0 1 auto;width:auto!important;max-width:100%;text-overflow:ellipsis}
+.extra{display:grid;gap:8px;border-top:1px solid var(--rim);padding-top:10px}.extra .opt{padding-left:6px;min-height:44px}.extra .opt b{font-size:16px}
 .ideas{display:flex;flex-wrap:wrap;gap:8px}.marks button:has(>.i){display:flex;align-items:center;justify-content:center;gap:8px;padding:0 13px}
-.scored .cells{align-items:flex-start}.twin{display:grid;gap:4px;width:66px}.twin label{display:flex!important;align-items:center;gap:4px}.twin small{font-size:12px;font-weight:400;color:var(--dim)}#sheet .twin label input{flex:1;width:auto;height:34px;font-size:14px;padding:0 2px;border-color:#0000}
-.hint{color:var(--dim);padding:0 6px}#sheet .guess::placeholder{color:var(--accent);font-style:italic;opacity:1}#sheet .guess{border-style:dashed}#sheet .extra .tick{width:24px;height:24px;accent-color:var(--accent);margin-right:20px}
+.hint{color:var(--dim);padding:0 6px;font-size:14px}#sheet .guess::placeholder{color:var(--accent)!important;font-style:italic;opacity:1}#sheet .guess{border-style:dashed}
 #mark-line{display:flex;align-items:center;gap:10px;min-height:44px;margin:-18px 0 18px;padding:6px 0;background:none;text-align:left;color:var(--dim)}.phone #mark-line{margin:-8px 0 10px}
 /* Notas de la carrera (carrera.js). */
 h1{font-size:27px;padding-left:4px}#top h1{padding-right:0}

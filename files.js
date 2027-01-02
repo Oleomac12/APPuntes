@@ -263,7 +263,7 @@ export async function readBackup(file) {
   let at = 12 + n;
   for (const b of m.blobs) { b.at = at; at += b.size; }
   if (at !== file.size) throw bad();
-  if (pass && m.v > 2) throw new Error('Ese archivo es de una versión más nueva de APPuntes. Actualiza la app y vuelve a probar.');
+  if (pass && m.v > 3) throw new Error('Ese archivo es de una versión más nueva de APPuntes. Actualiza la app y vuelve a probar.');
   return { m, file, pass };
 }
 // Nunca pisa apuntes: si un cuaderno ha cambiado respecto al de la copia, la versión de la copia entra aparte.
@@ -335,7 +335,7 @@ export async function makePass(nbs, whole) {
   const mine = new Map((await db.all('notebooks')).map(n => [n.id, n])), gone = [...all.values()].filter(s => s.id !== '*' && (!mine.has(s.id) || mine.get(s.id).trash)).map(s => { const t = mine.get(s.id)?.trash; return { s, at: (t && s.via === t ? s.asked : t) || s.at || 1 }; });
   save.push(...gone.map(({ s, at }) => ({ ...s, at })));
   await db.putSync([...save, { id: '*', f }]);
-  const blob = await pack(PASS, { v: 2, from: DEV, made: now, ...(events ? { events } : {}), books, pages, folders, f: Object.fromEntries(folders.map(x => [x.id, f[x.id]])), gone: gone.map(({ s, at }) => ({ id: s.id, name: mine.get(s.id)?.name || s.name, at })) }, ids);
+  const blob = await pack(PASS, { v: 3, from: DEV, made: now, ...(events ? { events } : {}), books, pages, folders, f: Object.fromEntries(folders.map(x => [x.id, f[x.id]])), gone: gone.map(({ s, at }) => ({ id: s.id, name: mine.get(s.id)?.name || s.name, at })) }, ids);
   return blob;
 }
 // Lo que hay que preguntar antes de recibir: cuadernos que están aquí en la papelera y cuadernos que se han eliminado en el otro lado.

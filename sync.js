@@ -61,11 +61,12 @@ function joinF(va, fa, vb, fb, bNewer) {
   return { v, f, got, kept };
 }
 // Las notas de una asignatura (folder.marks, ver notas.js) se reparten en trozos, para que una nota puesta en cada dispositivo no pise la del otro:
-// m:goal, m:order, m:<parte> = [nombre], y de cada parte w, min, d (no todas valen lo mismo), n:<casilla> = [nota] y v:<casilla> = [lo que vale].
+// m:goal, m:order, m:<parte> = [nombre], y de cada parte w, min, b (la casilla que puede contar sola), d (no todas valen lo mismo), n:<casilla> = [nota], v:<casilla> = [lo que vale] y t:<casilla> = [nombre].
+// Un trozo nuevo obliga a subir `v` en makePass: una app que no lo conozca lo perdería y lo daría por quitado.
 function spread({ marks, ...f }) {
   if (!marks) return f;
   f['m:goal'] = marks.goal; f['m:order'] = marks.parts.map(p => p.id);
-  for (const p of marks.parts) { const k = `m:${p.id}`; Object.assign(f, { [k]: [p.name], [k + ':w']: p.w, [k + ':min']: p.min, [k + ':d']: p.v ? 1 : undefined }); p.n.forEach((x, n) => { f[`${k}:n:${n}`] = [x]; if (p.v) f[`${k}:v:${n}`] = [p.v[n] ?? null]; }); }
+  for (const p of marks.parts) { const k = `m:${p.id}`; Object.assign(f, { [k]: [p.name], [k + ':w']: p.w, [k + ':min']: p.min, [k + ':b']: p.b, [k + ':d']: p.v ? 1 : undefined }); p.n.forEach((x, n) => { f[`${k}:n:${n}`] = [x]; if (p.v) f[`${k}:v:${n}`] = [p.v[n] ?? null]; if (p.t?.[n]) f[`${k}:t:${n}`] = [p.t[n]]; }); }
   return f;
 }
 function gather(v, at) {
@@ -74,7 +75,7 @@ function gather(v, at) {
   if (!order.length) return f;
   const parts = order.map(id => {
     const ks = Object.keys(m).filter(k => k.startsWith(id + ':n:')).map(k => +k.split(':')[2]).sort((a, b) => a - b), get = (t, k) => m[`${id}:${t}:${k}`]?.[0] ?? null;
-    return { id, name: m[id][0], w: m[id + ':w'] ?? null, n: ks.length ? ks.map(k => get('n', k)) : [null], ...(m[id + ':min'] ? { min: m[id + ':min'] } : {}), ...(m[id + ':d'] ? { v: ks.length ? ks.map(k => get('v', k)) : [null] } : {}) };
+    return { id, name: m[id][0], w: m[id + ':w'] ?? null, n: ks.length ? ks.map(k => get('n', k)) : [null], ...(m[id + ':min'] ? { min: m[id + ':min'] } : {}), ...(Number.isInteger(m[id + ':b']) ? { b: m[id + ':b'] } : {}), ...(ks.some(k => get('t', k)) ? { t: ks.map(k => get('t', k)) } : {}), ...(m[id + ':d'] ? { v: ks.length ? ks.map(k => get('v', k)) : [null] } : {}) };
   });
   return { ...f, marks: { goal: m.goal ?? 5, parts, at } };
 }

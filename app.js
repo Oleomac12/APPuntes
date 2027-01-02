@@ -674,7 +674,7 @@ async function doubtSheet(f) {
 async function marksSheet(f) {
   let busy = Promise.resolve();
   const save = marks => { busy = busy.then(async () => { const { marks: _, ...o } = await db.get('folders', f.id) || f; await db.put('folders', { ...o, ...(marks ? { marks: { ...marks, at: Date.now() } } : {}), noted: Date.now() }); }).catch(fail); };
-  await sheet({ title: `Nota de ${f.name}`, ok: null, cancel: 'Cerrar', body: [marksPanel(f.marks, { el, lab, ico, uid: db.uid }, save)] });
+  await sheet({ title: `Nota de ${f.name}`, ok: null, cancel: 'Cerrar', body: [marksPanel(f.marks, { el, lab, ico, uid: db.uid, swap }, save)] });
   await busy;
 }
 async function folderMenu(f) {
