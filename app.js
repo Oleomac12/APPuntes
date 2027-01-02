@@ -2,7 +2,7 @@ import * as db from './db.js';
 import * as D from './draw.js';
 import * as F from './files.js';
 import { corners, straighten } from './scan.js';
-import { recognise, points, grips, pull } from './formas.js';
+import { recognise, points, grips, pull, inside } from './formas.js';
 import { GUIDE, VERSIONS } from './info.js';
 import { FILMS, filmOf, filmUrl, filmSrc, sceneSrc } from './carteles.js';
 import { PINS, TOPICS, pinOf, pinSrc, mosaic } from './dibujos.js';
@@ -16,8 +16,8 @@ const ico = id => el('template', { innerHTML: `<svg class="i"><use href="#i-${id
 const lab = (id, ...text) => [ico(id), ...text], put = (b, id, text) => b.replaceChildren(...lab(id, text));
 // Por la clave de cada opción de `menu`, por el texto del botón de aceptar y por «grupo:valor» en las casillas de `choice`.
 const ICON = { edit: 'pen', cover: 'color', star: 'star', dup: 'dup', copy: 'copy', pdf: 'share', old: 'clock', del: 'trash', arch: 'box', qs: 'help', ask: 'help', draft: 'note', scan: 'scan', split: 'split', two: 'two', audio: 'play',
-  copies: 'clock', fold: 'folder', many: 'check', fit: 'fit', paper: 'p-rayado', clear: 'er', all: 'grid', page: 'page', fingers: 'hand', add: 'plus', new: 'plus', move: 'move', png: 'img', tpl: 'tpl', back: 'undo', ok: 'check', in: 'lasso', out: 'paste', pin: 'pin', prefs: 'gear', send: 'send', get: 'save', nb: 'plus', addpdf: 'pdf', sub: 'folder', shelf: 'box', trash: 'trash', marks: 'calc' };
-const OKS = { Eliminar: 'trash', 'Eliminar todo': 'trash', Vaciar: 'trash', Crear: 'plus', 'Añadir': 'plus', 'Añadir hoja': 'plus', 'Guardar o compartir': 'share', 'Guardar archivo': 'save', Recuperar: 'undo', Restablecer: 'undo', Seguir: 'next', Mover: 'move', Enviar: 'send' };
+  copies: 'clock', fold: 'folder', many: 'check', fit: 'fit', paper: 'p-rayado', clear: 'er', all: 'grid', page: 'page', fingers: 'hand', add: 'plus', new: 'plus', move: 'move', png: 'img', tpl: 'tpl', back: 'undo', ok: 'check', in: 'lasso', out: 'paste', pin: 'pin', prefs: 'gear', send: 'send', get: 'save', nb: 'plus', addpdf: 'pdf', sub: 'folder', parts: 'folder', shelf: 'box', trash: 'trash', tags: 'label', mix: 'join', join: 'join', cut: 'cut', marks: 'calc' };
+const OKS = { Juntar: 'join', Separar: 'cut', Eliminar: 'trash', 'Eliminar todo': 'trash', Vaciar: 'trash', Crear: 'plus', 'Añadir': 'plus', 'Añadir hoja': 'plus', 'Guardar o compartir': 'share', 'Guardar archivo': 'save', Recuperar: 'undo', Restablecer: 'undo', Seguir: 'next', Mover: 'move', Enviar: 'send' };
 const CHIP = { 'icon:': 'x', 'pat:': 'p-liso', 'pat:rayas': 'p-rayado', 'pat:diagonal': 'p-diagonal', 'pat:puntos': 'p-puntos', 'pat:cuadros': 'p-cuadricula', 'pat:ondas': 'p-ondas', 'pat:degradado': 'p-degradado', 'label:claro': 'tag', 'label:oscuro': 'tag-o', 'label:texto': 'text', 'band:si': 'book', 'band:no': 'vert',
   'turn:v': 'vert', 'turn:h': 'land', 'turn:inf': 'inf', 'as:pdf': 'pdf', 'as:img': 'img', 'back:liso': 'p-liso', 'back:app': 'p-puntos', 'which:all': 'grid', 'which:now': 'page', 'which:star': 'star', 'which:some': 'check', 'to:one': 'page', 'to:all': 'book', 'look:limpia': 'page', 'look:foto': 'img',
   ...Object.fromEntries(D.PAPERS.map(([k]) => ['paper:' + k, 'p-' + k])) };
@@ -145,10 +145,33 @@ const fold = (title, open, ...kids) => el('details', { open }, el('summary', { t
 // El dibujo de una asignatura, dentro de un formulario.
 const artPick = (v = '') => { const i = el('input', { type: 'hidden', name: 'art', value: v }); return fold('Dibujo', !!v, pinGallery(v, id => { i.value = id; }, 'Ninguno'), i); };
 const withArt = (o, art) => { const { art: _, ...r } = o; return art ? { ...r, art } : r; };
-const folderPick = v => {
+const folderPick = (v, part) => {
   const own = shelf.find(f => f.id === v), s = el('select', { name: 'folderId' }, ...[...folders, ...(own ? [own] : [])].map(f => el('option', { value: f.id, textContent: f.name })));
-  s.value = v || folders[0]?.id; return el('label', {}, 'Asignatura', s);
+  s.value = v || folders[0]?.id;
+  // El apartado solo sale si la asignatura elegida está dividida.
+  const ps = el('select', { name: 'part' }), pl = el('label', {}, 'Apartado', ps), fill = () => { const l = partsOf(subject(s.value)); pl.hidden = ps.disabled = !l.length; ps.replaceChildren(...['', ...l].map(n => el('option', { value: n, textContent: n || LOOSE }))); };
+  fill(); ps.value = partsOf(subject(s.value)).includes(part) ? part : ''; s.onchange = fill;
+  return el('div', { className: 'where' }, el('label', {}, 'Asignatura', s), pl);
 };
+// ---- Apartados de una asignatura ----
+// folder.parts: nombres, en orden. notebook.part: nombre del suyo. Van por nombre, y no por id, para que al juntar lo de
+// varios dispositivos un cuaderno nunca se quede en un apartado que no existe: el que use alguno sale siempre.
+const LOOSE = 'Sin apartado';
+const partsOf = f => f ? [...new Set([...f.parts || [], ...books.filter(b => b.folderId === f.id && b.part).map(b => b.part)])] : [];
+const withPart = ({ part: _, ...b }, part) => part ? { ...b, part } : b;
+// Crear, cambiar de nombre y quitar apartados, todo en la misma ventana. La primera vez propone teoría y problemas.
+async function partSheet(f) {
+  const had = partsOf(f), list = el('div', { className: 'parts' });
+  const row = (old, name) => { const r = el('div', {}, el('input', { value: name, required: true, maxLength: 40, autocomplete: 'off', ariaLabel: 'Nombre del apartado' }), el('button', { type: 'button', className: 'icon', ariaLabel: 'Quitar apartado', innerHTML: '<svg><use href="#i-x"/></svg>', onclick: () => r.remove() })); r.old = old; list.append(r); return r; };
+  if (had.length) for (const n of had) row(n, n); else for (const n of ['Teoría', 'Problemas']) row(null, n);
+  const r = await sheet({ title: `Apartados de ${f.name}`, text: had.length ? 'Si quitas un apartado, sus cuadernos siguen en la asignatura.' : '', body: [list, el('button', { type: 'button', onclick: () => row(null, '').firstChild.focus() }, ...lab('plus', 'Añadir apartado'))], ok: 'Guardar' });
+  if (!r) return;
+  const parts = [], to = new Map(); // dos con el mismo nombre se juntan en uno
+  for (const x of list.children) { const n = x.firstChild.value.trim(); if (!n) continue; const same = parts.find(p => p.toLocaleLowerCase('es') === n.toLocaleLowerCase('es')); if (!same) parts.push(n); if (x.old) to.set(x.old, same || n); }
+  const { parts: _, ...g } = f, mine = (await db.all('notebooks')).filter(b => b.folderId === f.id); // también los de la papelera
+  await db.write([['put', 'folders', parts.length ? { ...g, parts } : g], ...mine.filter(b => b.part && to.get(b.part) !== b.part).map(b => ['put', 'notebooks', withPart(b, to.get(b.part))])]);
+  if (!had.length && parts.length) { here = f.id; setPref('folder', here); if (mine.some(b => !b.trash)) toast('Para repartir los cuadernos que ya tienes: en los tres puntos de la asignatura, «Seleccionar cuadernos».', 7000); }
+}
 // `base`: icono de las opciones que son cosas de David (cuadernos, plantillas…), que no están en ICON.
 // Lo que borra va en rojizo.
 const menu = (title, items, k, base = 'page') => sheet({
@@ -180,7 +203,7 @@ const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
 
 // ---- Inicio: asignaturas y cuadernos ----
-let folders = [], shelf = [], books = [], texts = [], doubts = [], // shelf: asignaturas archivadas
+let folders = [], shelf = [], books = [], texts = [], doubts = [], tagged = [], // shelf: asignaturas archivadas
   here = pref('folder', null);
 const cmp = (a, b) => a.name.localeCompare(b.name, 'es', { numeric: true });
 const subject = id => [...folders, ...shelf].find(f => f.id === id), kept = b => shelf.some(f => f.id === b.folderId);
@@ -197,6 +220,8 @@ async function home() {
   // Textos escritos con el teclado, para encontrarlos con el buscador, y dudas.
   const no = new Map(ns.filter(n => live.has(n.id)).flatMap(b => b.pageIds.map((id, i) => [id, [b.id, i]]))), seen = ps.filter(p => !p.trash && no.has(p.id));
   texts = seen.flatMap(p => p.texts.map(text => ({ nb: no.get(p.id)[0], n: no.get(p.id)[1], text })));
+  tagged = seen.filter(p => p.tags.length).map(p => ({ nb: no.get(p.id)[0], n: no.get(p.id)[1], page: p.id, tags: p.tags }));
+  texts.push(...tagged.map(t => ({ ...t, text: t.tags.join(' ') }))); // el buscador también encuentra etiquetas
   doubts = seen.flatMap(p => p.qs.map(q => ({ nb: no.get(p.id)[0], n: no.get(p.id)[1], page: p.id, ...q }))).sort((a, b) => a.n - b.n);
   drawHome();
   G.review({ folders: fs.filter(f => !f.trash), books, pages: ps }); praise();
@@ -235,7 +260,7 @@ function drawHome() {
   $('new-nb').disabled = !folders.length;
   const found = new Map(); if (q) for (const t of texts) if (!found.has(t.nb) && t.text.toLocaleLowerCase('es').includes(q)) found.set(t.nb, t);
   const show = books.filter(b => q ? b.name.toLocaleLowerCase('es').includes(q) || found.has(b.id) : here ? b.folderId === here : !kept(b));
-  if (many) many = new Set(books.filter(b => many.has(b.id)).map(b => b.id)); $('home').classList.toggle('many', !!many);
+  if (many) many = new Set([...many].filter(id => books.some(b => b.id === id))); $('home').classList.toggle('many', !!many);
   $('folder-more').hidden = many || q || !f && !show.length && !READER; for (const id of ['add-pdf', 'new-nb']) $(id).hidden = !!many; for (const id of ['many-all', 'many-do', 'many-x']) $(id).hidden = !many;
   if (many) {
     const all = show.length && show.every(b => many.has(b.id));
@@ -245,13 +270,20 @@ function drawHome() {
   const line = cfg.marks && f && !q && !many ? lineOf(f) : ''; $('mark-line').hidden = !line; if (line) { put($('mark-line'), 'calc', line); $('mark-line').onclick = safe(async () => { await marksSheet(f); await home(); }); }
   const go = now.find(b => b.id === pref('last', null)) || [...now].sort((a, b) => b.updated - a.updated)[0];
   $('resume').hidden = !go || !!many; if (go) { $('resume').replaceChildren(ico('next'), el('span', {}, 'Continuar con ', el('b', { textContent: go.name }))); $('resume').onclick = once(() => openBook(go.id)); }
-  $('books').replaceChildren(...show.map(b => {
+  const tile = b => {
     const o = el('button', { className: 'open', onclick: once(() => openBook(b.id, found.get(b.id)?.n)) }, ...(b.star ? [el('i', { className: 'star', textContent: '★', ariaLabel: 'Favorito' })] : []), ...(b.isPdf ? [el('em', { textContent: 'PDF' })] : []));
     dress(o, b); if (many) { o.onclick = () => { many.has(b.id) ? many.delete(b.id) : many.add(b.id); drawHome(); }; o.setAttribute('aria-pressed', many.has(b.id)); }
     const n = b.pageIds.length;
     return el('div', { className: 'book' }, o, el('p', {}, el('span', {}, ...(b.cover?.img && b.cover.full ? [el('strong', { textContent: b.name })] : []), found.has(b.id) ? `En la página ${found.get(b.id).n + 1}` : b.board ? 'Pizarra' : plural(n, 'página', 'páginas')), ...(many ? [] : [el('button', { className: 'icon', ariaLabel: 'Opciones de ' + b.name, innerHTML: '<svg><use href="#i-more"/></svg>', onclick: safe(() => bookMenu(b)) })])));
-  }));
-  const bare = show.length ? '' : q ? 'lost' : 'empty'; if (!still[bare]) still = {};
+  };
+  // Con apartados, cada uno lleva su título, que se pliega al tocarlo. Al elegir varios salen todos abiertos.
+  const parts = q ? [] : partsOf(f), shut = pref('shut', []), group = n => {
+    const l = show.filter(b => (b.part || '') === n), key = `${f.id}/${n}`, open = !!many || !shut.includes(key); if (!n && !l.length) return [];
+    const h = el('button', { className: 'part', disabled: !!many, onclick: () => { setPref('shut', open ? [...shut, key] : shut.filter(k => k !== key)); drawHome(); } }, ...lab('book', el('span', { textContent: n || LOOSE }), el('small', { textContent: l.length })));
+    h.setAttribute('aria-expanded', open); return [h, ...(open ? l.map(tile) : [])];
+  };
+  $('books').replaceChildren(...(parts.length ? [...parts, ''].flatMap(group) : show.map(tile)));
+  const bare = show.length || parts.length ? '' : q ? 'lost' : 'empty'; if (!still[bare]) still = {};
   if (bare) $('books').append(el('div', { className: 'empty' }, ...(cfg.winks ? [el('img', { src: pinUi(still.art ??= PINS[Math.floor(Math.random() * PINS.length)][0]), alt: '' })] : []), ...(q ? [el('b', { textContent: 'No hay ningún cuaderno con ese nombre ni ese texto' })]
     : READER && !books.length ? [el('b', { textContent: 'Trae tus cuadernos' }), `En el iPad, abajo a la izquierda, toca «Enviar a otro dispositivo». Después, aquí, ${DESK ? 'pulsa «Recibir» y elige ese archivo, o arrástralo a esta ventana.' : 'toca «Recibir» y elige ese archivo.'} También puedes empezar con un PDF.`] : folders.length ? [el('b', { textContent: 'Aquí todavía no hay nada' }), 'Crea un cuaderno o añade un PDF.'] : [el('b', { textContent: 'Empieza por una asignatura' }), 'Crea la primera con «Nueva asignatura» y después añade cuadernos dentro. También puedes empezar con un PDF.']), ...wink(stay(bare))));
   // La copia de seguridad solo sale en el inicio cuando toca hacerla; el resto del tiempo está en Ajustes.
@@ -511,18 +543,19 @@ async function oldCopies(old, by, days) {
 }
 const wipe = async nbs => { const ops = []; for (const n of nbs) { ops.push(['del', 'notebooks', n.id]); for (const p of await db.pagesOf(n.id)) ops.push(['del', 'pages', p.id]); } return ops; };
 $('folder-more').onclick = safe(async () => { if (subject(here)) return folderMenu(subject(here)); 
-  const m = await menu(READER ? 'Tus cuadernos' : 'Todos los cuadernos', [...(PHONE && books.length ? [['send', 'Enviar todos los cuadernos']] : []), ...(READER ? [] : [['get', 'Recibir cuadernos', '', pickFile]]), ...(books.length ? [['many', 'Seleccionar cuadernos']] : []),
+  const m = await menu(READER ? 'Tus cuadernos' : 'Todos los cuadernos', [...(PHONE && books.length ? [['send', 'Enviar todos los cuadernos']] : []), ...(READER ? [] : [['get', 'Recibir cuadernos', '', pickFile]]), ...(tagged.length ? [['tags', 'Ver etiquetas']] : []), ...(books.length ? [['many', 'Seleccionar cuadernos']] : []),
     ...(READER ? [...(folders.length ? [['nb', 'Nuevo cuaderno']] : []), ['sub', 'Nueva asignatura'], ...['shelf', 'trash'].filter(i => !$(i).hidden).map(i => [i, $(i).textContent, ''])] : [])]);
-  if (m === 'many') choose(); if (m === 'send') await sendBooks(); const b = { nb: 'new-nb', sub: 'new-folder', shelf: 'shelf', trash: 'trash' }[m]; if (b) $(b).click();
+  if (m === 'many') choose(); if (m === 'tags') tagView(); if (m === 'send') await sendBooks(); const b = { nb: 'new-nb', sub: 'new-folder', shelf: 'shelf', trash: 'trash' }[m]; if (b) $(b).click();
 });
 // ---- Varios cuadernos a la vez ----
 function choose(...ids) { many = new Set(ids); drawHome(); }
 $('many-x').onclick = () => { many = null; drawHome(); };
 $('many-do').onclick = safe(async () => {
   const L = books.filter(b => many?.has(b.id)), n = L.length, t = plural(n, 'cuaderno', 'cuadernos'), star = L.every(b => b.star), now = Date.now(); if (!n) return;
-  const m = await menu(t, [['fold', 'Cambiar de asignatura'], ['star', star ? 'Quitar de favoritos' : 'Añadir a favoritos'], ['dup', 'Duplicar'], ['pdf', 'Exportar en PDF'], ['send', 'Enviar a otro dispositivo'], ['del', 'Eliminar']]); if (!m) return;
+  const m = await menu(t, [['fold', 'Cambiar de asignatura o apartado'], ['star', star ? 'Quitar de favoritos' : 'Añadir a favoritos'], ['dup', 'Duplicar'], ...(n > 1 && !L.some(b => b.board) ? [['join', 'Juntar en uno']] : []), ['pdf', 'Exportar en PDF'], ['send', 'Enviar a otro dispositivo'], ['del', 'Eliminar']]); if (!m) return;
   if (m === 'send' && !await sendBooks(L)) return;
-  if (m === 'fold') { const r = await sheet({ title: `Mover ${t}`, body: [folderPick(here)], ok: 'Mover' }); if (!r) return; await db.write(L.map(b => ['put', 'notebooks', { ...b, folderId: r.folderId, updated: now }])); toast(`${t} en ${subject(r.folderId).name}.`); }
+  if (m === 'join' && !await joinBooks([...many].map(id => L.find(b => b.id === id)).filter(Boolean))) return; // en el orden en que se han tocado
+  if (m === 'fold') { const r = await sheet({ title: `Mover ${t}`, body: [folderPick(here)], ok: 'Mover' }); if (!r) return; await db.write(L.map(b => ['put', 'notebooks', { ...withPart(b, r.part), folderId: r.folderId, updated: now }])); toast(`${t} en ${subject(r.folderId).name}${r.part ? `, ${r.part}` : ''}.`); }
   if (m === 'star') await db.write(L.map(b => ['put', 'notebooks', { ...b, star: !star }]));
   if (m === 'dup') { if (n > 1) hey('Duplicando…', 'load', 0); for (const b of L) await dupBook(b); toast(n > 1 ? `${t} duplicados.` : 'Cuaderno duplicado.'); }
   if (m === 'pdf') {
@@ -543,6 +576,59 @@ async function dupBook(b) {
   await db.write([['put', 'notebooks', { ...b, id, name: `${b.name} (copia)`, star: false, pageIds: ps.map(p => p.id), created: now, updated: now }], ...ps.map(p => ['put', 'pages', p])]);
 }
 $('shelf').onclick = safe(async () => { const id = await menu('Asignaturas archivadas', shelf.map(f => [f.id, f.name]), '', 'folder'); if (id) { here = id; $('search').value = ''; drawHome(); } });
+// ---- Juntar y dividir cuadernos ----
+// Las páginas pasan como copias con otro id y las de antes se quedan en su cuaderno (en la papelera) o en «Versiones anteriores»:
+// así, si en otro dispositivo había cambios sin pasar, sync.js los conserva en vez de pisarlos.
+const spare = p => p.auto && !p.items.length && !p.star && !p.tags?.length; // la que se añadió sola y sigue vacía
+async function joinBooks(L) {
+  const [to, ...rest] = L, r = await sheet({ title: `Juntar ${L.length} cuadernos`, text: `En este orden. Después, ${rest.length > 1 ? 'los demás van' : `«${rest[0].name}» va`} a la papelera, 30 días.`, body: [el('ol', {}, ...L.map(b => el('li', { textContent: `${b.name} · ${plural(b.pageIds.length, 'página', 'páginas')}` }))), field('Nombre', 'name', to.name)], ok: 'Juntar' });
+  if (!r) return false;
+  const now = Date.now(), sets = []; for (const b of L) { const by = new Map((await db.pagesOf(b.id)).map(p => [p.id, p])); sets.push(b.pageIds.map(i => by.get(i)).filter(Boolean)); }
+  const more = sets.slice(1).flat().filter(p => !spare(p)).map(p => ({ ...p, id: db.uid(), nb: to.id })), used = sets[0].filter(p => !spare(p)), own = used.length || more.length ? used : sets[0].slice(0, 1), audio = L.flatMap(b => b.audio || []);
+  await db.keepVersion(to, sets[0]);
+  await db.write([['put', 'notebooks', { ...to, name: r.name.trim() || to.name, ...(audio.length ? { audio } : {}), pageIds: [...own, ...more].map(p => p.id), updated: now }], ...more.map(p => ['put', 'pages', p]), ...sets[0].filter(p => !own.includes(p)).map(p => ['del', 'pages', p.id]), ...bin(rest)]);
+  toast(`Todo junto en «${r.name.trim() || to.name}».`); return true;
+}
+// Desde el cuaderno abierto: las páginas `L` pasan a un cuaderno nuevo de la misma asignatura.
+async function splitOut(L) {
+  if (L.length === views.length) { await sheet({ title: 'Tiene que quedar una página', text: 'Deja al menos una sin elegir.', ok: null, cancel: 'Entendido' }); return false; }
+  const split = partsOf(subject(nb.folderId)).length, r = await sheet({ title: `Separar ${plural(L.length, 'página', 'páginas')}`, text: `${L.length > 1 ? 'Pasan' : 'Pasa'} a un cuaderno nuevo${split ? '' : ' en la misma asignatura'}.`, body: [field('Nombre', 'name', `${nb.name} (2)`.slice(-80)), ...(split ? [folderPick(nb.folderId, nb.part)] : [])], ok: 'Separar' }); if (!r) return false;
+  await flush(); if (dirty.size) throw new Error('Todavía no se ha podido guardar. Vuelve a intentarlo.');
+  const now = Date.now(), id = db.uid(), out = new Set(L), ps = L.map(v => ({ ...v.page, id: db.uid(), nb: id })), { isPdf: was, ...look } = split ? { ...withPart(nb, r.part), folderId: r.folderId } : nb, name = r.name.trim() || nb.name, left = { ...nb, pageIds: views.filter(v => !out.has(v)).map(v => v.page.id), updated: now };
+  await db.keepVersion(nb, views.map(v => v.page));
+  await db.write([['put', 'notebooks', { ...look, ...(was && ps.every(p => p.pdf) ? { isPdf: true } : {}), id, name, star: false, audio: [], pageIds: ps.map(p => p.id), created: now, updated: now }], ...ps.map(p => ['put', 'pages', p]), ['put', 'notebooks', left], ...L.map(v => ['del', 'pages', v.page.id])]);
+  nb = left; dropViews(L);
+  if (!FRAME) { tabs = [...tabs, id].slice(-8); if (!tabs.includes(nb.id)) tabs = [nb.id, ...tabs.slice(1)]; await drawTabs(); }
+  toast(`${plural(L.length, 'página', 'páginas')} en el cuaderno nuevo «${name}».`, 6000); return true;
+}
+// ---- Etiquetas ----
+// page.tags = nombres. No hay lista aparte: una etiqueta existe mientras la lleve alguna página.
+window.apIndex = () => db.pageIndex();
+async function tagPick(L) {
+  await flush(); const known = new Map(), learn = t => { const k = bareWords(t); if (!known.has(k)) known.set(k, t); }, of = v => v.page.tags || [];
+  for (const v of views) of(v).forEach(learn); for (const p of (await P.apIndex()).values()) if (!p.trash) p.tags.forEach(learn); ['Examen', 'Fórmulas'].forEach(learn);
+  const all = [...known.values()].sort((a, b) => a.localeCompare(b, 'es')), had = t => L.every(v => of(v).includes(t));
+  const r = await sheet({ title: L.length > 1 ? `Etiquetas de ${L.length} páginas` : 'Etiquetas', body: [el('div', { className: 'chips' }, ...all.map((t, i) => el('label', {}, el('input', { type: 'checkbox', name: 't' + i, checked: had(t) }), el('span', {}, ...lab('label', t))))), el('label', {}, 'Otra', el('input', { name: 'new', maxLength: 30, autocomplete: 'off' }))], ok: 'Guardar' });
+  if (!r) return false;
+  const on = all.filter((t, i) => r['t' + i] && !had(t)), off = all.filter((t, i) => !r['t' + i] && had(t)), name = r.new.trim(); if (name) on.push(known.get(bareWords(name)) || name);
+  for (const v of L) {
+    const old = of(v), tags = [...new Set([...old.filter(t => !off.includes(t)), ...on])]; if (tags.join('\n') === old.join('\n')) continue;
+    const { tags: _, ...p } = v.page; v.page = tags.length ? { ...p, tags } : p; save(v);
+  }
+  if (on.length) toast('Etiqueta puesta. Las verás juntas en el inicio, en los tres puntos de arriba.', 5000); return true;
+}
+// Todas las páginas con etiqueta, de cualquier cuaderno o solo de una asignatura.
+function tagView(f, cur = pref('tag', '')) {
+  const book = new Map(books.filter(b => !f || b.folderId === f.id).map(b => [b.id, b])), all = tagged.filter(t => book.has(t.nb)), names = [...new Set(all.flatMap(t => t.tags))].sort((a, b) => a.localeCompare(b, 'es')); if (!names.length) return;
+  if (!names.includes(cur)) cur = names[0]; setPref('tag', cur);
+  const d = $('over'), list = all.filter(t => t.tags.includes(cur)).sort((a, b) => cmp(book.get(a.nb), book.get(b.nb)) || (a.nb < b.nb ? -1 : a.nb > b.nb ? 1 : a.n - b.n)), todo = []; let working = false;
+  const work = async () => { if (working) return; working = true; while (todo.length && d.open) { const [id, cv] = todo.shift(), p = await db.get('pages', id); if (p) await thumb({ page: p.inf ? D.crop(p) : p }, cv).catch(console.error); } working = false; };
+  thumbs?.disconnect(); thumbs = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { thumbs.unobserve(e.target); todo.push([e.target.page, e.target]); } work(); }, { root: d, rootMargin: '200px' });
+  const tiles = list.map(t => { const cv = el('canvas'), b = book.get(t.nb), where = b.board ? b.name : `${b.name} · ${t.n + 1}`; cv.page = t.page; thumbs.observe(cv); return el('div', { className: 'tile' }, el('button', { className: 'go', ariaLabel: 'Ir a ' + where, onclick: once(async () => { d.close(); await openBook(t.nb, t.n); }) }, cv), el('p', {}, el('span', { textContent: where }))); });
+  const chips = names.map(t => { const b = el('button', { onclick: () => tagView(f, t) }, ...lab('label', `${t} (${all.filter(x => x.tags.includes(t)).length})`)); b.setAttribute('aria-pressed', t === cur); return b; });
+  d.replaceChildren(el('div', { className: 'bar' }, el('h2', { textContent: f ? `Etiquetas de ${f.name}` : 'Etiquetas' }), el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar', onclick: () => d.close() })), el('div', { className: 'tags' }, ...chips), el('div', { className: 'tiles' }, ...tiles));
+  if (!d.open) d.showModal(); d.scrollTop = 0;
+}
 // Un trozo de una página, con su papel, a la escala k.
 async function piece(page, cv, k, x = 0, y = 0) {
   const c = cv.getContext('2d'), at = { k, x, y }; aim(c, at);
@@ -568,11 +654,13 @@ async function marksSheet(f) {
 }
 async function folderMenu(f) {
   const qs = doubts.filter(d => books.some(b => b.id === d.nb && b.folderId === f.id)).length;
-  const m = await menu(f.name, [...(qs ? [['qs', `Ver tus dudas (${qs})`]] : []), ...(cfg.marks ? [['marks', soFar(f) ? `Calcular la nota (llevas un ${soFar(f)})` : 'Calcular la nota']] : []), ['edit', 'Cambiar nombre, color o dibujo'], ['arch', f.arch ? 'Sacar del archivo' : 'Archivar'], ...(books.some(b => b.folderId === f.id) ? [['send', 'Enviar a otro dispositivo'], ['many', 'Seleccionar cuadernos']] : []), ['del', 'Eliminar asignatura']]);
+  const m = await menu(f.name, [...(qs ? [['qs', `Ver tus dudas (${qs})`]] : []), ...(tagged.some(t => books.some(b => b.id === t.nb && b.folderId === f.id)) ? [['tags', 'Ver etiquetas']] : []), ...(cfg.marks ? [['marks', soFar(f) ? `Calcular la nota (llevas un ${soFar(f)})` : 'Calcular la nota']] : []), ['edit', 'Cambiar nombre, color o dibujo'], ['parts', partsOf(f).length ? 'Cambiar apartados' : 'Dividir en apartados'], ['arch', f.arch ? 'Sacar del archivo' : 'Archivar'], ...(books.some(b => b.folderId === f.id) ? [['send', 'Enviar a otro dispositivo'], ['many', 'Seleccionar cuadernos']] : []), ['del', 'Eliminar asignatura']]);
   if (m === 'send') return sendBooks(books.filter(b => b.folderId === f.id), f.name);
   if (m === 'many') { here = f.id; setPref('folder', here); $('search').value = ''; return choose(); }
+  if (m === 'tags') return tagView(f);
   if (m === 'qs' && await doubtSheet(f)) return;
   if (m === 'marks') await marksSheet(f);
+  if (m === 'parts') await partSheet(f);
   if (m === 'arch') { await db.put('folders', { ...f, arch: f.arch ? 0 : 1 }); if (!f.arch && here === f.id) here = null; hey(f.arch ? `${f.name} vuelve a estar a la vista.` : `${f.name} está archivada. La tienes abajo a la izquierda, en «Archivadas».`, f.arch ? 'unarch' : 'arch', 6000); }
   if (m === 'edit') {
     const r = await sheet({ title: 'Asignatura', body: [field('Nombre', 'name', f.name), colors(f.color), artPick(f.art)], ok: 'Guardar' });
@@ -601,15 +689,18 @@ $('new-nb').onclick = safe(async () => {
   if (!r) return;
   const inf = r.turn === 'inf', tp = !inf && tpls.find(t => 'tpl:' + t.id === r.paper); if (tp) r.paper = tp.paper; else if (!inf) setPref('paper', r.paper); setPref('tint', r.tint);
   const now = Date.now(), id = db.uid(), p = { ...blank(id, r.paper, ...(r.turn === 'h' ? [...D.A4].reverse() : D.A4)), ...(r.tint ? { tint: r.tint } : {}), ...(inf ? { inf: 1 } : {}), ...(tp ? fromTpl(tp) : {}) };
-  await db.write([['put', 'notebooks', { ...(inf ? { board: 1 } : {}), id, folderId: r.folderId, name: r.name.trim() || 'Cuaderno', color: r.color, ...firstCover(), paper: r.paper, pageIds: [p.id], created: now, updated: now }], ['put', 'pages', p]]);
+  await db.write([['put', 'notebooks', { ...(inf ? { board: 1 } : {}), id, folderId: r.folderId, ...(r.part ? { part: r.part } : {}), name: r.name.trim() || 'Cuaderno', color: r.color, ...firstCover(), paper: r.paper, pageIds: [p.id], created: now, updated: now }], ['put', 'pages', p]]);
   await openBook(id); const line = cfg.winks && G.named(r.name); if (line) toast(line, 4000, false);
 });
 // La portada con la que nace un cuaderno, según Ajustes.
 const firstCover = () => { const one = l => l[Math.floor(Math.random() * l.length)][0]; return cfg.newCover === 'film' ? { cover: { film: one(FILMS) } } : cfg.newCover === 'art' ? { cover: { art: one(PINS) } } : {}; };
 const blank = (nb, paper, w = D.A4[0], h = D.A4[1]) => ({ id: db.uid(), nb, w, h, paper, items: [] });
 async function bookMenu(b) {
-  const m = await menu(b.name, [['edit', 'Cambiar nombre, asignatura o color'], ['cover', 'Personalizar portada'], ['star', b.star ? 'Quitar de favoritos' : 'Añadir a favoritos'], ['dup', 'Duplicar'], ['pdf', 'Exportar'], ['send', 'Enviar a otro dispositivo'], ['old', 'Versiones anteriores'], ['many', 'Seleccionar varios'], ['del', 'Eliminar cuaderno']]);
+  let m = await menu(b.name, [['edit', `Cambiar nombre, ${partsOf(subject(b.folderId)).length ? 'apartado' : 'asignatura'} o color`], ['cover', 'Personalizar portada'], ['star', b.star ? 'Quitar de favoritos' : 'Añadir a favoritos'], ['dup', 'Duplicar'], ...(b.board ? [] : [b.pageIds.length > 1 ? ['mix', 'Juntar o dividir'] : ['join', 'Juntar con otro']]), ['pdf', 'Exportar'], ['send', 'Enviar a otro dispositivo'], ['old', 'Versiones anteriores'], ['many', 'Seleccionar varios'], ['del', 'Eliminar cuaderno']]);
   if (m === 'send') return sendBooks([b]);
+  if (m === 'mix') m = await menu(b.name, [['join', 'Juntar con otro cuaderno'], ['cut', 'Separar páginas en otro cuaderno']]);
+  if (m === 'join') { const id = await bookPick('Añadir al final', [b.id, ...books.filter(x => x.board).map(x => x.id)]), x = books.find(x => x.id === id); if (!x || !await joinBooks([b, x])) return; }
+  if (m === 'cut') { await openBook(b.id); picked = new Set(); pickAs = 'cut'; return overview(); }
   if (m === 'pdf') return exportSheet(b);
   if (m === 'cover') await coverSheet(b);
   if (m === 'old') await oldSheet(b);
@@ -617,8 +708,8 @@ async function bookMenu(b) {
   if (m === 'dup') await dupBook(b);
   if (m === 'many') return choose(b.id);
   if (m === 'edit') {
-    const r = await sheet({ title: 'Cuaderno', body: [field('Nombre', 'name', b.name), folderPick(b.folderId), colors(b.color)], ok: 'Guardar' });
-    if (r) await db.put('notebooks', { ...b, name: r.name.trim() || b.name, folderId: r.folderId, color: r.color, updated: Date.now() });
+    const r = await sheet({ title: 'Cuaderno', body: [field('Nombre', 'name', b.name), folderPick(b.folderId, b.part), colors(b.color)], ok: 'Guardar' });
+    if (r) await db.put('notebooks', { ...withPart(b, r.part), name: r.name.trim() || b.name, folderId: r.folderId, color: r.color, updated: Date.now() });
   } else if (m === 'del' && await sheet({ title: `¿Eliminar ${b.name}?`, art: true, wink: 'bin', text: 'Irá a la papelera. Podrás recuperarlo durante 30 días.', ok: 'Eliminar', danger: true })) await db.write(bin([b]));
   await home(); if (openOld) { const id = openOld; openOld = null; await openBook(id); }
 }
@@ -633,7 +724,7 @@ async function useOld(b, id, how) {
   const v = await db.version(id), now = Date.now(); if (!v) return;
   if (how === 'copy') {
     const nid = db.uid(), ps = v.pages.map(p => ({ ...p, id: db.uid(), nb: nid }));
-    await db.write([['put', 'notebooks', { ...v.nb, folderId: b.folderId, id: nid, name: `${b.name} (versión anterior)`, star: false, audio: [], pageIds: ps.map(p => p.id), created: now, updated: now }], ...ps.map(p => ['put', 'pages', p])]);
+    await db.write([['put', 'notebooks', { ...withPart(v.nb, b.part), folderId: b.folderId, id: nid, name: `${b.name} (versión anterior)`, star: false, audio: [], pageIds: ps.map(p => p.id), created: now, updated: now }], ...ps.map(p => ['put', 'pages', p])]);
     return openOld = nid;
   }
   // Antes de volver atrás se guarda lo de ahora, para poder arrepentirse; las páginas que sobran van a la papelera.
@@ -682,13 +773,13 @@ $('f-pdf').onchange = safe(() => { const files = take($('f-pdf')); return addPdf
 // Cada PDF pasa a ser un cuaderno. Si es uno solo, se abre. Sin ninguna asignatura todavía, se crea «PDF».
 async function addPdfs(files) {
   if (!files.length) return;
-  let to = subject(here) ? here : '';
-  if (!to && folders.length) { const r = await sheet({ title: '¿En qué asignatura lo guardo?', body: [folderPick()], ok: 'Añadir' }); if (!r) return; to = r.folderId; }
+  let to = subject(here) ? here : '', part = '';
+  if (to ? partsOf(subject(to)).length : folders.length) { const r = await sheet({ title: to ? '¿En qué apartado lo guardo?' : '¿En qué asignatura lo guardo?', body: [folderPick(to)], ok: 'Añadir' }); if (!r) return; to = r.folderId; part = r.part; }
   const errs = [], done = [];
   for (const f of files) {
     hey(`Añadiendo ${f.name}…`, 'load', 0);
     try {
-      const own = to ? subject(to) : { id: db.uid(), name: 'PDF', color: COVERS[0], created: Date.now() }, n = await F.importPdf(f, own.id, own.color); done.push(n);
+      const own = to ? subject(to) : { id: db.uid(), name: 'PDF', color: COVERS[0], created: Date.now() }, n = await F.importPdf(f, own.id, own.color, part); done.push(n);
       if (!to) { await db.put('folders', own); folders.push(own); to = own.id; }
     } catch (e) { console.error(e); errs.push(`${f.name}: ${e.message}`); }
   }
@@ -853,7 +944,7 @@ async function bookPick(title, skip) {
   const [fs, bs] = await Promise.all([db.all('folders'), db.all('notebooks')]), hid = new Set(fs.filter(f => f.arch).map(f => f.id)), list = bs.filter(b => !b.trash && !hid.has(b.folderId) && !skip.includes(b.id)).sort((a, b) => b.updated - a.updated);
   if (!list.length) { toast('No tienes ningún otro cuaderno.'); return null; }
   const name = new Map(fs.map(f => [f.id, f.name]));
-  return menu(title, list.map(b => [b.id, `${b.name} · ${name.get(b.folderId) || ''}`]), '', 'book');
+  return menu(title, list.map(b => [b.id, `${b.name} · ${name.get(b.folderId) || ''}${b.part ? `, ${b.part}` : ''}`]), '', 'book');
 }
 // Cambia el espacio de la página sin perder el sitio por el que ibas. Si estaba ajustada al ancho, se vuelve a ajustar.
 function reflow(change) {
@@ -1377,12 +1468,12 @@ function tapAtPage(v, x, y) {
   if (reading()) return false;
   if (tool !== 'lasso') {
     const q = v.page.items.findLast(i => i.t === 'q' && Math.hypot(x - i.x - i.w, y - i.y) < Math.max(14, 20 / S)); // la interrogación
-    const can = !q && inking() && !fingers && Date.now() - penAt > 800, g = can && v.page.items.findLast(i => formOf([i]) && D.touches(i, x, y, 8 / S) && !D.covers(v.page.items)(i, x, y)); if (g) { selectAny(v, [g]); return true; } // con el dedo, una forma
+    const can = !q && inking() && !fingers && Date.now() - penAt > 800, g = can && v.page.items.findLast(i => formOf([i]) && (D.touches(i, x, y, 8 / S) || D.filled(i) && inside(i, x, y)) && !D.covers(v.page.items)(i, x, y)); if (g) { selectAny(v, [g]); return true; } // con el dedo, una forma
     const n = can && noteAt(v, x, y); if (n) { selectAny(v, D.noteGroup(v.page.items, n)); return true; } // con el dedo, un pósit
     if (!q) return false;
     from = null; menu('Duda', [['ok', 'Ya lo entiendo: quitar la marca']]).then(m => { if (m && view(v.page.id) === v) { const was = v.page.items; setItems(v, was.filter(i => i !== q)); commit(v, was); soon(v); } }); return true;
   }
-  const i = k || v.page.items.findLast(i => i.t === 'q' && Math.hypot(x - i.x - i.w, y - i.y) < Math.max(14, 20 / S)) || hit(v, x, y) || noteAt(v, x, y) || v.page.items.findLast(i => i.t === 's' && D.touches(i, x, y, 6 / S)); if (i) selectAny(v, i.t === 'n' ? D.noteGroup(v.page.items, i) : [i]);
+  const i = k || v.page.items.findLast(i => i.t === 'q' && Math.hypot(x - i.x - i.w, y - i.y) < Math.max(14, 20 / S)) || hit(v, x, y) || noteAt(v, x, y) || v.page.items.findLast(i => i.t === 's' && D.touches(i, x, y, 6 / S)) || v.page.items.findLast(i => D.filled(i) && formOf([i]) && inside(i, x, y)); if (i) selectAny(v, i.t === 'n' ? D.noteGroup(v.page.items, i) : [i]);
   return true;
 }
 // La suavidad va de 0 a 100; el alcance se mide en pantalla, así que con zoom se alisa igual lo que ves. A partir de 70 crece mucho más deprisa.
@@ -1760,7 +1851,7 @@ function selectAny(v, L) {
   unselect();
   // Un pósit se mueve con lo que lleva encima. Con el lápiz en la mano se puede escribir dentro sin más, como en las tablas.
   const note = noteOf(L), form = formOf(L), free = (note || form) && tool !== 'lasso', mv = free && el('button', { className: 'move', innerHTML: MOVE });
-  const b = el('div', { className: (free ? 'sel edit' : 'sel') + (form ? ' form' : '') }), g = form ? [] : [el('span', { className: 'grip' })]; if (form) grips(form).forEach(() => g.push(el('span', { className: 'grip' }))); b.append(el('div', {}, ...(mv ? [mv] : []), ...(note ? [el('button', { onclick: safe(noteColor) }, ...lab('color', 'Personalizar'))] : []), ...selTools()), ...g);
+  const b = el('div', { className: (free ? 'sel edit' : 'sel') + (form ? ' form' : '') }), g = form ? [] : [el('span', { className: 'grip' })]; if (form) grips(form).forEach(() => g.push(el('span', { className: 'grip' }))); b.append(el('div', {}, ...(mv ? [mv] : []), ...(note ? [el('button', { onclick: safe(noteColor) }, ...lab('color', 'Personalizar'))] : []), ...(form && form.f !== 'l' ? [el('button', { onclick: safe(fillColor) }, ...lab('fill', 'Rellenar'))] : []), ...selTools()), ...g);
   sel = { v, items: L, b }; v.el.append(b); placeSel(); drawTools();
   haul(mv || b, sel, false); if (form) g.forEach((x, k) => mold(x, sel, k)); else note ? stretch(g[0], sel) : haul(g[0], sel, true);
 }
@@ -1781,6 +1872,14 @@ async function noteColor() {
   if (c === 'pin') return notePin(h);
   if (!D.NOTES.some(x => x[0] === c) || sel !== h) return; setPref('note', c);
   const was = h.v.page.items, m = { ...noteOf(h.items), c }; setItems(h.v, was.map(i => i === h.items[0] ? m : i)); h.items = [m, ...h.items.slice(1)]; commit(h.v, was); soon(h.v);
+}
+// ---- Relleno de rectángulos y círculos ----
+async function fillColor() {
+  const h = sel, s = formOf(h.items), all = [...new Set([...inksOf('hl'), ...inksOf('pen')])]; if (!s) return;
+  let c = await sheet({ title: 'Rellenar', ok: null, cancel: 'Cerrar', near: true, body: [el('div', { className: 'swatches six' }, ...all.map(c => { const b = el('button', { value: c, ariaLabel: 'Color ' + c }); b.style.setProperty('--c', c); if (c === s.bg) b.setAttribute('aria-current', 'true'); return b; })), el('button', { value: 'more' }, ...lab('color', 'Más colores')), ...(s.bg ? [el('button', { value: 'none' }, ...lab('x', 'Sin relleno'))] : [])] });
+  if (c === 'more') c = await colorSheet(s.bg || all[0], 'hl');
+  if (!c || sel !== h || h.items[0] !== s || c === s.bg) return;
+  const was = h.v.page.items, { bg, ...n } = s; if (c !== 'none') n.bg = c; setItems(h.v, was.map(i => i === s ? n : i)); h.items = [n]; commit(h.v, was); soon(h.v);
 }
 // ---- Pegatinas ----
 // Una pegatina es una imagen normal de la página, así que se mueve, se exporta y se copia igual, y no cambia aunque cambie el dibujo.
@@ -1988,11 +2087,15 @@ async function delPages(L) {
   if (views.length === n && n > 1) { await sheet({ title: 'Tiene que quedar una página', text: 'Deja al menos una sin elegir. El cuaderno entero se elimina desde la pantalla de inicio.', ok: null, cancel: 'Entendido' }); return false; }
   if (views.length === 1) { hey('Es la única página. Puedes eliminar el cuaderno desde la pantalla de inicio.', 'only'); return false; }
   if (!await sheet({ title: n > 1 ? `¿Eliminar ${n} páginas?` : `¿Eliminar la página ${no}?`, art: true, wink: 'bin', text: n > 1 ? `Son las páginas ${L.map(v => views.indexOf(v) + 1).join(', ')}. Irán a la papelera. Podrás recuperarlas durante 30 días.` : 'Irá a la papelera. Podrás recuperarla durante 30 días.', ok: 'Eliminar', danger: true })) return false;
-  const trash = Date.now(), ids = new Set(L.map(v => v.page.id)), keep = h => !ids.has(h.id) && !ids.has(h.more?.id);
-  for (const v of L) { dirty.set('p' + v.page.id, ['put', 'pages', { ...v.page, trash, at: views.indexOf(v) }]); io.unobserve(v.el); v.on = false; unpaint(v); v.el.remove(); }
+  const trash = Date.now(); for (const v of L) dirty.set('p' + v.page.id, ['put', 'pages', { ...v.page, trash, at: views.indexOf(v) }]);
+  dropViews(L); saveNb(); return true;
+}
+// Quita páginas de la pantalla, del cuaderno y del historial de deshacer.
+function dropViews(L) {
+  const ids = new Set(L.map(v => v.page.id)), keep = h => !ids.has(h.id) && !ids.has(h.more?.id);
+  for (const v of L) { io.unobserve(v.el); v.on = false; unpaint(v); v.el.remove(); }
   views = views.filter(v => !ids.has(v.page.id)); past = past.filter(keep); future = future.filter(keep);
-  nb.pageIds = views.map(x => x.page.id); layout(); saveNb(); hist(); counter();
-  return true;
+  nb.pageIds = views.map(x => x.page.id); layout(); hist(); counter();
 }
 const delPage = v => delPages([v]);
 const asTemplate = p => addTemplate({ w: p.w, h: p.h, paper: p.paper, tint: p.tint || '', ...(p.pdf ? { pdf: p.pdf } : {}), under: D.printed(p) }, nb.name);
@@ -2007,7 +2110,7 @@ async function pageImage(page, n, paper) {
   return blob;
 }
 // Todas las páginas en pequeño: ir, marcar, mover, duplicar y eliminar.
-let starred = false, thumbs = null, picked = null, pickAs = '', pickBack = ''; // picked: páginas elegidas; pickAs: 'pdf' o 'img' si se eligen solo para exportar
+let starred = false, thumbs = null, picked = null, pickAs = '', pickBack = ''; // picked: páginas elegidas; pickAs: 'pdf' o 'img' si se eligen solo para exportar, 'cut' para separarlas
 async function overview() {
   endEdit(); unselect(); thumbs?.disconnect();
   const d = $('over'), now = views.indexOf(here_()), list = views.map((v, i) => [v, i]).filter(([v]) => picked || !starred || v.page.star), todo = []; let working = false;
@@ -2019,12 +2122,14 @@ async function overview() {
     if (picked) return pickTile(v, i, go);
     const star = el('button', { className: 'icon', textContent: v.page.star ? '★' : '☆', ariaLabel: v.page.star ? 'Quitar marca' : 'Marcar página', onclick: () => { v.page = { ...v.page, star: v.page.star ? 0 : 1 }; save(v); star.textContent = v.page.star ? '★' : '☆'; } });
     return el('div', { className: 'tile' }, go, el('p', {}, star, el('span', { textContent: i + 1 }), el('button', { className: 'icon', ariaLabel: `Opciones de la página ${i + 1}`, innerHTML: '<svg><use href="#i-more"/></svg>', onclick: safe(async () => {
-      const m = await menu(`Página ${i + 1}`, [['add', 'Añadir página después'], ['dup', 'Duplicar'], ...(views.length > 1 ? [['move', 'Mover a otra posición']] : []), ['png', 'Exportar como imagen'], ['tpl', 'Usar como plantilla'], ['del', 'Eliminar', 'danger']]);
+      const m = await menu(`Página ${i + 1}`, [['add', 'Añadir página después'], ['tags', 'Etiquetas'], ['dup', 'Duplicar'], ...(views.length > 1 ? [['move', 'Mover a otra posición']] : []), ...(i ? [['cut', 'Dividir el cuaderno desde aquí']] : []), ['png', 'Exportar como imagen'], ['tpl', 'Usar como plantilla'], ['del', 'Eliminar', 'danger']]);
       if (m === 'add') addPage(i + 1);
       if (m === 'dup') addPage(i + 1, { ...v.page, id: db.uid(), star: 0 });
       if (m === 'move') { const r = await sheet({ title: `Mover la página ${i + 1}`, body: [el('label', {}, `Nueva posición, de 1 a ${views.length}`, el('input', { name: 'n', type: 'number', min: 1, max: views.length, value: i + 1, inputMode: 'numeric', required: true }))], ok: 'Mover' }); if (r) movePage(i, r.n - 1); }
       if (m === 'png') { await flush(); const r = await askBack('Exportar como imagen', [v.page]); return r && doExport(nb, [v.page.id], 'img', r.back); }
       if (m === 'del') await delPage(v);
+      if (m === 'tags') await tagPick([v]);
+      if (m === 'cut') await splitOut(views.slice(i));
       if (m === 'tpl') await asTemplate(v.page);
       if (m) await overview();
     }) })));
@@ -2048,14 +2153,14 @@ function pickTile(v, i, go) {
 }
 function pickBar(list) {
   const title = el('h2'), every = el('button', { onclick: () => { picked = new Set(picked.size < list.length ? list.map(v => v.page.id) : []); overview(); } });
-  const ok = !pickAs ? el('button', { className: 'main', onclick: safe(pagesMenu) }, ...lab('more', 'Opciones')) : el('button', { className: 'main', onclick: safe(async () => { const ids = nb.pageIds.filter(i => picked.has(i)); $('over').close(); await flush(); await doExport(nb, ids, pickAs, pickBack); }) }, ...lab('share', 'Exportar'));
+  const ok = pickAs === 'cut' ? el('button', { className: 'main', onclick: safe(async () => { if (await splitOut(views.filter(v => picked.has(v.page.id)))) $('over').close(); }) }, ...lab('cut', 'Separar')) : !pickAs ? el('button', { className: 'main', onclick: safe(pagesMenu) }, ...lab('more', 'Opciones')) : el('button', { className: 'main', onclick: safe(async () => { const ids = nb.pageIds.filter(i => picked.has(i)); $('over').close(); await flush(); await doExport(nb, ids, pickAs, pickBack); }) }, ...lab('share', 'Exportar'));
   const count = $('over').count = () => { title.textContent = picked.size ? `${picked.size} ${picked.size > 1 ? 'páginas elegidas' : 'página elegida'}` : 'Toca las páginas que quieras'; picked.size < list.length ? put(every, 'check', 'Todas') : put(every, 'x', 'Ninguna'); ok.disabled = !picked.size; };
   count(); return el('div', { className: 'bar' }, title, every, ok, el('button', { className: 'icon', textContent: '×', ariaLabel: pickAs ? 'Cerrar' : 'Dejar de seleccionar', onclick: () => { if (pickAs) return $('over').close(); picked = null; overview(); } }));
 }
 // Lo que se puede hacer con varias páginas a la vez. Si se cancela, siguen elegidas.
 async function pagesMenu() {
   const L = views.filter(v => picked.has(v.page.id)), n = L.length, t = plural(n, 'página', 'páginas'), star = L.every(v => v.page.star), own = L.filter(v => v.page.tpl || !v.page.pdf && !v.page.under); if (!n) return;
-  const m = await menu(t, [['pdf', 'Exportar'], ['star', star ? 'Quitar la marca' : 'Marcar'], ['dup', 'Duplicar'], ...(n < views.length ? [['move', 'Mover a otra posición']] : []), ...(own.length ? [['paper', 'Cambiar el papel']] : []), ['del', 'Eliminar']]); if (!m) return;
+  const m = await menu(t, [['pdf', 'Exportar'], ['star', star ? 'Quitar la marca' : 'Marcar'], ['tags', 'Etiquetas'], ['dup', 'Duplicar'], ...(n < views.length ? [['cut', 'Separar en otro cuaderno']] : []), ...(n < views.length ? [['move', 'Mover a otra posición']] : []), ...(own.length ? [['paper', 'Cambiar el papel']] : []), ['del', 'Eliminar']]); if (!m) return;
   if (m === 'pdf') { const r = await sheet({ title: `Exportar ${t}`, body: [choice('Formato', 'as', FORMATS, 'pdf'), ...backPick(L.map(v => v.page))], ok: 'Seguir' }); if (!r) return; const ids = L.map(v => v.page.id); $('over').close(); await flush(); return doExport(nb, ids, r.as, r.back); }
   if (m === 'star') for (const v of L) { v.page = { ...v.page, star: star ? 0 : 1 }; save(v); }
   if (m === 'dup') { let i = views.indexOf(L.at(-1)) + 1; for (const v of L) addPage(i++, { ...v.page, id: db.uid(), star: 0 }); }
@@ -2064,6 +2169,8 @@ async function pagesMenu() {
     const rest = views.filter(v => !L.includes(v)); rest.splice(r.n - 1, 0, ...L); views = rest; for (const v of views) addBtn.before(v.el);
     nb.pageIds = views.map(v => v.page.id); layout(); saveNb(); counter();
   }
+  if (m === 'tags' && !await tagPick(L)) return;
+  if (m === 'cut' && !await splitOut(L)) return;
   if (m === 'paper' && !await paperSheet(own[0], own)) return;
   if (m === 'del' && !await delPages(L)) return;
   picked = null; await overview();
@@ -2094,9 +2201,9 @@ $('more').onclick = safe(async () => {
   if (READER) { setNoting(false); extra.splice(0, 9, ...(PHONE ? [['scan', 'Escanear una hoja', '', () => $('f-scan').click()]] : [])); if (PHONE) off.length = 0; hand = null; }
   const send = FRAME ? [] : [['send', 'Enviar a otro dispositivo']]; hand = [...send, ...(hand ? [hand] : [])];
   if (nb.audio?.length) off.push(['audio', 'Grabaciones antiguas']);
-  let m = await menu(nb.name, [...extra, ...off, ...(nb.board ? [['fit', 'Ver toda la pizarra'], ['paper', 'Cambiar el papel'], ['pdf', 'Exportar'], ...hand, ['prefs', 'Ajustes'], ['clear', 'Borrar toda la pizarra']]
+  let m = await menu(nb.name, [...extra, ...off, ...(nb.board ? [['fit', 'Ver toda la pizarra'], ['tags', 'Etiquetas'], ['paper', 'Cambiar el papel'], ['pdf', 'Exportar'], ...hand, ['prefs', 'Ajustes'], ['clear', 'Borrar toda la pizarra']]
     : [['all', 'Ver todas las páginas'], ['page', `Opciones de la página ${no}`], ['pdf', 'Exportar'], ['fit', 'Ajustar al ancho'], ...hand, ['prefs', 'Ajustes']])]);
-  if (m === 'page') m = await menu(`Página ${no}`, [['add', 'Añadir página después'], ['star', v.page.star ? 'Quitar la marca' : 'Marcar esta página'], ...((v.page.pdf || v.page.under) && !v.page.tpl ? [] : [['paper', 'Cambiar el papel']]), ['tpl', 'Usar como plantilla'], ['clear', 'Borrar todo lo escrito'], ['del', 'Eliminar la página']]);
+  if (m === 'page') m = await menu(`Página ${no}`, [['add', 'Añadir página después'], ['star', v.page.star ? 'Quitar la marca' : 'Marcar esta página'], ['tags', 'Etiquetas'], ...((v.page.pdf || v.page.under) && !v.page.tpl ? [] : [['paper', 'Cambiar el papel']]), ['tpl', 'Usar como plantilla'], ['clear', 'Borrar todo lo escrito'], ['del', 'Eliminar la página']]);
   if (!nb) return;
   if (m === 'ask') { pick('lasso'); P.apAsk = lastTool; hey('Rodea con el lápiz lo que no entiendas.', 'ask', 3500); }
   if (m === 'draft') P.apDraft();
@@ -2104,6 +2211,7 @@ $('more').onclick = safe(async () => {
   if (m === 'prefs') P.apPrefs();
   if (m === 'audio') await oldAudio();
   if (m === 'tpl') await asTemplate(v.page);
+  if (m === 'tags') await tagPick([v]);
   if (m === 'add') addPage(no);
   if (m === 'all') await overview();
   if (m === 'star') { v.page = { ...v.page, star: v.page.star ? 0 : 1 }; save(v); v.page.star ? hey('Página marcada. La verás con una estrella en la vista de páginas.', 'star') : toast('Marca quitada.'); }

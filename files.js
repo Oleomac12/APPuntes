@@ -54,7 +54,7 @@ export async function pdfSheet(file) {
   await db.put('blobs', { id: blob, type: 'application/pdf', data });
   return { w: v.width, h: v.height, paper: 'liso', pdf: { blob, n: 1 } };
 }
-export async function importPdf(file, folderId, color) {
+export async function importPdf(file, folderId, color, part) {
   const data = await file.arrayBuffer();
   let doc;
   try { doc = await openPdf(data); }
@@ -66,7 +66,7 @@ export async function importPdf(file, folderId, color) {
     ops.push(['put', 'pages', { id: pid, nb: id, w: v.width, h: v.height, paper: 'liso', pdf: { blob, n }, items: [] }]);
   }
   doc.destroy();
-  const nb = { id, folderId, name: file.name.replace(/\.pdf$/i, '') || 'PDF', color, paper: 'liso', isPdf: true, pageIds, created: now, updated: now };
+  const nb = { id, folderId, ...(part ? { part } : {}), name: file.name.replace(/\.pdf$/i, '') || 'PDF', color, paper: 'liso', isPdf: true, pageIds, created: now, updated: now };
   ops.push(['put', 'notebooks', nb]);
   await db.write(ops);
   return nb;
@@ -187,6 +187,11 @@ export async function exportPdf(nb, onStep = () => {}, number = () => '', where 
       op(P.setStrokingRgbColor(...hex(t.c)), P.setLineCap(2), P.setLineWidth(t.size));
       for (const [a, b, x, y] of D.tableLines(t)) op(P.moveTo(a, H - b), P.lineTo(x, H - y));
       op(P.stroke());
+    }
+    for (const s of layer) if (D.filled(s)) {
+      const gs = page.node.newExtGState('GS', out.context.obj({ Type: 'ExtGState', ca: D.FILL, BM: 'Multiply' })), ops = [];
+      for (let i = 0; i < s.p.length; i += 3) ops.push((i ? P.lineTo : P.moveTo)(s.p[i], H - s.p[i + 1]));
+      op(P.pushGraphicsState(), P.setGraphicsState(gs), P.setFillingRgbColor(...hex(s.bg)), ...ops, P.closePath(), P.fill(), P.popGraphicsState());
     }
     for (const s of layer) if (s.t === 's') {
       const col = hex(s.c);
