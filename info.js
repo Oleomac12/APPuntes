@@ -37,6 +37,7 @@ export const GUIDE = [
     ['Ver un día', 'Toca un día para ver lo que tiene. Si tocas «Añadir» con un día elegido, ya sale puesto. Otro toque en el mismo día vuelve a «Próximo».'],
     ['Cambiar, terminar o eliminar', 'Toca lo que hayas apuntado. Con «Hecho» queda tachado y deja de salir como pendiente.'],
     ['Lo que viene', 'Lo primero que tengas en los próximos 7 días sale en el inicio, debajo del buscador. La app no puede mandar avisos si está cerrada.'],
+    ['Quitar el calendario', 'En Ajustes, «Funciones». Lo que tengas apuntado se conserva por si lo vuelves a activar.'],
     ['En tus otros dispositivos', 'El calendario va con «Enviar a otro dispositivo», si envías todos los cuadernos, y con la copia de seguridad.']]],
   ['Cuadernos', [
     ['Pestañas', 'Los cuadernos que abres quedan arriba. Toca uno para cambiar, o el + para abrir otro.'],
@@ -53,12 +54,13 @@ export const GUIDE = [
     ['Plantillas', 'Usa de papel una página tuya, una imagen o la primera página de un PDF. Se añaden en Ajustes o en las opciones de una página, y salen con los demás papeles.'],
     ['Página automática', 'Al escribir al final de la última página se añade otra. Se puede apagar en Ajustes.'],
     ['Botones a la vista', 'En Ajustes eliges cuáles se ven. El resto queda en «Más» o en los tres puntos.'],
+    ['Apartados', 'En los tres puntos de una asignatura, «Dividir en apartados»: por ejemplo, teoría y problemas. Ahí mismo cambias sus nombres, añades otros o los quitas, sin perder ningún cuaderno. El apartado se elige al crear el cuaderno o en sus tres puntos. Toca el título de un apartado para plegarlo.'],
     ['Archivar', 'En los tres puntos de una asignatura. Deja de verse, pero no se borra nada.'],
     ['Buscar', 'El buscador encuentra cuadernos por su nombre y por los textos escritos con el teclado. No lee la letra a mano.'],
     ['Favoritos y copias', 'En los tres puntos de un cuaderno puedes ponerlo el primero o duplicarlo.']]],
   ['Guardar', [
     ['Guardado', 'Todo se guarda solo, en este dispositivo, y funciona sin internet.'],
-    ['Exportar', 'En los tres puntos del cuaderno: en PDF o como imagen, todas las páginas, la que ves, las marcadas o las que elijas. Sale siempre con el fondo liso.'],
+    ['Exportar', 'En los tres puntos del cuaderno: en PDF o como imagen, todas las páginas, la que ves, las marcadas o las que elijas. En «Fondo» eliges si sale liso o como en la app, con sus líneas, cuadros o puntos y su color.'],
     ['Versiones anteriores', 'En los tres puntos de un cuaderno, en el inicio. Se guardan solas al escribir: las 4 últimas y una por día, hasta 12.'],
     ['Pasar cuadernos a otro dispositivo', 'Todos: en el inicio, abajo a la izquierda, «Enviar a otro dispositivo» (en el iPhone, en los tres puntos). El mismo archivo vale para todos tus dispositivos. Una asignatura o un cuaderno: en sus tres puntos, «Enviar a otro dispositivo». Entre iPad y iPhone puedes usar AirDrop; para el ordenador, guárdalo en iCloud Drive.'],
     ['Recibir', 'En el iPhone y en el ordenador, con el botón «Recibir». En el iPad, en los tres puntos de «Todos los cuadernos», «Recibir cuadernos». En el ordenador también puedes arrastrar el archivo a la ventana o, con la app instalada, abrirlo con doble clic.'],
@@ -79,6 +81,8 @@ export const GUIDE = [
 ];
 // [número, fecha, novedades, título del capítulo, nombre que se ve]. Hasta la 22 fueron versiones de prueba.
 export const VERSIONS = [
+  [38, '2 de enero de 2027', ['Dividir una asignatura en apartados, como teoría y problemas'], 'Divide y aprobarás', '1.11'],
+  [37, '2 de enero de 2027', ['Al exportar puedes elegir el fondo: liso o como en la app, con sus líneas, cuadros o puntos y su color'], 'Con fondo y a lo loco', '1.10'],
   [36, '2 de enero de 2027', ['Botón «Letra y color» en el cuadro de texto, para cambiar la fuente y el color mientras escribes'], 'El diablo viste de Futura', '1.9'],
   [35, '2 de enero de 2027', ['Al recibir cuadernos, cómo estaban antes se queda una semana en la papelera'], 'Regreso al cuaderno pasado', '1.8'],
   [34, '2 de enero de 2027', ['Botón en el inicio para enviar todos los cuadernos a otro dispositivo, sin elegir a cuál'], 'Houston, tenemos un botón', '1.7'],

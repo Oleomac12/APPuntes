@@ -10,12 +10,13 @@ export const PAPERS = [['liso', 'Liso'], ['rayado', 'Rayado'], ['cuadricula', 'C
 export const TINTS = [['', 'Blanco'], ['#fdf6e3', 'Crema'], ['#eef5ec', 'Verde claro'], ['#eaf2fb', 'Azul claro']];
 
 // Geometría del papel, común a la pantalla y al PDF exportado.
-export function paperMarks(kind, w, h) {
-  const lines = [], dots = [];
+// `at` = dónde cae el origen del dibujo y cada cuánto se repite: hace falta en una pizarra recortada.
+export function paperMarks(kind, w, h, at) {
+  const lines = [], dots = [], g = at?.u || GRID, from = o => ((o || 0) % g + g) % g || g, gx = from(at?.x), gy = from(at?.y);
   if (kind === 'rayado') for (let y = LINE * 3; y < h - 20; y += LINE) lines.push([0, y, w, y]);
   if (kind === 'cuadricula') {
-    for (let x = GRID; x < w; x += GRID) lines.push([x, 0, x, h]);
-    for (let y = GRID; y < h; y += GRID) lines.push([0, y, w, y]);
+    for (let x = gx; x < w; x += g) lines.push([x, 0, x, h]);
+    for (let y = gy; y < h; y += g) lines.push([0, y, w, y]);
   }
   if (kind === 'cornell') { // apuntes a la derecha, ideas a la izquierda y resumen abajo
     const x = Math.round(w * .28), b = h - 150;
@@ -31,19 +32,21 @@ export function paperMarks(kind, w, h) {
     for (let x = u; x < w; x += u) lines.push([x, 0, x, h]);
     for (let c = -w * t; c < h + w * t; c += 2 * u * t) { lines.push([0, c, w, c + w * t]); lines.push([0, c, w, c - w * t]); }
   }
-  if (kind === 'puntos') for (let y = GRID; y < h; y += GRID) for (let x = GRID; x < w; x += GRID) dots.push([x, y]);
-  return { lines, dots };
+  if (kind === 'puntos') for (let y = gy; y < h; y += g) for (let x = gx; x < w; x += g) dots.push([x, y]);
+  return { lines, dots, g, gx, gy };
 }
 export const LINE_COLOR = '#cfd6e6', DOT_COLOR = '#aab3c8';
 
 // Margen de abajo para el número de página: unos 2 cm sin dibujo del papel, y el número a 1,3 cm del borde
 // (1,5 cm del lado), donde cualquier impresora llega. En puntos: 72 = 2,54 cm.
 const FOOT = 56; export const NUM_X = 43, NUM_Y = 37; // el CSS de .page::before usa los mismos
-const footLine = (kind, h) => { const u = { cuadricula: GRID, milimetrado: 720 / 25.4 }[kind]; return u ? Math.floor((h - FOOT) / u) * u + .5 : h - FOOT; };
+export const footLine = (kind, h) => { const u = { cuadricula: GRID, milimetrado: 720 / 25.4 }[kind]; return u ? Math.floor((h - FOOT) / u) * u + .5 : h - FOOT; };
+// ¿Se ve algo detrás de lo escrito, aparte del blanco?
+export const hasPaper = p => !p.pdf && !!(p.tint || p.paper && p.paper !== 'liso');
 export function drawPaper(c, page, foot) {
   c.fillStyle = page.tint || '#fff'; c.fillRect(0, 0, page.w, page.h); c.save();
   if (foot) { c.beginPath(); c.rect(0, 0, page.w, footLine(page.paper, page.h)); c.clip(); }
-  const { lines, dots } = paperMarks(page.paper, page.w, page.h);
+  const { lines, dots } = paperMarks(page.paper, page.w, page.h, page.at);
   c.strokeStyle = LINE_COLOR;
   for (const w of new Set(lines.map(l => l[4] || .6))) {
     c.lineWidth = w; c.beginPath();
@@ -304,7 +307,7 @@ export function place(i, dx, dy, k = 1, ox = 0, oy = 0) {
 export function crop(page) {
   if (!page.items.length) return { ...page, w: A4[0], h: A4[1] };
   const m = 24, [a, b, c, d] = boxOf(page.items), k = Math.min(1, 14000 / Math.max(c - a, d - b));
-  return { ...page, w: Math.ceil((c - a) * k + 2 * m), h: Math.ceil((d - b) * k + 2 * m), items: page.items.map(i => place(i, m - a, m - b, k, a, b)) };
+  return { ...page, w: Math.ceil((c - a) * k + 2 * m), h: Math.ceil((d - b) * k + 2 * m), at: { x: m - a * k, y: m - b * k, u: GRID * k }, items: page.items.map(i => place(i, m - a, m - b, k, a, b)) };
 }
 // ¿Está dentro del lazo? Un trazo cuenta si lo está más de la mitad; lo demás, si lo está su centro.
 export function inLasso(i, loop) {

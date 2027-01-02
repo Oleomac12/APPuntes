@@ -55,7 +55,7 @@ export async function pdfSheet(file) {
   await db.put('blobs', { id: blob, type: 'application/pdf', data });
   return { w: v.width, h: v.height, paper: 'liso', pdf: { blob, n: 1 } };
 }
-export async function importPdf(file, folderId, color) {
+export async function importPdf(file, folderId, color, part) {
   const data = await file.arrayBuffer();
   let doc;
   try { doc = await openPdf(data); }
@@ -67,7 +67,7 @@ export async function importPdf(file, folderId, color) {
     ops.push(['put', 'pages', { id: pid, nb: id, w: v.width, h: v.height, paper: 'liso', pdf: { blob, n }, items: [] }]);
   }
   doc.destroy();
-  const nb = { id, folderId, name: file.name.replace(/\.pdf$/i, '') || 'PDF', color, paper: 'liso', isPdf: true, pageIds, created: now, updated: now };
+  const nb = { id, folderId, ...(part ? { part } : {}), name: file.name.replace(/\.pdf$/i, '') || 'PDF', color, paper: 'liso', isPdf: true, pageIds, created: now, updated: now };
   ops.push(['put', 'notebooks', nb]);
   await db.write(ops);
   return nb;
@@ -114,11 +114,29 @@ function fillOps(P, s, H, ops) {
   ops.push(P.fill());
 }
 
-// number(página): el número que lleva abajo, o nada.
-export async function exportPdf(nb, onStep = () => {}, number = () => '', where = 'der') {
+// El papel tal como se ve en la app. Los puntos son líneas discontinuas de extremos redondos: así una pizarra enorme no pesa.
+function paperOps(P, pg, foot) {
+  const H = pg.h, ops = [P.setFillingRgbColor(...hex(pg.tint || '#ffffff')), P.rectangle(0, 0, pg.w, H), P.fill()], { lines, dots, g, gx, gy } = D.paperMarks(pg.paper, pg.w, H, pg.at);
+  if (foot) { const y = D.footLine(pg.paper, H); ops.push(P.rectangle(0, H - y, pg.w, y), P.clip(), P.endPath()); }
+  ops.push(P.setStrokingRgbColor(...hex(D.LINE_COLOR)));
+  for (const w of new Set(lines.map(l => l[4] || .6))) {
+    ops.push(P.setLineWidth(w));
+    for (const [a, b, c, d, n] of lines) if ((n || .6) === w) ops.push(P.moveTo(n2(a), n2(H - b)), P.lineTo(n2(c), n2(H - d)));
+    ops.push(P.stroke());
+  }
+  if (dots.length) {
+    ops.push(P.setStrokingRgbColor(...hex(D.DOT_COLOR)), P.setLineCap(1), P.setLineWidth(1.8), P.setDashPattern([.01, n2(g - .01)], 0));
+    for (let y = gy; y < H; y += g) ops.push(P.moveTo(n2(gx), n2(H - y)), P.lineTo(pg.w, n2(H - y)));
+    ops.push(P.stroke());
+  }
+  return ops;
+}
+
+// number(página): el número que lleva abajo, o nada. paper: con el papel de la app detrás; si no, fondo liso.
+export async function exportPdf(nb, onStep = () => {}, number = () => '', where = 'der', paper = false) {
   const P = await pdfLib(), out = await P.PDFDocument.create();
   const font = await out.embedFont(P.StandardFonts.Helvetica), bold = await out.embedFont(P.StandardFonts.HelveticaBold);
-  const srcs = new Map(), pics = new Map();
+  const srcs = new Map(), pics = new Map(), backs = new Map();
   out.setTitle(nb.name);
   const pages = new Map((await db.pagesOf(nb.id)).map(p => [p.id, p]));
   let done = 0;
@@ -150,7 +168,12 @@ export async function exportPdf(nb, onStep = () => {}, number = () => '', where 
     const H = pg.h, op = (...o) => page.pushOperators(...o);
     op(P.pushGraphicsState());
     if (ctm) op(P.concatTransformationMatrix(...ctm));
-    // El papel rayado, cuadriculado o con puntos es solo una guía para escribir: no se exporta.
+    // El papel es solo una guía para escribir: no sale si no se pide. Las páginas iguales comparten el mismo.
+    if (paper && D.hasPaper(pg)) {
+      const key = pg.inf ? pid : [pg.paper, pg.tint, pg.w, pg.h].join();
+      if (!backs.has(key)) backs.set(key, out.context.register(out.context.formXObject(paperOps(P, pg, where && !pg.inf), { BBox: [0, 0, pg.w, H] })));
+      op(P.drawObject(page.node.newXObject('Papel', backs.get(key))));
+    }
     for (const layer of D.layers(pg.items)) {
     if (layer[0]?.t === 'n') for (const [f, x, y, w, h] of D.noteRects(layer[0])) op(P.setFillingRgbColor(...hex(f)), P.moveTo(x, H - y), P.lineTo(x + w, H - y), P.lineTo(x + w, H - y - h), P.lineTo(x, H - y - h), P.closePath(), P.fill());
     for (const i of layer) if (i.t === 'i') {
