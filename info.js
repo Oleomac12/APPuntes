@@ -34,6 +34,13 @@ export const GUIDE = [
     ['Cambiar lo que ya está puesto', 'Toca el lazo de la barra y luego la imagen, la tabla o el texto.'],
     ['Escanear una hoja', 'En los tres puntos del cuaderno. Haz la foto, ajusta las esquinas y se añade como página, recta y sin sombras.'],
     ['PDF', 'Con «Añadir PDF», en el inicio del iPad, del iPhone y del ordenador, se convierte en un cuaderno y se abre: puedes escribir encima y seguir con páginas nuevas al final o entre medias. En el ordenador también puedes arrastrarlo a la ventana.']]],
+  ['Calendario', [
+    ['Exámenes y entregas', 'El botón del calendario está en el inicio, arriba. Con «Añadir» pones el tipo, el día y, si quieres, la asignatura, la hora y notas. Sale con el color de la asignatura.'],
+    ['Ver un día', 'Toca un día para ver lo que tiene. Si tocas «Añadir» con un día elegido, ya sale puesto. Otro toque en el mismo día vuelve a «Próximo».'],
+    ['Cambiar, terminar o eliminar', 'Toca lo que hayas apuntado. Con «Hecho» queda tachado y deja de salir como pendiente.'],
+    ['Lo que viene', 'Lo primero que tengas en los próximos 7 días sale en el inicio, debajo del buscador. La app no puede mandar avisos si está cerrada.'],
+    ['Quitar el calendario', 'En Ajustes, «Funciones». Lo que tengas apuntado se conserva por si lo vuelves a activar.'],
+    ['En tus otros dispositivos', 'El calendario va con «Enviar a otro dispositivo», si envías todos los cuadernos, y con la copia de seguridad. Al recibir se une lo de los dos: lo nuevo, lo cambiado y lo eliminado. Si cambias lo mismo en los dos, se queda lo último.']]],
   ['Cuadernos', [
     ['Pestañas', 'Los cuadernos que abres quedan arriba. Toca uno para cambiar, o el + para abrir otro.'],
     ['Dos cuadernos a la vez', 'El botón de la pantalla partida abre otro cuaderno al lado. La barra de la izquierda sirve para los dos y actúa en el que tocaste por última vez.'],
@@ -77,6 +84,7 @@ export const GUIDE = [
 ];
 // [número, fecha, novedades, título del capítulo, nombre que se ve]. Hasta la 22 fueron versiones de prueba.
 export const VERSIONS = [
+  [40, '2 de enero de 2027', ['Calendario para exámenes, entregas y lo que quieras recordar. Lo primero que venga sale en el inicio', 'El calendario se pasa a tus otros dispositivos y va en la copia de seguridad', 'En Ajustes, «Funciones», puedes quitar el calendario'], 'Salvar el día', '2.0'],
   [39, '2 de enero de 2027', ['Rellenar de color los rectángulos y los círculos', 'Etiquetas en las páginas, para ver juntas las de todos tus cuadernos', 'Juntar varios cuadernos en uno o separar páginas en otro'], 'Juntos, pero no revueltos', '1.12'],
   [38, '2 de enero de 2027', ['Dividir una asignatura en apartados, como teoría y problemas'], 'Divide y aprobarás', '1.11'],
   [37, '2 de enero de 2027', ['Al exportar puedes elegir el fondo: liso o como en la app, con sus líneas, cuadros o puntos y su color'], 'Con fondo y a lo loco', '1.10'],

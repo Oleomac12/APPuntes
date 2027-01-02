@@ -7,6 +7,7 @@ import { GUIDE, VERSIONS } from './info.js';
 import { FILMS, filmOf, filmUrl, filmSrc, sceneSrc } from './carteles.js';
 import { PINS, TOPICS, pinOf, pinSrc, mosaic } from './dibujos.js';
 import * as G from './guinos.js';
+import { calendar, KINDS, soon as inDays, dayKey } from './cal.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -18,7 +19,7 @@ const ICON = { edit: 'pen', cover: 'color', star: 'star', dup: 'dup', copy: 'cop
   copies: 'clock', fold: 'folder', many: 'check', fit: 'fit', paper: 'p-rayado', clear: 'er', all: 'grid', page: 'page', fingers: 'hand', add: 'plus', new: 'plus', move: 'move', png: 'img', tpl: 'tpl', back: 'undo', ok: 'check', in: 'lasso', out: 'paste', pin: 'pin', prefs: 'gear', send: 'send', get: 'save', nb: 'plus', addpdf: 'pdf', sub: 'folder', parts: 'folder', shelf: 'box', trash: 'trash', tags: 'label', mix: 'join', join: 'join', cut: 'cut' };
 const OKS = { Juntar: 'join', Separar: 'cut', Eliminar: 'trash', 'Eliminar todo': 'trash', Vaciar: 'trash', Crear: 'plus', 'Añadir': 'plus', 'Añadir hoja': 'plus', 'Guardar o compartir': 'share', 'Guardar archivo': 'save', Recuperar: 'undo', Restablecer: 'undo', Seguir: 'next', Mover: 'move', Enviar: 'send' };
 const CHIP = { 'icon:': 'x', 'pat:': 'p-liso', 'pat:rayas': 'p-rayado', 'pat:diagonal': 'p-diagonal', 'pat:puntos': 'p-puntos', 'pat:cuadros': 'p-cuadricula', 'pat:ondas': 'p-ondas', 'pat:degradado': 'p-degradado', 'label:claro': 'tag', 'label:oscuro': 'tag-o', 'label:texto': 'text', 'band:si': 'book', 'band:no': 'vert',
-  'turn:v': 'vert', 'turn:h': 'land', 'turn:inf': 'inf', 'as:pdf': 'pdf', 'as:img': 'img', 'back:liso': 'p-liso', 'back:app': 'p-puntos', 'which:all': 'grid', 'which:now': 'page', 'which:star': 'star', 'which:some': 'check', 'to:one': 'page', 'to:all': 'book', 'look:limpia': 'page', 'look:foto': 'img',
+  'turn:v': 'vert', 'turn:h': 'land', 'turn:inf': 'inf', 'as:pdf': 'pdf', 'as:img': 'img', 'back:liso': 'p-liso', 'back:app': 'p-puntos', 'which:all': 'grid', 'which:now': 'page', 'which:star': 'star', 'which:some': 'check', 'to:one': 'page', 'to:all': 'book', 'look:limpia': 'page', 'look:foto': 'img', ...Object.fromEntries(KINDS.map(([k, , i]) => ['kind:' + k, i])),
   ...Object.fromEntries(D.PAPERS.map(([k]) => ['paper:' + k, 'p-' + k])) };
 const COVERS = ['#3f63e0', '#e5484d', '#f2a516', '#1f9d8b', '#8a4fd0', '#e0569b', '#3a3f55'];
 const PASTELS = ['#f7a8b8', '#f9b9a4', '#fbcf9d', '#fbe59a', '#dcec9f', '#b5e3a8', '#a3e0c4', '#9fdfe0', '#a5d4f5', '#aebff5', '#c6b3f2', '#e3b0ea',
@@ -41,7 +42,7 @@ if (FRAME) document.documentElement.classList.add('frame');
 const { PHONE, DESK, DEV } = F, READER = PHONE || DESK;
 let noting = false; window.apNoting = () => noting; const reading = () => READER && !(FRAME ? parent.apNoting() : noting), PAD = PHONE ? 6 : 16;
 for (const [on, c] of [[PHONE, 'phone'], [DESK, 'desk'], [READER, 'reader']]) document.documentElement.classList.toggle(c, on);
-const SERIE = { undo2: true, hide4: true, shapes: true, slide: false, slide2: false, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, auto: true, winks: true, num: '', font: '', textFont: '', off: DESK ? ['split'] : [], theme: '', accent: '', wall: '', tiles: '', newCover: '', eco: false }; // los ajustes de serie
+const SERIE = { undo2: true, hide4: true, shapes: true, slide: false, slide2: false, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, auto: true, winks: true, num: '', font: '', textFont: '', off: DESK ? ['split'] : [], theme: '', accent: '', wall: '', tiles: '', cal: true, newCover: '', eco: false }; // los ajustes de serie
 const cfg = { ...SERIE, ...pref('cfg', {}) };
 // Colores de la interfaz: cada uno es un bloque [data-theme=…] de style.css. Un guion de index.html lo pone antes de pintar nada.
 const THEMES = [['', 'Oscuro'], ['negro', 'Negro'], ['azul', 'Noche'], ['verde', 'Bosque'], ['morado', 'Ciruela'], ['cafe', 'Café'], ['claro', 'Claro'], ['crema', 'Crema']];
@@ -207,7 +208,7 @@ let folders = [], shelf = [], books = [], texts = [], doubts = [], tagged = [], 
 const cmp = (a, b) => a.name.localeCompare(b.name, 'es', { numeric: true });
 const subject = id => [...folders, ...shelf].find(f => f.id === id), kept = b => shelf.some(f => f.id === b.folderId);
 async function home() {
-  const [fs, ns] = await Promise.all([db.all('folders'), db.all('notebooks')]), live = new Set(ns.filter(n => !n.trash).map(n => n.id));
+  const [fs, ns] = await Promise.all([db.all('folders'), db.all('notebooks'), agenda.load()]), live = new Set(ns.filter(n => !n.trash).map(n => n.id));
   folders = fs.filter(f => !f.trash && !f.arch); shelf = fs.filter(f => !f.trash && f.arch).sort(cmp); books = ns.filter(n => !n.trash);
   $('shelf').hidden = !shelf.length; put($('shelf'), 'box', `Archivadas (${shelf.length})`);
   folders.sort(cmp); books.sort(cfg.order === 'nombre' ? cmp : cfg.order === 'creado' ? (a, b) => b.created - a.created : (a, b) => b.updated - a.updated);
@@ -225,6 +226,15 @@ async function home() {
   drawHome();
   G.review({ folders: fs.filter(f => !f.trash), books, pages: ps }); praise();
 }
+// ---- Calendario ---- (cal.js). En el inicio, solo un botón; debajo del buscador sale lo primero que haya en los próximos 7 días.
+const agenda = calendar({ el, ico, lab, sheet, field, choice, swap, safe, db, box: $('cal'), subjects: () => folders, subject, wink: () => wink(W('cal')), changed: () => drawNext() });
+let nextDay = '';
+function drawNext() {
+  const e = cfg.cal && agenda.next(), b = $('next-up'); nextDay = dayKey(); $('calendar').hidden = !cfg.cal; $('send').hidden = !books.length && !agenda.any(); b.hidden = !e; if (!e) return;
+  b.replaceChildren(ico('cal'), el('span', { textContent: agenda.title(e) }), el('b', { textContent: inDays(e.day) })); b.onclick = safe(() => agenda.open(e.day));
+}
+$('calendar').onclick = safe(() => agenda.open()); tapOut($('cal'), () => true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && nextDay !== dayKey()) drawNext(); }); // ha cambiado el día con la app abierta
 // Los logros se enseñan solo en el inicio, para no interrumpir mientras se escribe, y cuando no hay otro aviso ni ventana.
 let praiseT;
 function praise() {
@@ -241,6 +251,7 @@ async function awardSheet() {
 let many = null; // cuadernos elegidos, cuando se están eligiendo varios
 let still = {}; const stay = k => still[k] ??= W(k);
 function drawHome() {
+  drawNext();
   const q = $('search').value.trim().toLocaleLowerCase('es'), f = subject(here), now = books.filter(b => !kept(b));
   const tab = (id, name, color, n, art) => {
     const i = pinOf(art) ? el('img', { className: 'mini', src: pinUi(art), alt: '' }) : el('i'); if (!pinOf(art)) i.style.background = color;
@@ -287,7 +298,7 @@ function drawHome() {
   // La copia de seguridad solo sale en el inicio cuando toca hacerla; el resto del tiempo está en Ajustes.
   const last = pref('backup', 0), newest = Math.max(0, ...books.map(b => b.updated)), days = Math.floor((Date.now() - last) / 864e5);
   const late = cfg.remind && books.length && newest > last && (!last || days >= cfg.remind);
-  $('backup').hidden = !late; $('send').hidden = !books.length;
+  $('backup').hidden = !late; 
   if (late) $('backup-info').replaceChildren(last ? lastCopy() : 'Aún no tienes copia de seguridad. Tus apuntes solo están en este dispositivo.', ...wink(lateWink ||= W('late')));
 }
 let lateWink = '';
@@ -388,6 +399,9 @@ async function prefs(tab = 'ajustes') {
         [act('tpl', 'Tus plantillas de papel', safe(templateSheet))],
         [sw('Página nueva automática', 'Al escribir al final de la última página se añade otra.', cfg.auto, v => setCfg('auto', v))],
         [list('Número de página', 'Dentro del margen de abajo, listo para imprimir.', [['', 'No'], ['der', 'Abajo a la derecha'], ['cen', 'Abajo en el centro']], cfg.num, v => { setCfg('num', v); refresh(true); }), 'numerar']]],
+      // Cada función que se puede apagar. Apagarla solo la quita de la vista: no borra nada.
+      ['Funciones', [
+        [sw('Calendario', 'Si lo apagas, desaparece del inicio. Lo apuntado se conserva.', cfg.cal, v => { setCfg('cal', v); drawNext(); }), 'examenes entregas fechas activar desactivar']]],
       ['Cuadernos', [
         [sw('Ver dos páginas juntas', '', pref('two', false), v => { setPref('two', v); if (!nb) two = v; else if (!nb.board && two !== v) reflow(() => { two = v; }); })],
         [sw('Abrir por donde lo dejaste', 'Si está apagado, se abren por la primera página.', cfg.resume, v => setCfg('resume', v))],
@@ -539,7 +553,7 @@ async function oldCopies(old, by, days) {
 }
 const wipe = async nbs => { const ops = []; for (const n of nbs) { ops.push(['del', 'notebooks', n.id]); for (const p of await db.pagesOf(n.id)) ops.push(['del', 'pages', p.id]); } return ops; };
 $('folder-more').onclick = safe(async () => { if (subject(here)) return folderMenu(subject(here)); 
-  const m = await menu(READER ? 'Tus cuadernos' : 'Todos los cuadernos', [...(PHONE && books.length ? [['send', 'Enviar todos los cuadernos']] : []), ...(READER ? [] : [['get', 'Recibir cuadernos', '', pickFile]]), ...(tagged.length ? [['tags', 'Ver etiquetas']] : []), ...(books.length ? [['many', 'Seleccionar cuadernos']] : []),
+  const m = await menu(READER ? 'Tus cuadernos' : 'Todos los cuadernos', [...(PHONE && (books.length || agenda.any()) ? [['send', 'Enviar todos los cuadernos']] : []), ...(READER ? [] : [['get', 'Recibir cuadernos', '', pickFile]]), ...(tagged.length ? [['tags', 'Ver etiquetas']] : []), ...(books.length ? [['many', 'Seleccionar cuadernos']] : []),
     ...(READER ? [...(folders.length ? [['nb', 'Nuevo cuaderno']] : []), ['sub', 'Nueva asignatura'], ...['shelf', 'trash'].filter(i => !$(i).hidden).map(i => [i, $(i).textContent, ''])] : [])]);
   if (m === 'many') choose(); if (m === 'tags') tagView(); if (m === 'send') await sendBooks(); const b = { nb: 'new-nb', sub: 'new-folder', shelf: 'shelf', trash: 'trash' }[m]; if (b) $(b).click();
 });
@@ -804,10 +818,10 @@ async function openFile(f) {
 const pickFile = () => $('f-bak').click();
 // Sin lista van todos, y el mismo archivo vale para cualquier dispositivo: no hay que elegir a cuál ni recordar qué tiene cada uno. Con lista van esos (un cuaderno, varios o la asignatura `name`).
 async function sendBooks(list, name) {
-  await settle(); const now = list || books; if (!now.length) return false;
-  hey('Preparando el envío…', 'load', 0); const blob = await F.makePass(now); $('toast').hidden = true;
+  await settle(); const now = list || books; if (!now.length && (list || !agenda.any())) return false;
+  hey('Preparando el envío…', 'load', 0); const blob = await F.makePass(now, !list); $('toast').hidden = true;
   const d = new Date(), what = list && (name || now.length === 1 && now[0].name), safeName = what ? ' ' + what.replace(/[\\/:*?"<>|\n]+/g, ' ').trim().slice(0, 40) : '', file = `APPuntes${safeName} ${today()} ${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}.apuntes`;
-  return !!await offer([new File([blob], file, { type: blob.type })], `Guárdalo en iCloud Drive${DESK ? '' : ', o mándalo por AirDrop si es un iPad o un iPhone'}. Después, en el otro dispositivo, abre APPuntes y toca «Recibir».`, '', `Enviar ${what || plural(now.length, 'cuaderno', 'cuadernos')}`);
+  return !!await offer([new File([blob], file, { type: blob.type })], `Guárdalo en iCloud Drive${DESK ? '' : ', o mándalo por AirDrop si es un iPad o un iPhone'}. Después, en el otro dispositivo, abre APPuntes y toca «Recibir».`, '', `Enviar ${what || (now.length ? plural(now.length, 'cuaderno', 'cuadernos') : 'el calendario')}`);
 }
 $('send').onclick = safe(() => sendBooks());
 async function receive(b) {
@@ -817,7 +831,7 @@ async function receive(b) {
   if (ask.back.length && await sheet({ title: ask.back.length > 1 ? 'Estos cuadernos los eliminaste aquí' : 'Este cuaderno lo eliminaste aquí', text: `Vienen en el envío. ¿Quieres ${ask.back.length > 1 ? 'recuperarlos' : 'recuperarlo'}?`, body: [names(ask.back)], ok: 'Recuperar', cancel: 'No' })) for (const n of ask.back) back.add(n.id);
   const l = await F.applyPass(b, back, (i, n) => hey(`Actualizando: ${i} de ${n}`, 'load', 0)); $('toast').hidden = true; await home();
   const how = { new: 'nuevo', upd: 'actualizado', same: 'ya estaba al día', bin: 'sigue eliminado' }, news = l.filter(x => x.news).length;
-  await sheet({ title: l.some(x => x.how === 'new' || x.how === 'upd') ? 'Cuadernos al día' : 'Ya lo tenías todo', text: news ? `Aquí tienes cosas que aún no están en ${sender}. Para pasarlas, envíalas de vuelta.` : '', body: [el('ul', {}, ...l.sort((a, b) => (a.how === 'same') - (b.how === 'same')).slice(0, 12).map(x => el('li', { textContent: `${x.name}: ${how[x.how]}` })), ...(l.length > 12 ? [el('li', { textContent: `y ${l.length - 12} más` })] : []))], ok: null, cancel: 'Entendido' });
+  await sheet({ title: l.some(x => x.how === 'new' || x.how === 'upd') ? 'Todo al día' : 'Ya lo tenías todo', text: news ? `Aquí tienes cosas que aún no están en ${sender}. Para pasarlas, envíalas de vuelta.` : '', body: [el('ul', {}, ...l.sort((a, b) => (a.how === 'same') - (b.how === 'same')).slice(0, 12).map(x => el('li', { textContent: `${x.name}: ${how[x.how]}` })), ...(l.length > 12 ? [el('li', { textContent: `y ${l.length - 12} más` })] : []))], ok: null, cancel: 'Entendido' });
   if (ask.gone.length) {
     const g = ask.gone, r = await sheet({ title: `${At} eliminaste ${plural(g.length, 'cuaderno', 'cuadernos')}`, text: `¿${g.length > 1 ? 'Los' : 'Lo'} elimino también aquí? ${g.length > 1 ? 'Irían' : 'Iría'} a la papelera, 30 días.`, body: [names(g)], ok: 'Eliminar', cancel: 'Conservar', danger: true });
     await F.answerGone(g, !!r); await home();
