@@ -76,11 +76,12 @@ export async function purge(before = Date.now() - 30 * 864e5) {
 // ---- Versiones anteriores y plantillas ----
 // Van en una base de datos aparte: la de los apuntes no cambia de formato.
 // sync {id: cuaderno, ...} = lo que recuerda sync.js para unir cuadernos de dos dispositivos; con id '*', las asignaturas
+// events {id, day, kind, …} = el calendario (cal.js)
 // versions {id:[cuaderno, momento, nº de páginas], nb, pages} · refs {id, blobs: archivos que usa esa versión, got?: cuándo se guardó por recibir ese cuaderno de otro dispositivo} · templates {id,name,w,h,paper,tint,pdf,under}
 let xp;
 const extra = () => xp ??= new Promise((ok, ko) => {
-  const r = indexedDB.open('apuntes-mas', 2);
-  r.onupgradeneeded = () => { for (const s of ['versions', 'refs', 'templates', 'sync']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); };
+  const r = indexedDB.open('apuntes-mas', 3);
+  r.onupgradeneeded = () => { for (const s of ['versions', 'refs', 'templates', 'sync', 'events']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); };
   r.onsuccess = () => { r.result.onclose = () => { xp = null; }; r.result.onversionchange = () => { r.result.close(); xp = null; }; ok(r.result); };
   r.onerror = () => { xp = null; ko(r.error); };
   r.onblocked = () => { xp = null; ko(new Error('La app está abierta en otra pestaña.')); };
@@ -93,6 +94,8 @@ export const delTemplate = id => xtx(['templates'], x => x.objectStore('template
 export const syncs = () => xall('sync');
 export const syncOf = async id => wrap((await extra()).transaction('sync').objectStore('sync').get(id));
 export const putSync = list => xtx(['sync'], x => { for (const s of list) x.objectStore('sync').put(s); });
+export const events = () => xall('events');
+export const putEvents = list => xtx(['events'], x => { for (const e of list) x.objectStore('events').put(e); });
 const ofBook = nb => IDBKeyRange.bound([nb], [nb, []]);
 // Momentos guardados de un cuaderno, del más nuevo al más antiguo.
 export const versionsOf = async nb => (await wrap((await extra()).transaction('versions').objectStore('versions').getAllKeys(ofBook(nb)))).sort((a, b) => b[1] - a[1]);

@@ -58,7 +58,7 @@ const IDEAS = ['Exámenes', 'Entregas', 'Prácticas', 'Trabajo'];
 // El contenido de la ventana. `save` recibe las notas enteras cada vez que cambia algo (o null si ya no hay nada).
 export function marksPanel(marks, { el, lab, ico, uid }, save) {
   const m = { goal: 5, ...marks, parts: (marks?.parts || []).map(p => ({ ...p, n: [...p.n], ...(p.v ? { v: [...p.v] } : {}) })) };
-  const top = el('div', { className: 'sum' }), list = el('div', { className: 'parts' }), ideas = el('div', { className: 'ideas' }); let plan = false;
+  const top = el('div', { className: 'sum' }), list = el('div', { className: 'scoreds' }), ideas = el('div', { className: 'ideas' }); let plan = false;
   const same = el('button', { type: 'button', onclick: () => { plan = !plan; show(); } });
   const goal = el('select', { ariaLabel: 'Nota que quieres sacar', onchange: () => { m.goal = +goal.value; done(); } }, ...[5, 6, 7, 8, 9, 10].map(v => el('option', { value: v, textContent: v, selected: v === m.goal })));
   const show = () => {
@@ -74,7 +74,7 @@ export function marksPanel(marks, { el, lab, ico, uid }, save) {
   const box = (label, v, max, set, hint = '–') => { const i = el('input', { value: v === null || v === undefined ? '' : say(v), ariaLabel: label, placeholder: hint, inputMode: 'decimal', autocomplete: 'off', maxLength: 5, onfocus: () => i.select(), oninput: () => { const x = read(i.value, max), bad = Number.isNaN(x); i.setAttribute('aria-invalid', bad); set(bad ? null : x); done(); } }); return i; };
   function add(name) { const p = { id: uid(), name, w: null, n: [null] }; m.parts.push(p); const r = row(p); list.append(r); done(); r.querySelector(name ? '.pc input' : '.nm').focus(); r.scrollIntoView({ block: 'nearest' }); }
   function row(p) {
-    const r = el('div', { className: 'part' }); let cells = [], hint; const what = () => p.name || 'esta parte';
+    const r = el('div', { className: 'scored' }); let cells = [], hint; const what = () => p.name || 'esta parte';
     const draw = () => {
       const name = el('input', { className: 'nm', value: p.name === 'Sin nombre' ? '' : p.name, placeholder: 'Nombre', ariaLabel: 'Nombre', maxLength: 40, autocomplete: 'off', oninput: () => { p.name = name.value; done(); } });
       const dots = el('button', { type: 'button', className: 'icon', ariaLabel: `Opciones de ${what()}`, onclick: () => { p.open = !p.open; draw(); r.fill(); } }, ico('more')); dots.setAttribute('aria-expanded', !!p.open);
