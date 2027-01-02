@@ -15,7 +15,7 @@ const ico = id => el('template', { innerHTML: `<svg class="i"><use href="#i-${id
 const lab = (id, ...text) => [ico(id), ...text], put = (b, id, text) => b.replaceChildren(...lab(id, text));
 // Por la clave de cada opción de `menu`, por el texto del botón de aceptar y por «grupo:valor» en las casillas de `choice`.
 const ICON = { edit: 'pen', cover: 'color', star: 'star', dup: 'dup', copy: 'copy', pdf: 'share', old: 'clock', del: 'trash', arch: 'box', qs: 'help', ask: 'help', draft: 'note', scan: 'scan', split: 'split', two: 'two', audio: 'play',
-  fold: 'folder', many: 'check', fit: 'fit', paper: 'p-rayado', clear: 'er', all: 'grid', page: 'page', fingers: 'hand', add: 'plus', new: 'plus', move: 'move', png: 'img', tpl: 'tpl', back: 'undo', ok: 'check', in: 'lasso', out: 'paste', pin: 'pin', prefs: 'gear', send: 'send', get: 'save', nb: 'plus', addpdf: 'pdf', sub: 'folder', shelf: 'box', trash: 'trash' };
+  copies: 'clock', fold: 'folder', many: 'check', fit: 'fit', paper: 'p-rayado', clear: 'er', all: 'grid', page: 'page', fingers: 'hand', add: 'plus', new: 'plus', move: 'move', png: 'img', tpl: 'tpl', back: 'undo', ok: 'check', in: 'lasso', out: 'paste', pin: 'pin', prefs: 'gear', send: 'send', get: 'save', nb: 'plus', addpdf: 'pdf', sub: 'folder', shelf: 'box', trash: 'trash' };
 const OKS = { Eliminar: 'trash', 'Eliminar todo': 'trash', Vaciar: 'trash', Crear: 'plus', 'Añadir': 'plus', 'Añadir hoja': 'plus', 'Guardar o compartir': 'share', 'Guardar archivo': 'save', Recuperar: 'undo', Restablecer: 'undo', Seguir: 'next', Mover: 'move', Enviar: 'send' };
 const CHIP = { 'icon:': 'x', 'pat:': 'p-liso', 'pat:rayas': 'p-rayado', 'pat:diagonal': 'p-diagonal', 'pat:puntos': 'p-puntos', 'pat:cuadros': 'p-cuadricula', 'pat:ondas': 'p-ondas', 'pat:degradado': 'p-degradado', 'label:claro': 'tag', 'label:oscuro': 'tag-o', 'label:texto': 'text', 'band:si': 'book', 'band:no': 'vert',
   'turn:v': 'vert', 'turn:h': 'land', 'turn:inf': 'inf', 'as:pdf': 'pdf', 'as:img': 'img', 'which:all': 'grid', 'which:now': 'page', 'which:star': 'star', 'which:some': 'check', 'to:one': 'page', 'to:all': 'book', 'look:limpia': 'page', 'look:foto': 'img',
@@ -191,7 +191,7 @@ async function home() {
   books.sort((a, b) => !!b.star - !!a.star);
   if (!subject(here)) here = null;
   if (!db.indexed()) drawHome(); // los cuadernos salen ya; lo que depende de mirar dentro, en cuanto se pueda
-  const ps = [...(await db.pageIndex()).values()], gone = ns.length - ns.filter(n => live.has(n.id)).length + ps.filter(p => p.trash && live.has(p.nb)).length;
+  const ps = [...(await db.pageIndex()).values()], gone = (await db.copies()).filter(r => live.has(r.id[0])).length + ns.length - ns.filter(n => live.has(n.id)).length + ps.filter(p => p.trash && live.has(p.nb)).length;
   $('trash').hidden = !gone; put($('trash'), 'trash', `Papelera (${gone})`);
   // Textos escritos con el teclado, para encontrarlos con el buscador, y dudas.
   const no = new Map(ns.filter(n => live.has(n.id)).flatMap(b => b.pageIds.map((id, i) => [id, [b.id, i]]))), seen = ps.filter(p => !p.trash && no.has(p.id));
@@ -481,11 +481,12 @@ $('new-folder').onclick = safe(async () => {
 });
 const bin = nbs => { const trash = Date.now(); return nbs.map(n => ['put', 'notebooks', { ...n, trash }]); };
 $('trash').onclick = safe(async () => {
-  const [fs, ns, ix] = await Promise.all([db.all('folders'), db.all('notebooks'), db.pageIndex()]), ps = [...ix.values()], by = new Map(ns.map(n => [n.id, n])), days = t => plural(Math.max(1, 30 - Math.floor((Date.now() - t) / 864e5)), 'día', 'días');
+  const [fs, ns, ix] = await Promise.all([db.all('folders'), db.all('notebooks'), db.pageIndex()]), ps = [...ix.values()], by = new Map(ns.map(n => [n.id, n])), old = (await db.copies()).filter(r => by.get(r.id[0]) && !by.get(r.id[0]).trash), days = (t, max = 30) => plural(Math.max(1, max - Math.floor((Date.now() - t) / 864e5)), 'día', 'días');
   const m = await menu('Papelera', [...ns.filter(n => n.trash).sort((a, b) => b.trash - a.trash).map(n => ['n' + n.id, `${n.name} · quedan ${days(n.trash)}`]),
-    ...ps.filter(p => p.trash && by.get(p.nb) && !by.get(p.nb).trash).sort((a, b) => b.trash - a.trash).map(p => ['p' + p.id, `Página de ${by.get(p.nb).name} · quedan ${days(p.trash)}`]), ['all', 'Vaciar la papelera', 'danger']], 'trash', v => v[0] === 'n' ? 'book' : 'page');
+    ...ps.filter(p => p.trash && by.get(p.nb) && !by.get(p.nb).trash).sort((a, b) => b.trash - a.trash).map(p => ['p' + p.id, `Página de ${by.get(p.nb).name} · quedan ${days(p.trash)}`]), ...(old.length ? [['copies', `Copias de antes de recibir (${old.length})`]] : []), ['all', 'Vaciar la papelera', 'danger']], 'trash', v => v[0] === 'n' ? 'book' : v === 'copies' ? 'clock' : 'page');
   if (!m) return;
-  if (m === 'all') { if (await sheet({ title: '¿Vaciar la papelera?', art: true, wink: 'gone', text: 'Se borrará todo lo que hay en ella. No se puede deshacer.', ok: 'Vaciar', danger: true })) await db.purge(Infinity); return home(); }
+  if (m === 'copies') return oldCopies(old, by, days);
+  if (m === 'all') { if (await sheet({ title: '¿Vaciar la papelera?', art: true, wink: 'gone', text: 'Se borrará todo lo que hay en ella. No se puede deshacer.', ok: 'Vaciar', danger: true })) { await db.purge(Infinity); await db.dropVersions(old.map(r => r.id)); } return home(); }
   const id = m.slice(1), n = m[0] === 'n' && by.get(id), p = m[0] === 'p' && ps.find(x => x.id === id);
   const a = await menu(n ? n.name : 'Página eliminada', [['back', 'Recuperar'], ['del', 'Eliminar para siempre', 'danger']]);
   if (a === 'back') {
@@ -496,6 +497,14 @@ $('trash').onclick = safe(async () => {
   } else if (a === 'del' && await sheet({ title: '¿Eliminar para siempre?', art: true, wink: 'gone', text: 'No se puede deshacer.', ok: 'Eliminar', danger: true })) await db.write(n ? await wipe([n]) : [['del', 'pages', id]]);
   await home();
 });
+// Cómo estaban los cuadernos justo antes de ponerse al día con lo recibido. Son «Versiones anteriores» que se quedan seguro una semana.
+async function oldCopies(old, by, days) {
+  const m = await menu('Copias de antes de recibir', old.map((r, i) => ['c' + i, `${by.get(r.id[0]).name} · ${dayOf(r.got)} · quedan ${days(r.got, 7)}`]), '', 'book'), r = m && old[m.slice(1)]; if (!r) return;
+  const b = by.get(r.id[0]), how = await menu(`${b.name}, antes de recibir`, [['copy', 'Abrirla como un cuaderno aparte'], ['back', 'Volver a esta copia'], ['del', 'Eliminar para siempre']]); if (!how) return;
+  if (how === 'del') { if (await sheet({ title: '¿Eliminar para siempre?', art: true, wink: 'gone', text: 'Se borra solo esta copia; el cuaderno sigue igual.', ok: 'Eliminar', danger: true })) await db.dropVersions([r.id]); }
+  else await useOld(b, r.id, how);
+  await home(); if (openOld) { const id = openOld; openOld = null; await openBook(id); }
+}
 const wipe = async nbs => { const ops = []; for (const n of nbs) { ops.push(['del', 'notebooks', n.id]); for (const p of await db.pagesOf(n.id)) ops.push(['del', 'pages', p.id]); } return ops; };
 $('folder-more').onclick = safe(async () => { if (subject(here)) return folderMenu(subject(here)); 
   const m = await menu(READER ? 'Tus cuadernos' : 'Todos los cuadernos', [...(PHONE && books.length ? [['send', 'Enviar todos los cuadernos']] : []), ...(READER ? [] : [['get', 'Recibir cuadernos', '', pickFile]]), ...(books.length ? [['many', 'Seleccionar cuadernos']] : []),
@@ -601,11 +610,13 @@ async function bookMenu(b) {
   await home(); if (openOld) { const id = openOld; openOld = null; await openBook(id); }
 }
 // Versiones anteriores: cómo estaba el cuaderno antes de cada rato de escritura.
+const dayOf = t => new Date(t).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 async function oldSheet(b) {
   const list = (await db.versionsOf(b.id)).filter(k => k[1] !== b.updated); if (!list.length) return toast('Este cuaderno aún no tiene versiones anteriores. Se guardan solas cada vez que escribes en él.');
-  const day = t => new Date(t).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-  const m = await menu('Versiones anteriores', list.map((k, i) => ['v' + i, `${day(k[1])} · ${plural(k[2], 'página', 'páginas')}`, '', null, cfg.winks && G.chapter(k[1], list.length - i)]), 'old', 'clock'), id = m && list[m.slice(1)]; if (!id) return;
-  const how = await menu(`Cómo estaba el ${day(id[1])}`, [['copy', 'Abrirla como un cuaderno aparte'], ['back', 'Volver a esta versión']]); if (!how) return;
+  const m = await menu('Versiones anteriores', list.map((k, i) => ['v' + i, `${dayOf(k[1])} · ${plural(k[2], 'página', 'páginas')}`, '', null, cfg.winks && G.chapter(k[1], list.length - i)]), 'old', 'clock'), id = m && list[m.slice(1)]; if (!id) return;
+  const how = await menu(`Cómo estaba el ${dayOf(id[1])}`, [['copy', 'Abrirla como un cuaderno aparte'], ['back', 'Volver a esta versión']]); if (how) await useOld(b, id, how);
+}
+async function useOld(b, id, how) {
   const v = await db.version(id), now = Date.now(); if (!v) return;
   if (how === 'copy') {
     const nid = db.uid(), ps = v.pages.map(p => ({ ...p, id: db.uid(), nb: nid }));

@@ -327,7 +327,7 @@ export async function applyPass({ m, file }, back = new Set(), onStep = () => {}
     if (here) {
       const { trash, ...a } = here, pages = await db.pagesOf(a.id), r = Y.join({ nb: a, pages, st: Y.stamp(a, pages, old, now) }, { nb: far, pages: fp, st: fst }, { ...tool, now });
       how = trash ? 'new' : r.changed ? 'upd' : 'same'; nb = r.nb; st = r.st; news = r.news;
-      if (r.changed) await db.keepVersion(a, inOrder(a, pages));
+      if (r.changed) await db.keepVersion(a, inOrder(a, pages), now);
       ops = [...[...r.put, ...r.bin].map(p => ['put', 'pages', p]), ...r.wipe.map(i => ['del', 'pages', i])]; if (!r.changed && !trash) ops = null;
     }
     const f = own.get(nb.folderId) || own.get(far.folderId); if (f && f.id !== nb.folderId) nb = { ...nb, folderId: f.id };

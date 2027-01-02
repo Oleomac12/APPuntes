@@ -76,7 +76,7 @@ export async function purge(before = Date.now() - 30 * 864e5) {
 // ---- Versiones anteriores y plantillas ----
 // Van en una base de datos aparte: la de los apuntes no cambia de formato.
 // sync {id: cuaderno, ...} = lo que recuerda sync.js para unir cuadernos de dos dispositivos; con id '*', las asignaturas
-// versions {id:[cuaderno, momento, nº de páginas], nb, pages} · refs {id, blobs: archivos que usa esa versión} · templates {id,name,w,h,paper,tint,pdf,under}
+// versions {id:[cuaderno, momento, nº de páginas], nb, pages} · refs {id, blobs: archivos que usa esa versión, got?: cuándo se guardó por recibir ese cuaderno de otro dispositivo} · templates {id,name,w,h,paper,tint,pdf,under}
 let xp;
 const extra = () => xp ??= new Promise((ok, ko) => {
   const r = indexedDB.open('apuntes-mas', 2);
@@ -99,15 +99,22 @@ export const versionsOf = async nb => (await wrap((await extra()).transaction('v
 export const version = async id => wrap((await extra()).transaction('versions').objectStore('versions').get(id));
 export const pageBlobs = p => [...(p.pdf ? [p.pdf.blob] : []), ...[...p.items, ...p.under || []].flatMap(i => i.blob ? [i.blob] : [])];
 // Se guardan las 4 últimas y, de antes, una por día, hasta 12 por cuaderno.
-export async function keepVersion(nb, pages) {
+// Las que se guardan al recibir un cuaderno (`got`) están además en la papelera, y esa semana no las quita nadie.
+const WEEK = 7 * 864e5, recent = r => r.got > Date.now() - WEEK;
+export async function keepVersion(nb, pages, got) {
   if (!pages.some(p => p.items.length)) return;
-  const id = [nb.id, nb.updated, pages.length], old = await versionsOf(nb.id); if (old.some(k => k[1] === nb.updated)) return;
-  const days = new Set(), all = [id, ...old].sort((a, b) => b[1] - a[1]), stay = all.filter((k, i) => { const d = new Date(k[1]).toDateString(), first = !days.has(d); days.add(d); return i < 4 || first; }).slice(0, 12);
+  const refs = await xall('refs', ofBook(nb.id)), same = refs.find(r => r.id[1] === nb.updated);
+  if (same) { if (got) await xtx(['refs'], t => t.objectStore('refs').put({ ...same, got })); return; }
+  const id = [nb.id, nb.updated, pages.length], safe = refs.filter(recent).map(r => r.id);
+  const days = new Set(), all = [id, ...refs.map(r => r.id)].sort((a, b) => b[1] - a[1]), stay = all.filter((k, i) => { const d = new Date(k[1]).toDateString(), first = !days.has(d); days.add(d); return i < 4 || first; }).slice(0, 12);
   await xtx(['versions', 'refs'], t => {
-    t.objectStore('versions').put({ id, nb, pages }); t.objectStore('refs').put({ id, blobs: [...new Set(pages.flatMap(pageBlobs))] });
-    for (const k of all) if (!stay.includes(k)) for (const s of ['versions', 'refs']) t.objectStore(s).delete(k);
+    t.objectStore('versions').put({ id, nb, pages }); t.objectStore('refs').put({ id, blobs: [...new Set(pages.flatMap(pageBlobs))], ...(got ? { got } : {}) });
+    for (const k of all) if (!stay.includes(k) && !safe.includes(k) && !(got && k === id)) for (const s of ['versions', 'refs']) t.objectStore(s).delete(k);
   });
 }
+// Las copias de la papelera, de la más nueva a la más antigua.
+export const copies = async () => (await xall('refs')).filter(recent).sort((a, b) => b.got - a.got);
+export const dropVersions = ids => xtx(['versions', 'refs'], t => { for (const k of ids) for (const s of ['versions', 'refs']) t.objectStore(s).delete(k); });
 
 // Borra imágenes y PDF que ya no usa ninguna página. Solo se llama al arrancar,
 // cuando todavía no hay historial de deshacer que pueda necesitarlos.
