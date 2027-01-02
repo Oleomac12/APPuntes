@@ -19,19 +19,22 @@ export function straight(a, b) {
   const [dx, dy] = sub(b, a), t = Math.tan(3 * RAD);
   return Math.abs(dy) < Math.abs(dx) * t ? [b[0], a[1]] : Math.abs(dx) < Math.abs(dy) * t ? [a[0], b[1]] : b;
 }
-// Una línea: todo el trazo va pegado a un eje. Se admite algo de curva de la muñeca, un gancho al empezar y el rebote al frenar.
-function asLine(P, L, min) {
+// Una línea: un trazo abierto que avanza sin hacer nada raro. Una línea larga a mano se curva y serpentea bastante, así que se admite mucho;
+// lo que se descarta es lo que vuelve atrás, da vueltas o hace esquina. Va de donde se empezó a donde está el lápiz.
+function asLine(P, min) {
   const c = [0, 1].map(i => avg(P.map(p => p[i]))), Q = P.map(p => sub(p, c)), g = Math.atan2(2 * avg(Q.map(q => q[0] * q[1])), avg(Q.map(q => q[0] ** 2 - q[1] ** 2))) / 2, u = [Math.cos(g), Math.sin(g)], v = [-u[1], u[0]];
-  const T = Q.map(q => dot(q, u)), D = Q.map(q => dot(q, v)), t0 = Math.min(...T), t1 = Math.max(...T), l = t1 - t0, far = Math.max(...D) - Math.min(...D);
-  if (l < min * .75 || L > l * 1.25 + min * 1.1 || L > l * 1.9 || far > Math.max(l * .15, min * .2) || Math.abs(T.at(-1) - T[0]) < l * .55) return null;
-  const e = [t0, t1].map(t => [0, 1].map(i => c[i] + u[i] * t)); if (T[0] > T.at(-1)) e.reverse();
-  return { f: 'l', C: [e[0], straight(...e)] };
+  const T = Q.map(q => dot(q, u)), D = Q.map(q => dot(q, v)), l = Math.max(...T) - Math.min(...T), far = Math.max(...D) - Math.min(...D);
+  if (l < min * .75 || far > Math.max(l * .3, min * .25) || Math.abs(T.at(-1) - T[0]) < l * .55) return null;
+  let back = 0, fine = 0; for (let i = 1; i < P.length; i++) { back += Math.max(0, (T[i - 1] - T[i]) * Math.sign(T.at(-1) - T[0])); fine += len(sub(P[i], P[i - 1])); }
+  if (back > l * .12 + min * .6 || fine > l * 1.55 + min * .7) return null; // letra seguida
+  let at = P[0], L = 0; for (const p of P) { const d = len(sub(p, at)); if (d > l * .06) { L += d; at = p; } } // a pasos grandes, para no sumar el temblor
+  return L > l * 1.4 + min * .6 ? null : { f: 'l', C: [P[0], straight(P[0], P.at(-1))] };
 }
 // raw = [x, y, presión, …]; min = tamaño más pequeño que cuenta. Devuelve { f, C } o null si no se parece a nada.
 export function recognise(raw, min) {
   if (raw.length < 6) return null;
-  const { P, L } = even(raw, 96, min * .14), a = P[0], b = P.at(-1), c = sub(b, a), l = len(c);
-const line = asLine(P, L, min); if (line) return line;
+  const { P, L } = even(raw, 96, min * .14), l = len(sub(P.at(-1), P[0]));
+  const line = asLine(P, min); if (line) return line;
   // La caja más pequeña que lo rodea, probando giros.
   let best = null;
   for (let g = -45; g < 45; g += 1.5) {

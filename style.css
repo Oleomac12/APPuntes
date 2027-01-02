@@ -115,6 +115,11 @@ body.split{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr) minmax(0,1fr);
 #colors button{width:44px;height:40px;min-height:0;flex:none;padding:0;background:none!important;display:grid;place-items:center;position:relative}
 #colors button::before{content:"";width:26px;height:26px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1.500px var(--ring)}
 #colors [aria-pressed=true]::before{box-shadow:0 0 0 2.500px var(--panel),0 0 0 5px var(--accent)}
+#tools #colors.dense{display:grid;grid-template-columns:24px 24px;gap:0 1px;justify-items:center}.dense button{width:24px!important;height:36px!important}#colors.dense button::before{width:20px;height:20px}#colors.dense .wheel{grid-column:1/-1;width:44px!important}#colors.dense .wheel::before{width:26px;height:26px}
+.phone #tools #colors.dense{display:flex;flex:none}.phone .dense button{width:32px!important;height:40px!important}
+.pal{display:flex;align-items:center;justify-content:space-between;min-height:0;margin:6px 0 4px;font-size:14px;color:var(--dim)}.pal .icon{width:34px;height:30px;min-height:0;margin:-4px 0;background:none}.any select{width:auto;max-width:60%}
+.pals{display:grid;grid-template-columns:1fr 1fr;column-gap:8px}.pals>:not(.half){grid-column:1/-1}.half .swatches,.half.swatches{grid-template-columns:repeat(6,1fr)}
+.swatches i{aspect-ratio:1;border-radius:50%;border:2px dashed var(--rim)}
 #colors .wheel::before{background:conic-gradient(red,#fc0,#0b0,#0cf,#33f,#f0c,red)}
 dialog ul{margin:0 0 6px;padding-left:22px;font-weight:600;overflow-wrap:anywhere}
 #scroll{flex:1;overflow:auto;overflow-anchor:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}

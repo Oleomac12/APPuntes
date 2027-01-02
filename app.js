@@ -25,6 +25,10 @@ const PASTELS = ['#f7a8b8', '#f9b9a4', '#fbcf9d', '#fbe59a', '#dcec9f', '#b5e3a8
   '#fbd3dc', '#fcdccf', '#fde7cd', '#fdf2cc', '#edf6cf', '#daf1d3', '#d0f0e2', '#cfeff0', '#d2e9fa', '#d6dffa', '#e2d9f9', '#f1d7f4'];
 const VIVID = ['#e5232e', '#f2600c', '#f5a300', '#f7d000', '#7cc520', '#12a150', '#00a3a3', '#0091ea', '#2447d8', '#6a35d9', '#b427c9', '#e0218a',
   '#000000', '#1c2140', '#4a5068', '#8a90a3', '#7a1620', '#7a3b0c', '#5e5208', '#0e4f2c', '#0b4a5e', '#14256e', '#43207f', '#701554'];
+// Paletas ya hechas, de 12 colores como mucho: más no caben en la barra. El id se guarda: no cambiarlo.
+const PALETTES = [['pastel', 'Pastel', PASTELS.slice(0, 12)], ['claro', 'Pastel claro', PASTELS.slice(12)], ['vivo', 'Vivos', VIVID.slice(0, 12)], ['oscuro', 'Oscuros', VIVID.slice(12)],
+  ['mar', 'Mar', ['#03254c', '#1167b1', '#2a9df4', '#48bfe3', '#56cfc2', '#168aad']], ['bosque', 'Bosque', ['#1b4332', '#2d6a4f', '#52a675', '#a3b18a', '#7f5539', '#b08968']],
+  ['ocaso', 'Atardecer', ['#3d1e6d', '#8a2a8c', '#d63a6a', '#f2683c', '#f9a03f', '#f7cf5b']], ['fluor', 'Flúor', ['#faff00', '#39ff14', '#00f0ff', '#ff3df2', '#ff6b00', '#ff2d55']]].map(([id, name, colors]) => ({ id, name, colors }));
 const INKS = ['#1c2140', '#2447d8', '#d92d20', '#12805c', '#8a3fd1', '#e07a00'];
 const MARKS = ['#ffd60a', '#7ee04b', '#ff8fc0', '#62c8ff', '#ffa94d'];
 const pref = (k, d) => { try { return JSON.parse(localStorage.getItem('ap-' + k)) ?? d; } catch { return d; } };
@@ -743,6 +747,10 @@ function useColor(k, c, t = Date.now()) {
   if (e) e.t = t; else l[l.reduce((m, x, i) => x.t < l[m].t ? i : m, 0)] = { c, t };
   setPref('pal', pal);
 }
+// En la barra salen los recientes o una paleta fija, a elegir en «Colores»; una elección para escribir y otra para subrayar.
+let myPals = pref('palettes', []);
+const palettes = () => [...myPals, ...PALETTES], barPal = k => palettes().find(p => p.id === pref('bar', {})[palette(k)]);
+const setBar = (k, id) => setPref('bar', { ...pref('bar', {}), [palette(k)]: id });
 // La primera vez se sacan de lo que ya hay escrito, del cuaderno más reciente al más antiguo.
 async function seedColors() {
   if (pal) return;
@@ -1066,10 +1074,10 @@ function drawTools() {
     const m = onlyHl ? 2 : wholeErase ? 0 : 1, set = (w, h) => { wholeErase = w; onlyHl = h; setPref('whole', w); setPref('onlyhl', h); };
     $('sizes').append(press(el('button', { textContent: ['Trazo entero', 'Solo la parte', 'Solo marcador'][m], className: 'word', onclick: () => { set(...[[false, false], [false, true], [true, false]][m]); drawTools(); } }), true));
   }
-  const list = k && k !== 'er' ? (pal || fresh())[palette(k)].map(x => x.c) : [], now = it?.c || color[k];
+  const fixed = k && k !== 'er' && barPal(k), list = fixed ? fixed.colors : k && k !== 'er' ? (pal || fresh())[palette(k)].map(x => x.c) : [], now = it?.c || color[k];
   const setC = c => { if (k !== 'tab' && k !== 'mix') { color[k] = c; setPref('color', color); } useColor(k, c); T.restyle({ c }); drawTools(); };
-  $('colors').replaceChildren(...list.map(c => { const b = press(el('button', { ariaLabel: 'Color ' + c, onclick: () => setC(c) }), c === now); b.style.setProperty('--c', c); return b; }));
-  if (list.length) $('colors').append(press(el('button', { className: 'wheel', ariaLabel: 'Más colores', onclick: safe(async () => { const c = await colorSheet(now); if (c) setC(c); }) }), !!now && !list.includes(now)));
+  $('colors').classList.toggle('dense', list.length > 7); $('colors').replaceChildren(...list.map(c => { const b = press(el('button', { ariaLabel: 'Color ' + c, onclick: () => setC(c) }), c === now); b.style.setProperty('--c', c); return b; }));
+  if (list.length) $('colors').append(press(el('button', { className: 'wheel', ariaLabel: 'Más colores', onclick: safe(async () => { const c = await colorSheet(now, k); if (c) setC(c); }) }), !!now && !list.includes(now)));
   const soft = k === 'pen' || k === 'hl'; if (soft && cfg.slide) { if (!$('smooths').querySelector('.slide')) $('smooths').replaceChildren(slider()); $('smooths').firstChild.show(); }
   else $('smooths').replaceChildren(...(soft ? SMOOTH : []).map(n => press(el('button', { textContent: n + '%', ariaLabel: `Suavidad ${n} %`, onclick: () => { smooth = n; setPref('smooth2', n); drawTools(); } }), n === smooth)));
   $('styles').replaceChildren(...(k === 'pen' ? [el('button', { className: 'icon', ariaLabel: `${STYLES.find(x => x[0] === style)[1]}. Tocar para cambiar`, innerHTML: `<svg><use href="#i-${style}"/></svg>`, onclick: safe(styleSheet) })]
@@ -1100,12 +1108,33 @@ async function styleSheet() {
   style = was; const r = await sheet({ title: 'Tipo de lápiz', ok: null, near: true, cancel: 'Cerrar', body: [el('div', { className: 'list pens' }, ...rows)] });
   if (STYLES.some(x => x[0] === r)) { style = r; setPref('style', r); drawTools(); }
 }
-// Colores pastel, vivos o cualquiera.
-async function colorSheet(now) {
-  const d = $('sheet'), grid = (t, list) => [el('p', { textContent: t }), el('div', { className: 'swatches' }, ...list.map(c => { const b = el('button', { value: c, ariaLabel: 'Color ' + c }); b.style.setProperty('--c', c); if (c === now) b.setAttribute('aria-current', 'true'); return b; }))];
-  const own = el('input', { type: 'color', value: now || '#000000', ariaLabel: 'Elegir otro color', onchange: e => d.close(e.target.value) });
-  const r = await sheet({ title: 'Colores', ok: null, near: true, cancel: 'Cerrar', body: [...grid('Pastel', PASTELS), ...grid('Vivos y oscuros', VIVID), el('label', { className: 'any' }, 'Cualquier otro', own)] });
+// Colores: qué sale en la barra, las paletas (las tuyas primero) y cualquier otro.
+const colorDots = (list, now, more = {}) => el('div', { className: 'swatches' }, ...list.map(c => { const b = el('button', { value: c, ariaLabel: 'Color ' + c, ...more }); b.style.setProperty('--c', c); if (c === now) b.setAttribute('aria-current', 'true'); return b; }));
+async function colorSheet(now, kind) {
+  const d = $('sheet'), own = el('input', { type: 'color', value: now || '#000000', ariaLabel: 'Elegir otro color', onchange: e => d.close(e.target.value) });
+  const inBar = el('select', { ariaLabel: 'En la barra', onchange: e => { setBar(kind, e.target.value); drawTools(); } }, el('option', { value: '', textContent: 'Colores recientes' }), ...palettes().map(p => el('option', { value: p.id, textContent: p.name }))); inBar.value = barPal(kind)?.id || '';
+  const r = await sheet({ title: 'Colores', ok: null, near: true, cancel: 'Cerrar', body: [el('label', { className: 'any' }, 'En la barra', inBar),
+    el('div', { className: 'pals' }, ...palettes().map(p => el('div', { className: p.colors.length > 6 ? '' : 'half' }, el('p', { className: 'pal' }, el('span', { textContent: p.name }), ...(p.own ? [el('button', { className: 'icon', value: 'edit:' + p.id, ariaLabel: 'Cambiar la paleta ' + p.name, innerHTML: '<svg><use href="#i-pen"/></svg>' })] : [])), colorDots(p.colors, now)))),
+    el('label', { className: 'any' }, 'Cualquier otro', own), el('button', { value: 'new' }, ...lab('plus', 'Nueva paleta'))] });
+  if (r === 'new') return palSheet(null, kind); if (r?.startsWith('edit:')) return palSheet(myPals.find(p => p.id === r.slice(5)), kind);
   return /^#[0-9a-f]{6}$/i.test(r || '') ? r : null;
+}
+// Crear o cambiar una paleta: se tocan los colores que se quieren. Una nueva pasa directamente a la barra.
+const PAL_MAX = 12;
+async function palSheet(p, kind) {
+  let list = [...p?.colors || []]; const mine = el('div', { className: 'swatches mine' }), count = el('small');
+  const put = c => { if (list.includes(c)) list = list.filter(x => x !== c); else if (list.length < PAL_MAX) list.push(c); show(); };
+  const tap = e => { const b = e.target.closest('button'); if (b) put(b.value); }, grids = PALETTES.map(q => { const g = colorDots(q.colors, null, { type: 'button' }); g.onclick = tap; if (q.colors.length < 7) g.classList.add('half'); return g; });
+  const show = () => {
+    mine.replaceChildren(...colorDots(list, null, { type: 'button' }).children, ...Array.from({ length: PAL_MAX - list.length }, () => el('i'))); count.textContent = `${list.length} de ${PAL_MAX}. Toca un color para añadirlo o quitarlo.`;
+    for (const g of grids) for (const b of g.children) b.toggleAttribute('aria-current', list.includes(b.value)); const ok = $('sheet').querySelector('button[value=ok]'); if (ok) ok.disabled = !list.length;
+  };
+  mine.onclick = tap; const own = el('input', { type: 'color', value: '#3366cc', ariaLabel: 'Añadir otro color', onchange: e => { if (!list.includes(e.target.value)) put(e.target.value); } });
+  const wait = sheet({ title: p ? 'Cambiar paleta' : 'Nueva paleta', ok: 'Guardar', body: [field('Nombre', 'name', p?.name || `Mi paleta ${myPals.length + 1}`), mine, count, el('div', { className: 'pals' }, ...grids), el('label', { className: 'any' }, 'Cualquier otro', own), ...(p ? [el('button', { type: 'button', className: 'danger', onclick: () => $('sheet').close('del') }, ...lab('trash', 'Eliminar paleta'))] : [])] });
+  show(); const r = await wait; if (!r) return null;
+  if (r === 'del') { if (!await sheet({ title: `¿Eliminar «${p.name}»?`, text: 'Lo que ya has escrito con sus colores no cambia.', ok: 'Eliminar', danger: true })) return null; myPals = myPals.filter(x => x.id !== p.id); }
+  else { const q = { id: p?.id || db.uid(), name: r.name.trim() || 'Mi paleta', colors: list, own: 1 }; myPals = p ? myPals.map(x => x.id === p.id ? q : x) : [...myPals, q]; if (!p) setBar(kind, q.id); }
+  setPref('palettes', myPals); drawTools(); if (!p) hey('Paleta guardada. Ya la tienes en la barra.', 'saved'); return null;
 }
 // Con el lápiz o la palma apoyados en la pantalla, Safari no envía el «clic» de un segundo dedo.
 // Por eso la barra responde al levantar el dedo y descarta el clic que pueda llegar después.
@@ -1220,7 +1249,7 @@ function feed(e) {
     const c = d.form.C[d.grip], m = d.o ? 1e5 : 0, { w: W, h: H } = d.v.page, to = d.from ??= d.form.f === 'l' ? [0, 0] : [c[0] - hx, c[1] - hy];
     d.form = { ...d.form, C: pull(d.form.f, d.form.C, d.grip, [Math.max(-m, Math.min(W + m, x + to[0])), Math.max(0, Math.min(H, y + to[1]))]) }; return;
   }
-  if (cfg.shapes && (!d.still || Math.hypot(x - d.still[0], y - d.still[1]) * S > 10)) { d.still = [x, y]; d.stillAt = performance.now(); d.stillN = d.raw.length; d.watch ||= setTimeout(() => holding(d), HOLD); }
+  if (cfg.shapes && (!d.still || Math.hypot(x - d.still[0], y - d.still[1]) * S > 13)) { d.still = [x, y]; d.stillAt = performance.now(); d.stillN = d.raw.length; d.watch ||= setTimeout(() => holding(d), HOLD); }
   const p = d.raw, n = p.length, last = e.type === 'pointerup';
   let pr = e.pointerType === 'mouse' ? .5 : e.pressure || (n ? p[n - 1] : .3);
   if (n) { if (Math.hypot(x - p[n - 3], y - p[n - 2]) * S < (last ? .1 : .4)) return; pr = p[n - 1] * .6 + pr * .4; }

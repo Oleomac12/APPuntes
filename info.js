@@ -13,7 +13,8 @@ export const GUIDE = [
     ['Formas perfectas', 'Dibuja una línea, un rectángulo o un círculo y, sin levantar el lápiz, déjalo quieto un momento. Si sigues sin levantarlo, puedes ajustar el tamaño. Al soltar, los puntos azules lo cambian y «Mover» lo lleva a otro sitio. Más tarde, tócalo con el dedo para volver a cambiarlo. Deshacer devuelve tu trazo.'],
     ['Copiar el estilo', 'Deja el lápiz quieto un momento sobre un trazo y coges su color, su grosor y su tipo.'],
     ['Hoja de borrador', 'En los tres puntos del cuaderno: una ventana para hacer cuentas. Se mueve por arriba y no se mezcla con tus apuntes.'],
-    ['Colores', 'Salen los últimos que has usado. El círculo de colores abre los pastel, los vivos y cualquier otro.'],
+    ['Colores', 'En la barra salen los últimos que has usado. El círculo de colores abre las paletas y cualquier otro color.'],
+    ['Paletas', 'En el círculo de colores, «En la barra» deja fija la paleta que elijas en vez de los recientes, una para escribir y otra para subrayar. Con «Nueva paleta» haces las tuyas, de hasta 12 colores.'],
     ['Goma', 'Su último botón cambia entre borrar el trazo entero, solo la parte que tocas o solo el subrayado.'],
     ['Goma rápida', 'Mantén el dedo en la goma mientras borras. Al soltarla vuelve lo que estuvieras usando.'],
     ['Texto', 'Toca la página para escribir con el teclado. Con «Mover» lo cambias de sitio. La N lo pone en negrita.'],
@@ -72,6 +73,7 @@ export const GUIDE = [
 ];
 // [número, fecha, novedades, título del capítulo, nombre que se ve]. Hasta la 22 fueron versiones de prueba.
 export const VERSIONS = [
+  [30, '2 de enero de 2027', ['La línea recta sale también con trazos largos, curvados o poco precisos', 'Ocho paletas de colores y las que tú crees', 'Elegir si en la barra salen los colores recientes o una paleta fija'], 'Cincuenta sombras de boli', '1.5'],
   [29, '2 de enero de 2027', ['Un grosor más, entre el segundo y el tercero', 'Suavizado al 20 %, y el del 100 % mucho más suave', 'Suavizado con barra deslizante, si lo activas en Ajustes'], 'Más suave que un guante de seda', '1.4'],
   [28, '2 de enero de 2027', ['La línea recta sale aunque el trazo sea corto, se curve un poco o rebote al frenar'], 'Atrapa una línea', '1.3.2'],
   [27, '2 de enero de 2027', ['Las formas perfectas salen aunque la mano tiemble un poco o el trazo sea rápido, y antes'], 'Misión: pulso imposible', '1.3.1'],
