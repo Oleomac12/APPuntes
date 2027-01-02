@@ -404,7 +404,7 @@ async function prefs(tab = 'ajustes') {
       // Cada función que se puede apagar. Apagarla solo la quita de la vista: no borra nada.
       ['Funciones', [
         [sw('Calendario', 'Si lo apagas, desaparece del inicio. Lo apuntado se conserva.', cfg.cal, v => { setCfg('cal', v); drawNext(); }), 'examenes entregas fechas activar desactivar'],
-        [sw('Calculadora de notas', 'En los tres puntos de cada asignatura. Si la apagas, las notas que hayas puesto se conservan.', cfg.marks, v => { setCfg('marks', v); drawHome(); }), 'nota media examen entrega practica porcentaje aprobar desactivar activar ocultar quitar']],
+        [sw('Calculadora de notas', 'En los tres puntos de cada asignatura. Si la apagas, las notas que hayas puesto se conservan.', cfg.marks, v => { setCfg('marks', v); drawHome(); }), 'nota media examen entrega practica porcentaje aprobar desactivar activar ocultar quitar']]],
       ['Cuadernos', [
         [sw('Ver dos páginas juntas', '', pref('two', false), v => { setPref('two', v); if (!nb) two = v; else if (!nb.board && two !== v) reflow(() => { two = v; }); })],
         [sw('Abrir por donde lo dejaste', 'Si está apagado, se abren por la primera página.', cfg.resume, v => setCfg('resume', v))],
