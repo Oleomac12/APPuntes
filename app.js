@@ -7,6 +7,7 @@ import { GUIDE, VERSIONS } from './info.js';
 import { FILMS, filmOf, filmUrl, filmSrc, sceneSrc } from './carteles.js';
 import { PINS, TOPICS, pinOf, pinSrc, mosaic } from './dibujos.js';
 import * as G from './guinos.js';
+import { calendar, KINDS, soon as inDays, dayKey } from './cal.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -18,7 +19,7 @@ const ICON = { edit: 'pen', cover: 'color', star: 'star', dup: 'dup', copy: 'cop
   copies: 'clock', fold: 'folder', many: 'check', fit: 'fit', paper: 'p-rayado', clear: 'er', all: 'grid', page: 'page', fingers: 'hand', add: 'plus', new: 'plus', move: 'move', png: 'img', tpl: 'tpl', back: 'undo', ok: 'check', in: 'lasso', out: 'paste', pin: 'pin', prefs: 'gear', send: 'send', get: 'save', nb: 'plus', addpdf: 'pdf', sub: 'folder', shelf: 'box', trash: 'trash' };
 const OKS = { Eliminar: 'trash', 'Eliminar todo': 'trash', Vaciar: 'trash', Crear: 'plus', 'Añadir': 'plus', 'Añadir hoja': 'plus', 'Guardar o compartir': 'share', 'Guardar archivo': 'save', Recuperar: 'undo', Restablecer: 'undo', Seguir: 'next', Mover: 'move', Enviar: 'send' };
 const CHIP = { 'icon:': 'x', 'pat:': 'p-liso', 'pat:rayas': 'p-rayado', 'pat:diagonal': 'p-diagonal', 'pat:puntos': 'p-puntos', 'pat:cuadros': 'p-cuadricula', 'pat:ondas': 'p-ondas', 'pat:degradado': 'p-degradado', 'label:claro': 'tag', 'label:oscuro': 'tag-o', 'label:texto': 'text', 'band:si': 'book', 'band:no': 'vert',
-  'turn:v': 'vert', 'turn:h': 'land', 'turn:inf': 'inf', 'as:pdf': 'pdf', 'as:img': 'img', 'which:all': 'grid', 'which:now': 'page', 'which:star': 'star', 'which:some': 'check', 'to:one': 'page', 'to:all': 'book', 'look:limpia': 'page', 'look:foto': 'img',
+  'turn:v': 'vert', 'turn:h': 'land', 'turn:inf': 'inf', 'as:pdf': 'pdf', 'as:img': 'img', 'which:all': 'grid', 'which:now': 'page', 'which:star': 'star', 'which:some': 'check', 'to:one': 'page', 'to:all': 'book', 'look:limpia': 'page', 'look:foto': 'img', ...Object.fromEntries(KINDS.map(([k, , i]) => ['kind:' + k, i])),
   ...Object.fromEntries(D.PAPERS.map(([k]) => ['paper:' + k, 'p-' + k])) };
 const COVERS = ['#3f63e0', '#e5484d', '#f2a516', '#1f9d8b', '#8a4fd0', '#e0569b', '#3a3f55'];
 const PASTELS = ['#f7a8b8', '#f9b9a4', '#fbcf9d', '#fbe59a', '#dcec9f', '#b5e3a8', '#a3e0c4', '#9fdfe0', '#a5d4f5', '#aebff5', '#c6b3f2', '#e3b0ea',
@@ -184,7 +185,7 @@ let folders = [], shelf = [], books = [], texts = [], doubts = [], // shelf: asi
 const cmp = (a, b) => a.name.localeCompare(b.name, 'es', { numeric: true });
 const subject = id => [...folders, ...shelf].find(f => f.id === id), kept = b => shelf.some(f => f.id === b.folderId);
 async function home() {
-  const [fs, ns] = await Promise.all([db.all('folders'), db.all('notebooks')]), live = new Set(ns.filter(n => !n.trash).map(n => n.id));
+  const [fs, ns] = await Promise.all([db.all('folders'), db.all('notebooks'), agenda.load()]), live = new Set(ns.filter(n => !n.trash).map(n => n.id));
   folders = fs.filter(f => !f.trash && !f.arch); shelf = fs.filter(f => !f.trash && f.arch).sort(cmp); books = ns.filter(n => !n.trash);
   $('shelf').hidden = !shelf.length; put($('shelf'), 'box', `Archivadas (${shelf.length})`);
   folders.sort(cmp); books.sort(cfg.order === 'nombre' ? cmp : cfg.order === 'creado' ? (a, b) => b.created - a.created : (a, b) => b.updated - a.updated);
@@ -200,6 +201,15 @@ async function home() {
   drawHome();
   G.review({ folders: fs.filter(f => !f.trash), books, pages: ps }); praise();
 }
+// ---- Calendario ---- (cal.js). En el inicio, solo un botón; debajo del buscador sale lo primero que haya en los próximos 7 días.
+const agenda = calendar({ el, ico, lab, sheet, field, choice, swap, safe, db, box: $('cal'), subjects: () => folders, subject, wink: () => wink(W('cal')), changed: () => drawNext() });
+let nextDay = '';
+function drawNext() {
+  const e = agenda.next(), b = $('next-up'); nextDay = dayKey(); b.hidden = !e; if (!e) return;
+  b.replaceChildren(ico('cal'), el('span', { textContent: agenda.title(e) }), el('b', { textContent: inDays(e.day) })); b.onclick = safe(() => agenda.open(e.day));
+}
+$('calendar').onclick = safe(() => agenda.open()); tapOut($('cal'), () => true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && nextDay !== dayKey()) drawNext(); }); // ha cambiado el día con la app abierta
 // Los logros se enseñan solo en el inicio, para no interrumpir mientras se escribe, y cuando no hay otro aviso ni ventana.
 let praiseT;
 function praise() {
@@ -216,6 +226,7 @@ async function awardSheet() {
 let many = null; // cuadernos elegidos, cuando se están eligiendo varios
 let still = {}; const stay = k => still[k] ??= W(k);
 function drawHome() {
+  drawNext();
   const q = $('search').value.trim().toLocaleLowerCase('es'), f = subject(here), now = books.filter(b => !kept(b));
   const tab = (id, name, color, n, art) => {
     const i = pinOf(art) ? el('img', { className: 'mini', src: pinUi(art), alt: '' }) : el('i'); if (!pinOf(art)) i.style.background = color;
@@ -710,7 +721,7 @@ const pickFile = () => $('f-bak').click();
 // Sin lista van todos, y el mismo archivo vale para cualquier dispositivo: no hay que elegir a cuál ni recordar qué tiene cada uno. Con lista van esos (un cuaderno, varios o la asignatura `name`).
 async function sendBooks(list, name) {
   await settle(); const now = list || books; if (!now.length) return false;
-  hey('Preparando el envío…', 'load', 0); const blob = await F.makePass(now); $('toast').hidden = true;
+  hey('Preparando el envío…', 'load', 0); const blob = await F.makePass(now, !list); $('toast').hidden = true;
   const d = new Date(), what = list && (name || now.length === 1 && now[0].name), safeName = what ? ' ' + what.replace(/[\\/:*?"<>|\n]+/g, ' ').trim().slice(0, 40) : '', file = `APPuntes${safeName} ${today()} ${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}.apuntes`;
   return !!await offer([new File([blob], file, { type: blob.type })], `Guárdalo en iCloud Drive${DESK ? '' : ', o mándalo por AirDrop si es un iPad o un iPhone'}. Después, en el otro dispositivo, abre APPuntes y toca «Recibir».`, '', `Enviar ${what || plural(now.length, 'cuaderno', 'cuadernos')}`);
 }

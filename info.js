@@ -32,6 +32,12 @@ export const GUIDE = [
     ['Cambiar lo que ya está puesto', 'Toca el lazo de la barra y luego la imagen, la tabla o el texto.'],
     ['Escanear una hoja', 'En los tres puntos del cuaderno. Haz la foto, ajusta las esquinas y se añade como página, recta y sin sombras.'],
     ['PDF', 'Con «Añadir PDF», en el inicio del iPad, del iPhone y del ordenador, se convierte en un cuaderno y se abre: puedes escribir encima y seguir con páginas nuevas al final o entre medias. En el ordenador también puedes arrastrarlo a la ventana.']]],
+  ['Calendario', [
+    ['Exámenes y entregas', 'El botón del calendario está en el inicio, arriba. Con «Añadir» pones el tipo, el día y, si quieres, la asignatura, la hora y notas. Sale con el color de la asignatura.'],
+    ['Ver un día', 'Toca un día para ver lo que tiene. Si tocas «Añadir» con un día elegido, ya sale puesto. Otro toque en el mismo día vuelve a «Próximo».'],
+    ['Cambiar, terminar o eliminar', 'Toca lo que hayas apuntado. Con «Hecho» queda tachado y deja de salir como pendiente.'],
+    ['Lo que viene', 'Lo primero que tengas en los próximos 7 días sale en el inicio, debajo del buscador. La app no puede mandar avisos si está cerrada.'],
+    ['En tus otros dispositivos', 'El calendario va con «Enviar a otro dispositivo», si envías todos los cuadernos, y con la copia de seguridad.']]],
   ['Cuadernos', [
     ['Pestañas', 'Los cuadernos que abres quedan arriba. Toca uno para cambiar, o el + para abrir otro.'],
     ['Dos cuadernos a la vez', 'El botón de la pantalla partida abre otro cuaderno al lado. La barra de la izquierda sirve para los dos y actúa en el que tocaste por última vez.'],

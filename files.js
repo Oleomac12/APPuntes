@@ -2,6 +2,7 @@
 import * as db from './db.js';
 import * as D from './draw.js';
 import * as Y from './sync.js';
+import { joinEvents } from './cal.js';
 
 const V = new URL('./vendor/', import.meta.url).href;
 let lib;
@@ -210,9 +211,9 @@ export async function exportPdf(nb, onStep = () => {}, number = () => '', where 
 // Formato: "APUNTES1" + longitud del índice (uint32) + índice JSON + archivos uno detrás de otro.
 const MAGIC = 'APUNTES1';
 export async function makeBackup() {
-  const [folders, notebooks, pages, ids, templates, sync] = await Promise.all([db.all('folders'), db.all('notebooks'), db.all('pages'), db.keys('blobs'), db.templates(), db.syncs()]);
+  const [folders, notebooks, pages, ids, templates, sync, events] = await Promise.all([db.all('folders'), db.all('notebooks'), db.all('pages'), db.keys('blobs'), db.templates(), db.syncs(), db.events()]);
   const prefs = Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('ap-') && k !== 'ap-icon')); // gustos: colores, barra, ajustes
-  return pack(MAGIC, { made: Date.now(), folders, notebooks, pages, templates, prefs, sync }, ids);
+  return pack(MAGIC, { made: Date.now(), folders, notebooks, pages, templates, prefs, sync, events }, ids);
 }
 async function pack(magic, m, ids) {
   const blobs = [], parts = [];
@@ -270,6 +271,9 @@ export async function restoreBackup({ m, file }) {
     await db.put('blobs', { id: b.id, type: b.type, data: await file.slice(b.at, b.at + b.size).arrayBuffer() });
   await db.write(ops);
   for (const t of tpls) await db.putTemplate(t);
+  // Del calendario vuelve también lo que se había eliminado; lo que se eliminó en la copia no borra nada aquí.
+  const cal = new Map((await db.events()).map(e => [e.id, e])), days = (m.events || []).filter(e => !e.gone).flatMap(e => { const a = cal.get(e.id); return !a || !a.gone && e.updated > a.updated ? [e] : a.gone ? [{ ...e, updated: Math.max(Date.now(), a.updated + 1) }] : []; });
+  if (days.length) await db.putEvents(days);
   const put = new Set(ops.filter(o => o[1] === 'notebooks').map(o => o[2].id)), known = new Set((await db.syncs()).map(s => s.id));
   await db.putSync((m.sync || []).filter(s => put.has(s.id) && !known.has(s.id) && !have.has(s.id)));
   const fresh = !have.size && !!m.prefs; // app recién instalada: vuelven también los ajustes
@@ -286,20 +290,22 @@ const PASS = 'APPASAR1', tool = { place: D.place, height: D.textHeight };
 const blobsOf = (nb, pages) => [...(nb.cover?.img ? [nb.cover.img] : []), ...(nb.audio || []).map(a => a.blob), ...pages.flatMap(db.pageBlobs)];
 const inOrder = (nb, pages) => { const by = new Map(pages.map(p => [p.id, p])); return nb.pageIds.map(i => by.get(i)).filter(Boolean); };
 // Devuelve el archivo. Sirve igual para cualquiera de los otros dispositivos.
-export async function makePass(nbs) {
+// `whole`: van todos los cuadernos, y con ellos el calendario.
+export async function makePass(nbs, whole) {
   const now = Date.now(), all = new Map((await db.syncs()).map(s => [s.id, s])), books = [], pages = [], ids = new Set(), save = [];
   for (const nb of nbs) {
     const ps = await db.pagesOf(nb.id), st = { ...Y.stamp(nb, ps, all.get(nb.id), now), name: nb.name }, live = inOrder(nb, ps); save.push(st);
     const { sent, asked, via, at, name, ...s } = st; books.push({ nb: { ...nb, pageIds: live.map(p => p.id) }, st: s }); pages.push(...live); for (const b of blobsOf(nb, live)) ids.add(b);
   }
-  const use = new Set(nbs.map(n => n.folderId)), folders = (await db.all('folders')).filter(f => use.has(f.id)).map(({ trash, ...f }) => f), fs = all.get('*')?.f || {}, f = { ...fs };
+  const events = whole ? await db.events() : null, dated = new Set((events || []).map(e => e.folderId));
+  const use = new Set(nbs.map(n => n.folderId)), folders = (await db.all('folders')).filter(f => use.has(f.id) || !f.trash && dated.has(f.id)).map(({ trash, ...f }) => f), fs = all.get('*')?.f || {}, f = { ...fs };
   for (const x of folders) f[x.id] = Y.stampFolder(x, fs[x.id], now);
   // Los cuadernos que ya se habían pasado y aquí se han eliminado: el otro dispositivo pregunta qué hacer con ellos.
   // `at` distingue una eliminación de otra; si aquí se eliminó por aceptar la de otro, sigue siendo la misma y el tercero no la pregunta dos veces.
   const mine = new Map((await db.all('notebooks')).map(n => [n.id, n])), gone = [...all.values()].filter(s => s.id !== '*' && (!mine.has(s.id) || mine.get(s.id).trash)).map(s => { const t = mine.get(s.id)?.trash; return { s, at: (t && s.via === t ? s.asked : t) || s.at || 1 }; });
   save.push(...gone.map(({ s, at }) => ({ ...s, at })));
   await db.putSync([...save, { id: '*', f }]);
-  const blob = await pack(PASS, { v: 1, from: DEV, made: now, books, pages, folders, f: Object.fromEntries(folders.map(x => [x.id, f[x.id]])), gone: gone.map(({ s, at }) => ({ id: s.id, name: mine.get(s.id)?.name || s.name, at })) }, ids);
+  const blob = await pack(PASS, { v: 1, from: DEV, made: now, ...(events ? { events } : {}), books, pages, folders, f: Object.fromEntries(folders.map(x => [x.id, f[x.id]])), gone: gone.map(({ s, at }) => ({ id: s.id, name: mine.get(s.id)?.name || s.name, at })) }, ids);
   return blob;
 }
 // Lo que hay que preguntar antes de recibir: cuadernos que están aquí en la papelera y cuadernos que se han eliminado en el otro lado.
@@ -337,6 +343,7 @@ export async function applyPass({ m, file }, back = new Set(), onStep = () => {}
   }
   if (fops.length) await db.write(fops.map(x => ['put', 'folders', x]));
   await db.putSync([{ id: '*', f: fs }]);
+  if (m.events) { const { put, news } = joinEvents(await db.events(), m.events); if (put.length) await db.putEvents(put); if (put.length || news) res.push({ name: 'Calendario', how: put.length ? 'upd' : 'same', news }); }
   return res;
 }
 // Respuesta sobre los eliminados en el otro lado: no se vuelve a preguntar por lo mismo.
