@@ -188,6 +188,11 @@ export async function exportPdf(nb, onStep = () => {}, number = () => '', where 
       for (const [a, b, x, y] of D.tableLines(t)) op(P.moveTo(a, H - b), P.lineTo(x, H - y));
       op(P.stroke());
     }
+    for (const s of layer) if (D.filled(s)) {
+      const gs = page.node.newExtGState('GS', out.context.obj({ Type: 'ExtGState', ca: D.FILL, BM: 'Multiply' })), ops = [];
+      for (let i = 0; i < s.p.length; i += 3) ops.push((i ? P.lineTo : P.moveTo)(s.p[i], H - s.p[i + 1]));
+      op(P.pushGraphicsState(), P.setGraphicsState(gs), P.setFillingRgbColor(...hex(s.bg)), ...ops, P.closePath(), P.fill(), P.popGraphicsState());
+    }
     for (const s of layer) if (s.t === 's') {
       const col = hex(s.c);
       if (s.hl) {

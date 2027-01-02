@@ -203,6 +203,13 @@ export function drawStroke(c, s, solid, area) {
   c.restore();
 }
 
+// Relleno de un rectángulo o un círculo: el trazo lleva `bg`, su color. Es transparente y va debajo de todos los trazos, así que no tapa lo escrito ni el PDF.
+export const FILL = .45, filled = i => i.t === 's' && !!i.bg && (i.f === 'r' || i.f === 'o');
+function drawFill(c, s) {
+  c.save(); c.globalAlpha = FILL; c.globalCompositeOperation = 'multiply'; c.fillStyle = s.bg; c.beginPath();
+  for (let i = 0; i < s.p.length; i += 3) c.lineTo(s.p[i], s.p[i + 1]);
+  c.fill(); c.restore();
+}
 // Alisa un trazo ya sin retraso: cada punto se promedia con los que tiene antes y después.
 // raw = [x, y, presión, ...]; sigma = alcance del alisado; h = separación entre puntos del resultado.
 export function smoothStroke(raw, sigma, h) {
@@ -394,6 +401,7 @@ export function drawItems(c, all, pics, skip, area) { for (const items of layers
     else { c.fillStyle = '#e8ebf3'; c.fillRect(i.x, i.y, i.w, i.h); }
   }
   for (const i of items) if (i.t === 'g' && !skip?.has(i)) drawTable(c, i);
+  for (const i of items) if (filled(i) && !skip?.has(i) && (!area || meet(bounds(i), area))) drawFill(c, i);
   for (const i of items) if (i.t === 's' && !skip?.has(i) && (!area || meet(bounds(i), area))) drawStroke(c, i, false, area);
   for (const i of items) if (i.t === 't' && !skip?.has(i)) drawText(c, i);
   for (const i of items) if (i.t === 'k' && !skip?.has(i)) drawTape(c, i);
@@ -425,7 +433,7 @@ export function dense(p) {
   return out;
 }
 // Devuelve lo que queda del trazo al pasar la goma por (x,y).
-export function cut({ f, ...s }, x, y, r) { // una forma a medio borrar ya es un trazo cualquiera
+export function cut({ f, bg, ...s }, x, y, r) { // una forma a medio borrar ya es un trazo cualquiera
   const R = (r + s.w / 2) ** 2, p = dense(s.p);
   const out = []; let cur = [];
   for (let i = 0; i < p.length; i += 3) {

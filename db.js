@@ -1,6 +1,6 @@
 // Guardado local en el dispositivo (IndexedDB).
 // folders {id,name,color,parts?,created} · notebooks {id,folderId,part?,name,color,paper,pageIds,pdf?,created,updated}
-// pages {id,nb,w,h,paper,pdf?:{blob,n},under?:[] (debajo de lo escrito: hoja escaneada o plantilla; la goma no lo toca),tpl?,items[]} · blobs {id,type,data:ArrayBuffer}
+// pages {id,nb,w,h,paper,pdf?:{blob,n},under?:[] (debajo de lo escrito: hoja escaneada o plantilla; la goma no lo toca),tpl?,tags?:[nombres],items[]} · blobs {id,type,data:ArrayBuffer}
 const STORES = ['folders', 'notebooks', 'pages', 'blobs'];
 let dbp;
 
@@ -43,7 +43,7 @@ export async function write(ops) {
 // Se hace una vez al abrir, por tandas, y luego lo ponen al día las propias escrituras (también las del segundo cuaderno).
 let idx = null, job = null, late = null;
 const brief = p => {
-  const o = { id: p.id, nb: p.nb, trash: p.trash, n: p.items.length, ink: 0, table: 0, texts: [], qs: [], blobs: pageBlobs(p) };
+  const o = { id: p.id, nb: p.nb, trash: p.trash, tags: p.tags || [], n: p.items.length, ink: 0, table: 0, texts: [], qs: [], blobs: pageBlobs(p) };
   p.items.forEach((i, at) => { if (i.t === 's') o.ink++; else if (i.t === 't') o.texts.push(i.text); else if (i.t === 'g') o.table = 1; else if (i.t === 'q') o.qs.push({ i: { ...i }, at }); });
   return o;
 };

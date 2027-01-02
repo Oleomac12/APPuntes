@@ -11,6 +11,7 @@ export const GUIDE = [
     ['Bolígrafo y subrayador', 'Cada uno recuerda su color y su grosor. Los porcentajes de la barra son la suavidad del trazo: cuanto más alta, menos se nota el temblor. En Ajustes, «Escribir», puedes cambiar los botones de suavidad y los de grosor por barras deslizantes.'],
     ['Tipo de lápiz', 'El último botón de la barra: con presión, uniforme, discontinuo, pluma, lápiz o pincel.'],
     ['Formas perfectas', 'Dibuja una línea, un rectángulo o un círculo y, sin levantar el lápiz, déjalo quieto un momento. Si sigues sin levantarlo, puedes ajustar el tamaño. Al soltar, los puntos azules lo cambian y «Mover» lo lleva a otro sitio. Para una recta no hace falta buen pulso: sale aunque el trazo haga un arco grande. Más tarde, tócalo con el dedo para volver a cambiarlo. Deshacer devuelve tu trazo.'],
+    ['Rellenar formas', 'Con un rectángulo o un círculo perfecto elegido, toca «Rellenar». El color es transparente: se sigue leyendo lo que haya dentro.'],
     ['Copiar el estilo', 'Deja el lápiz quieto un momento sobre un trazo y coges su color, su grosor y su tipo.'],
     ['Hoja de borrador', 'En los tres puntos del cuaderno: una ventana para hacer cuentas. Se mueve por arriba y no se mezcla con tus apuntes.'],
     ['Colores', 'En la barra salen los últimos que has usado. El círculo de colores abre las paletas y cualquier otro color.'],
@@ -23,6 +24,7 @@ export const GUIDE = [
     ['Lazo', 'Rodea lo que quieras, o tócalo. Luego puedes moverlo, agrandarlo, cambiarle el color, copiarlo, duplicarlo o eliminarlo.'],
     ['Copiar y pegar', 'Lo que copias con el lazo se puede pegar en otra página o en otro cuaderno.']]],
   ['Estudiar', [
+    ['Etiquetas', 'En los tres puntos del cuaderno, «Opciones de la página» y «Etiquetas». También sirve con varias páginas elegidas. Para verlas juntas, sean del cuaderno que sean: en el inicio, los tres puntos de arriba, «Ver etiquetas». El buscador también las encuentra.'],
     ['Dudas', 'En los tres puntos, «Marcar una duda» y rodea lo que no entiendas. En los tres puntos de la asignatura las ves todas juntas. Toca la interrogación con el dedo para quitarla.']]],
   ['Añadir', [
     ['Tablas', 'Arrastra sobre la cuadrícula para elegir filas y columnas. Las líneas salen con el color y el grosor del bolígrafo. El punto azul cambia el ancho y el alto.'],
@@ -40,6 +42,7 @@ export const GUIDE = [
     ['Dibujos', 'Hay 117, con buscador y por temas. En una asignatura, en «Cambiar nombre, color o dibujo». En un pósit, en «Personalizar».'],
     ['Páginas', 'Toca el número para verlas todas en pequeño. Ahí puedes marcarlas, moverlas, duplicarlas o eliminarlas.'],
     ['Varios cuadernos o páginas a la vez', 'En los tres puntos de un cuaderno, «Seleccionar varios». Dentro de un cuaderno, toca el número de página y luego «Seleccionar». Después, en «Opciones», eliges qué hacer con todos.'],
+    ['Juntar o dividir cuadernos', 'En los tres puntos de un cuaderno, «Juntar o dividir». Para juntar más de dos, «Seleccionar varios»: quedan en el orden en que los tocas. En la vista de páginas, los tres puntos de una página dividen el cuaderno desde ahí. Los cuadernos juntados quedan 30 días en la papelera.'],
     ['Pizarra sin límite', 'Al crear un cuaderno, elígela en «Hoja». Crece sola hacia donde vayas. En los tres puntos, «Ver toda la pizarra» te enseña todo.'],
     ['Número de página', 'En Ajustes: pequeño, abajo a la derecha o en el centro, dentro de un margen de 2 cm para que se imprima entero. Los PDF que añades no lo llevan, porque suelen traer el suyo.'],
     ['Letra', 'En Ajustes eliges la de la app y la de los textos que escribas con el teclado.'],
@@ -74,6 +77,7 @@ export const GUIDE = [
 ];
 // [número, fecha, novedades, título del capítulo, nombre que se ve]. Hasta la 22 fueron versiones de prueba.
 export const VERSIONS = [
+  [39, '2 de enero de 2027', ['Rellenar de color los rectángulos y los círculos', 'Etiquetas en las páginas, para ver juntas las de todos tus cuadernos', 'Juntar varios cuadernos en uno o separar páginas en otro'], 'Juntos, pero no revueltos', '1.12'],
   [38, '2 de enero de 2027', ['Dividir una asignatura en apartados, como teoría y problemas'], 'Divide y aprobarás', '1.11'],
   [37, '2 de enero de 2027', ['Al exportar puedes elegir el fondo: liso o como en la app, con sus líneas, cuadros o puntos y su color'], 'Con fondo y a lo loco', '1.10'],
   [36, '2 de enero de 2027', ['Botón «Letra y color» en el cuadro de texto, para cambiar la fuente y el color mientras escribes'], 'El diablo viste de Futura', '1.9'],

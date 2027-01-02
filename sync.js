@@ -118,7 +118,7 @@ export function join(a, b, tool) {
   const pg = { ...b.st.pg, ...a.st.pg }, pages = new Map(); let changed = false, news = false;
   for (const id of ids) pages.set(id, joinPage(id, A.get(id), a.st.pg[id], B.get(id), b.st.pg[id], bNewer, tool));
   // Las páginas automáticas que nadie ha usado no se acumulan: sobran si vienen de un solo lado y no son la última.
-  const both = id => (la.has(id) || a.st.pages.dead.some(t => base(t) === id)) && (lb.has(id) || b.st.pages.dead.some(t => base(t) === id)), blank = id => { const p = pages.get(id)?.page; return p?.auto && !p.items.length && !p.star; };
+  const both = id => (la.has(id) || a.st.pages.dead.some(t => base(t) === id)) && (lb.has(id) || b.st.pages.dead.some(t => base(t) === id)), blank = id => { const p = pages.get(id)?.page; return p?.auto && !p.items.length && !p.star && !p.tags?.length; };
   for (let n = ids.length - 1; n >= 0; n--) if (blank(ids[n]) && !both(ids[n]) && (n < ids.length - 1 || n && blank(ids[n - 1]))) { const id = ids[n]; set.dead.add(set.by.get(id)); set.by.delete(id); pages.delete(id); ids.splice(n, 1); }
   const put = [], bin = [], wipe = [];
   // De una página que ya no está en ninguno de los dos se recuerda todo lo que tuvo, para que un archivo antiguo no la devuelva.

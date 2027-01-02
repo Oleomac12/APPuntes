@@ -86,6 +86,11 @@ export function grips({ f, p }) {
   const c = [0, 1].map(i => (at(0)[i] + at(n / 2)[i]) / 2), A = sub(at(0), c), B = sub(at(n / 4), c);
   return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [0, 1].map(i => c[i] + a * A[i] + b * B[i]));
 }
+// ¿Está (x, y) dentro de un rectángulo o un círculo?
+export function inside(s, x, y) {
+  const C = grips(s), a = sub(C[1], C[0]), b = sub(C[3], C[0]), d = sub([x, y], C[0]), u = dot(d, a) / (dot(a, a) || 1), v = dot(d, b) / (dot(b, b) || 1);
+  return s.f === 'o' ? (2 * u - 1) ** 2 + (2 * v - 1) ** 2 < 1 : u > 0 && u < 1 && v > 0 && v < 1;
+}
 // Lleva el agarre k a (x, y): el contrario no se mueve, los ángulos siguen rectos y un círculo sigue siendo círculo.
 export function pull(f, C, k, [x, y], min = 8) {
   if (f === 'l') { const o = C[1 - k], e = straight(o, [x, y]); return len(sub(e, o)) < min ? C : k ? [o, e] : [e, o]; }
