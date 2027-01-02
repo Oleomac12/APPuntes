@@ -37,7 +37,7 @@ if (FRAME) document.documentElement.classList.add('frame');
 const { PHONE, DESK, DEV, OTHERS } = F, READER = PHONE || DESK;
 let noting = false; window.apNoting = () => noting; const reading = () => READER && !(FRAME ? parent.apNoting() : noting), PAD = PHONE ? 6 : 16;
 for (const [on, c] of [[PHONE, 'phone'], [DESK, 'desk'], [READER, 'reader']]) document.documentElement.classList.toggle(c, on);
-const SERIE = { undo2: true, hide4: true, shapes: true, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, auto: true, winks: true, num: '', font: '', textFont: '', off: DESK ? ['split'] : [], theme: '', accent: '', wall: '', tiles: '', newCover: '', eco: false }; // los ajustes de serie
+const SERIE = { undo2: true, hide4: true, shapes: true, slide: false, resume: true, order: 'reciente', side: 'izq', awake: false, remind: 7, auto: true, winks: true, num: '', font: '', textFont: '', off: DESK ? ['split'] : [], theme: '', accent: '', wall: '', tiles: '', newCover: '', eco: false }; // los ajustes de serie
 const cfg = { ...SERIE, ...pref('cfg', {}) };
 // Colores de la interfaz: cada uno es un bloque [data-theme=…] de style.css. Un guion de index.html lo pone antes de pintar nada.
 const THEMES = [['', 'Oscuro'], ['negro', 'Negro'], ['azul', 'Noche'], ['verde', 'Bosque'], ['morado', 'Ciruela'], ['cafe', 'Café'], ['claro', 'Claro'], ['crema', 'Crema']];
@@ -340,6 +340,7 @@ async function prefs(tab = 'ajustes') {
       ['Escribir', [
         [sw('Escribir también con el dedo', 'Si está apagado, el dedo mueve la página.', fingers, v => { fingers = v; setPref('fingers', v); told(); })],
         [sw('Formas perfectas', 'Mantén el lápiz quieto al acabar una línea, un rectángulo o un círculo.', cfg.shapes, v => setCfg('shapes', v)), 'recta cuadrado circulo elipse figura geometria'],
+        [sw('Suavizado con barra deslizante', 'En la barra de herramientas, en lugar de los cuatro botones.', cfg.slide, v => { setCfg('slide', v); fitSmooth(); if (nb) drawTools(); }), 'suavidad porcentaje alisar temblor trazo'],
         [sw('La goma borra trazos enteros', 'Si está apagado, borra solo lo que toca.', wholeErase, v => { wholeErase = v; onlyHl = false; setPref('whole', v); setPref('onlyhl', false); if (nb) drawTools(); })],
         [list('Letra de los textos', 'Para lo que escribas con el teclado desde ahora.', D.FONTS.map(f => f.slice(0, 2)), cfg.textFont, v => setCfg('textFont', v)), 'fuente tipografia']]],
       ['Gestos', [
@@ -370,7 +371,7 @@ async function prefs(tab = 'ajustes') {
           try { await r.update(); } catch { return toast('Necesitas internet para buscar una versión nueva.'); }
           toast(r.installing || r.waiting ? 'Hay una versión nueva. En unos segundos saldrá en el inicio el botón para actualizar.' : $('update').hidden ? `Ya tienes la última versión, la ${VERSIONS[0][4]}.` : 'Ya puedes tocar en el inicio el botón de actualizar.', 4500, false, r.installing || r.waiting ? '' : W('current'));
         })), 'actualizar aplicacion']]]
-    ].map(([t, rows]) => [t, rows.filter(([row]) => !READER || !(PHONE ? /^(Barra de herr|Elegir qué|Escribir también|Ver dos|Ocultar la)/ : /^(Escribir también|Deshacer con|Ocultar la)/).test(row.textContent)).map(([row, more = '']) => ({ row, text: `${row.textContent} ${more}` }))]), 'Buscar en los ajustes', unfolded, { row: act('undo', 'Dejar todo por defecto', safe(factory), true), text: 'dejar todo por defecto restablecer reiniciar ajustes de serie fabrica' }));
+    ].map(([t, rows]) => [t, rows.filter(([row]) => !READER || !(PHONE ? /^(Barra de herr|Suavizado con|Elegir qué|Escribir también|Ver dos|Ocultar la)/ : /^(Escribir también|Deshacer con|Ocultar la)/).test(row.textContent)).map(([row, more = '']) => ({ row, text: `${row.textContent} ${more}` }))]), 'Buscar en los ajustes', unfolded, { row: act('undo', 'Dejar todo por defecto', safe(factory), true), text: 'dejar todo por defecto restablecer reiniciar ajustes de serie fabrica' }));
   } else if (tab === 'info') body.append(...folds(GUIDE.map(([t, items]) => [t, items.map(([a, b]) => ({ text: `${a} ${b}`, row: el('div', { className: 'tip' }, el('b', { textContent: a }), el('p', { textContent: b })) }))]), 'Buscar en la información'));
   else body.append(...VERSIONS.map(([n, date, what, name, label = `de prueba ${n}`], i) => el('details', { open: !i }, el('summary', { textContent: `Versión ${label}` }), el('small', { textContent: cfg.winks ? `${date} · Capítulo ${n}: ${name}` : date }), el('ul', {}, ...what.map(textContent => el('li', { textContent }))))));
   const bar = el('div', { className: 'bar' }, ...[['ajustes', 'Ajustes', 'gear'], ['info', 'Información', 'info'], ['versiones', 'Versiones', 'clock']].map(([k, t, i]) => { const b = el('button', { onclick: () => prefs(k) }, ...lab(i, t)); b.setAttribute('aria-pressed', k === tab); return b; }), el('button', { className: 'icon', textContent: '×', ariaLabel: 'Cerrar', onclick: () => d.close() }));
@@ -395,7 +396,7 @@ async function factory() {
   Object.assign(cfg, SERIE, { off: [] }); setPref('cfg', cfg);
   fingers = false; wholeErase = true; onlyHl = false; const flat = () => { two = false; }; nb && two ? reflow(flat) : flat();
   for (const [k, v] of [['fingers', fingers], ['whole', wholeErase], ['onlyhl', onlyHl], ['two', two], ['paper', 'rayado']]) setPref(k, v);
-  told(); lookFont(); dockSide(); barLook(); still = {}; lateWink = ''; $('prefs').close(); refresh(); refresh(true); if (nb) drawTools(); else await home(); toast('Ajustes por defecto. Tus cuadernos siguen igual.');
+  fitSmooth();  told(); lookFont(); dockSide(); barLook(); still = {}; lateWink = ''; $('prefs').close(); refresh(); refresh(true); if (nb) drawTools(); else await home(); toast('Ajustes por defecto. Tus cuadernos siguen igual.');
 }
 // Ajustes e Información: un desplegable por tema. Al buscar quedan abiertos solo los temas con resultados, sin distinguir tildes ni plurales.
 // `keep` recuerda los que se dejan abiertos; `end` es lo que va suelto al final.
@@ -719,11 +720,16 @@ async function receive(b) {
 
 // ---- Editor ----
 let nb = null, views = [], S = 1, past = [], future = [], sel = null, edit = null, draw = null, io = null;
-let tool = 'pen', fingers = !READER && pref('fingers', false), wholeErase = pref('whole', true), onlyHl = pref('onlyhl', false), smooth = [100, 70, 50].find(x => pref('smooth2', 50) >= x) || 50;
+let tool = 'pen', fingers = !READER && pref('fingers', false), wholeErase = pref('whole', true), onlyHl = pref('onlyhl', false), smooth = 50;
+const SMOOTH = [20, 50, 70, 100];
+// Con botones solo valen sus cuatro valores; con la barra deslizante, cualquiera.
+function fitSmooth() { const v = Math.max(0, Math.min(100, +pref('smooth2', 50) || 0)); smooth = cfg.slide ? v : SMOOTH.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a); }
+fitSmooth();
 const BOARD = D.PAPERS.filter(p => ['liso', 'cuadricula', 'puntos'].includes(p[0]));
 let two = pref('two', false), touched = null; // touched: última página usada, para saber cuál de las dos que se ven es la actual
 const size = { pen: 1.6, hl: 14, er: 8, text: PHONE ? 22 : 16, ...pref('size', {}) }, color = { pen: INKS[0], hl: MARKS[0], text: INKS[0], ...pref('color', {}) };
-const SIZES = { pen: [.9, 1.6, 2.8, 5, 8], hl: [8, 14, 22, 32], er: [4, 8, 18], text: [12, 16, 22, 32], tab: [.9, 1.6, 2.8, 5, 8] };
+const SIZES = { pen: [.9, 1.6, 2.1, 2.8, 5, 8], hl: [8, 14, 22, 32], er: [4, 8, 18], text: [12, 16, 22, 32], tab: [.9, 1.6, 2.1, 2.8, 5, 8] };
+const DOTS = [5, 9, 12, 16, 21, 26]; // el punto de cada grosor en la barra
 let style = pref('style', 'pluma');
 const STYLES = [['pluma', 'Trazo con presión'], ['boli', 'Trazo uniforme'], ['raya', 'Trazo discontinuo'], ['fuente', 'Pluma'], ['grafito', 'Lápiz'], ['pincel', 'Pincel']];
 const inkOf = (c, w) => ({ t: 's', c, w: r2(w * (D.NIB[style] || 1)), ...(D.NIB[style] ? { k: style } : style === 'pluma' ? {} : { u: 1, ...(style === 'raya' ? { d: 1 } : {}) }) });
@@ -1053,7 +1059,7 @@ function drawTools() {
   const k = T.kind(), it = T.item();
   $('sizes').replaceChildren(...(SIZES[k] || []).map((s, i) => {
     const u = el(k === 'text' ? 'span' : 'u');
-    if (k === 'text') { u.textContent = 'A'; u.style.fontSize = 13 + i * 5 + 'px'; } else u.style.width = u.style.height = 5 + i * 5 + 'px';
+    if (k === 'text') { u.textContent = 'A'; u.style.fontSize = 13 + i * 5 + 'px'; } else u.style.width = u.style.height = (SIZES[k].length > 5 ? DOTS[i] : 5 + i * 5) + 'px';
     return press(el('button', { ariaLabel: `Tamaño ${i + 1}`, onclick: () => { if (k !== 'tab') { size[k] = s; setPref('size', size); } T.restyle({ size: s }); drawTools(); } }, u), s === (it?.size || size[k]));
   }));
   if (k === 'er') { // un solo botón que va cambiando: todo el trazo, solo lo que se toca, o solo el subrayador
@@ -1064,13 +1070,26 @@ function drawTools() {
   const setC = c => { if (k !== 'tab' && k !== 'mix') { color[k] = c; setPref('color', color); } useColor(k, c); T.restyle({ c }); drawTools(); };
   $('colors').replaceChildren(...list.map(c => { const b = press(el('button', { ariaLabel: 'Color ' + c, onclick: () => setC(c) }), c === now); b.style.setProperty('--c', c); return b; }));
   if (list.length) $('colors').append(press(el('button', { className: 'wheel', ariaLabel: 'Más colores', onclick: safe(async () => { const c = await colorSheet(now); if (c) setC(c); }) }), !!now && !list.includes(now)));
-  $('smooths').replaceChildren(...(k === 'pen' || k === 'hl' ? [50, 70, 100] : []).map(n => press(el('button', { textContent: n + '%', ariaLabel: `Suavidad ${n} %`, onclick: () => { smooth = n; setPref('smooth2', n); drawTools(); } }), n === smooth)));
+  const soft = k === 'pen' || k === 'hl'; if (soft && cfg.slide) { if (!$('smooths').querySelector('.slide')) $('smooths').replaceChildren(slider()); $('smooths').firstChild.show(); }
+  else $('smooths').replaceChildren(...(soft ? SMOOTH : []).map(n => press(el('button', { textContent: n + '%', ariaLabel: `Suavidad ${n} %`, onclick: () => { smooth = n; setPref('smooth2', n); drawTools(); } }), n === smooth)));
   $('styles').replaceChildren(...(k === 'pen' ? [el('button', { className: 'icon', ariaLabel: `${STYLES.find(x => x[0] === style)[1]}. Tocar para cambiar`, innerHTML: `<svg><use href="#i-${style}"/></svg>`, onclick: safe(styleSheet) })]
     : k === 'text' ? [press(el('button', { className: 'icon', textContent: 'N', ariaLabel: 'Negrita', style: 'font-weight:800', onclick: () => { const b = it ? !it.b : !bold; if (!it) bold = b; T.restyle({ b: b ? 1 : 0 }); drawTools(); } }), it ? !!it.b : bold)] : []));
   $('options').hidden = !k;
   hist();
 }
 let bold = false;
+// Suavidad con barra deslizante: se arrastra con el dedo, el lápiz o el ratón, de 5 en 5.
+function slider() {
+  const tag = el('b'), fill = el('i'), track = el('div', { className: 'track' }, fill), box = el('div', { className: 'slide', role: 'slider', tabIndex: 0, ariaLabel: 'Suavidad del trazo', ariaValueMin: 0, ariaValueMax: 100, ariaOrientation: 'vertical' }, tag, track);
+  box.show = () => { tag.textContent = smooth + '%'; fill.style.height = smooth + '%'; box.ariaValueNow = smooth; };
+  const put = v => { smooth = Math.max(0, Math.min(100, v)); box.show(); }, done = () => { setPref('smooth2', smooth); drawTools(); };
+  let id = null; const move = e => { const r = track.getBoundingClientRect(); put(Math.round((r.bottom - e.clientY) / r.height * 20) * 5); };
+  box.onpointerdown = e => { if (id !== null || e.button > 0) return; e.preventDefault(); id = e.pointerId; try { box.setPointerCapture(id); } catch {} move(e); };
+  box.onpointermove = e => { if (e.pointerId === id) move(e); };
+  box.onpointerup = box.onpointercancel = e => { if (e.pointerId === id) { id = null; done(); } };
+  box.onkeydown = e => { const d = { ArrowUp: 5, ArrowRight: 5, ArrowDown: -5, ArrowLeft: -5 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); put(smooth + d); done(); } };
+  return box;
+}
 // Tipos de lápiz, cada uno con una muestra de verdad.
 async function styleSheet() {
   const was = style, rows = STYLES.map(([id, name]) => {
@@ -1278,12 +1297,13 @@ function tapAtPage(v, x, y) {
   const i = k || v.page.items.findLast(i => i.t === 'q' && Math.hypot(x - i.x - i.w, y - i.y) < Math.max(14, 20 / S)) || hit(v, x, y) || noteAt(v, x, y) || v.page.items.findLast(i => i.t === 's' && D.touches(i, x, y, 6 / S)); if (i) selectAny(v, i.t === 'n' ? D.noteGroup(v.page.items, i) : [i]);
   return true;
 }
-// La suavidad es 50, 70 o 100; el alcance se mide en pantalla, así que con zoom se alisa igual lo que ves.
-const reach = () => 18 * (smooth / 100) ** 1.5 / S;
+// La suavidad va de 0 a 100; el alcance se mide en pantalla, así que con zoom se alisa igual lo que ves. A partir de 70 crece mucho más deprisa.
+const reach = () => (18 * (smooth / 100) ** 1.5 + 34 * Math.max(0, (smooth - 70) / 30) ** 1.5) / S;
+const pace = () => Math.max(1.5 / S, Math.min(reach() / 3.5, 5 / S)); // separación entre puntos: más daría esquinas
 // Solo se borra y se repinta la parte del trazo que ha cambiado: el alisado afecta nada más que al final.
 function showLive(d) {
   if (d.form) return showForm(d);
-  const r = d.raw, n = r.length, σ = reach(), h = Math.max(1.5 / S, σ / 3.5), old = d.s.p, p = d.s.p = D.nib(d.s, D.smoothStroke(r, σ, h));
+  const r = d.raw, n = r.length, σ = reach(), h = pace(), old = d.s.p, p = d.s.p = D.nib(d.s, D.smoothStroke(r, σ, h));
   let i = 0; // primer punto que ya no coincide con lo pintado
   while (i < old.length && i < p.length && Math.abs(old[i] - p[i]) < .02) i++;
   const from = Math.max(0, Math.floor(i / 3) - 3) * 3, m = d.s.w * .8 + 1.5, a = [1e9, 1e9, -1e9, -1e9];
@@ -1336,7 +1356,7 @@ function endDraw(cancel) {
   if (d.s) wipeLive(d);
   if (cancel) { setItems(d.v, d.before); soon(d.v); return; }
   if (d.s) {
-    const byHand = s => { s = { ...s, p: D.nib(s, D.smoothStroke(d.raw, reach(), Math.max(1.5 / S, reach() / 3.5))) }; return { ...s, p: D.simplify(D.toLines(s)).map(r2), l: 1 }; };
+    const byHand = s => { s = { ...s, p: D.nib(s, D.smoothStroke(d.raw, reach(), pace())) }; return { ...s, p: D.simplify(D.toLines(s)).map(r2), l: 1 }; };
     if (!d.form) d.s = byHand(d.s);
     else if (!d.o) setItems(d.v, [...d.before, byHand(d.own)]), commit(d.v, d.before), setItems(d.v, d.before); // deshacer una vez devuelve el trazo hecho a mano
     if (d.o) {

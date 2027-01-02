@@ -8,7 +8,7 @@ export const GUIDE = [
     ['Mantener el dedo en un cuaderno', 'Abre sus opciones en el inicio. También funciona con las asignaturas.'],
     ['Tocar fuera', 'Cierra los menús y los Ajustes.']]],
   ['Escribir', [
-    ['Bolígrafo y subrayador', 'Cada uno recuerda su color y su grosor. Los porcentajes de la barra son la suavidad del trazo.'],
+    ['Bolígrafo y subrayador', 'Cada uno recuerda su color y su grosor. Los porcentajes de la barra son la suavidad del trazo: cuanto más alta, menos se nota el temblor. En Ajustes, «Escribir», puedes cambiarlos por una barra deslizante.'],
     ['Tipo de lápiz', 'El último botón de la barra: con presión, uniforme, discontinuo, pluma, lápiz o pincel.'],
     ['Formas perfectas', 'Dibuja una línea, un rectángulo o un círculo y, sin levantar el lápiz, déjalo quieto un momento. Si sigues sin levantarlo, puedes ajustar el tamaño. Al soltar, los puntos azules lo cambian y «Mover» lo lleva a otro sitio. Más tarde, tócalo con el dedo para volver a cambiarlo. Deshacer devuelve tu trazo.'],
     ['Copiar el estilo', 'Deja el lápiz quieto un momento sobre un trazo y coges su color, su grosor y su tipo.'],
@@ -72,6 +72,7 @@ export const GUIDE = [
 ];
 // [número, fecha, novedades, título del capítulo, nombre que se ve]. Hasta la 22 fueron versiones de prueba.
 export const VERSIONS = [
+  [29, '2 de enero de 2027', ['Un grosor más, entre el segundo y el tercero', 'Suavizado al 20 %, y el del 100 % mucho más suave', 'Suavizado con barra deslizante, si lo activas en Ajustes'], 'Más suave que un guante de seda', '1.4'],
   [28, '2 de enero de 2027', ['La línea recta sale aunque el trazo sea corto, se curve un poco o rebote al frenar'], 'Atrapa una línea', '1.3.2'],
   [27, '2 de enero de 2027', ['Las formas perfectas salen aunque la mano tiemble un poco o el trazo sea rápido, y antes'], 'Misión: pulso imposible', '1.3.1'],
   [26, '2 de enero de 2027', ['Formas perfectas: deja el lápiz quieto al acabar una línea, un rectángulo o un círculo, y luego cambia su tamaño y su sitio', '«Añadir PDF» a la vista también en el iPhone y en el ordenador: el PDF se abre ya convertido en cuaderno', 'Los dibujos salen sin fondo, también las pegatinas que ya tenías puestas'], 'La forma del agua y del rectángulo', '1.3'],

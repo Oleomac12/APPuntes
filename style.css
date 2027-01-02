@@ -106,10 +106,12 @@ body.split{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr) minmax(0,1fr);
 #tools i{flex:none;width:30px;height:1px;background:var(--edge);margin:6px 0}
 #tools i:has(+:empty){display:none}
 #tools .icon{width:48px;height:46px}
-#sizes button{width:44px;height:40px;min-height:0;flex:none;padding:0;display:grid;place-items:center;background:none}
+#sizes button{width:44px;height:34px;min-height:0;flex:none;padding:0;display:grid;place-items:center;background:none}
 #sizes u{display:block;border-radius:50%;background:currentColor}
 #sizes .word{width:52px;font-size:10.5px;line-height:1.2;letter-spacing:-.2px;height:46px;margin-top:4px}
-#smooths button{width:48px;height:38px;min-height:0;padding:0;background:none;font-size:15px}
+#smooths button{width:48px;height:33px;min-height:0;padding:0;background:none;font-size:15px}
+.slide{width:48px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:2px 0 6px;touch-action:none;cursor:ns-resize;user-select:none;-webkit-user-select:none}.slide b{font-size:14px;font-weight:600}
+.slide .track{position:relative;width:10px;height:96px;border-radius:5px;background:var(--lift)}#tools .slide i{position:absolute;left:0;bottom:0;width:10px;margin:0;border-radius:5px;background:var(--accent)}#tools .slide i::after{content:"";position:absolute;left:-7px;top:-12px;width:24px;height:24px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px var(--panel)}
 #colors button{width:44px;height:40px;min-height:0;flex:none;padding:0;background:none!important;display:grid;place-items:center;position:relative}
 #colors button::before{content:"";width:26px;height:26px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1.500px var(--ring)}
 #colors [aria-pressed=true]::before{box-shadow:0 0 0 2.500px var(--panel),0 0 0 5px var(--accent)}
