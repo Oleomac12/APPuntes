@@ -19,11 +19,19 @@ export function straight(a, b) {
   const [dx, dy] = sub(b, a), t = Math.tan(3 * RAD);
   return Math.abs(dy) < Math.abs(dx) * t ? [b[0], a[1]] : Math.abs(dx) < Math.abs(dy) * t ? [a[0], b[1]] : b;
 }
+// Una línea: todo el trazo va pegado a un eje. Se admite algo de curva de la muñeca, un gancho al empezar y el rebote al frenar.
+function asLine(P, L, min) {
+  const c = [0, 1].map(i => avg(P.map(p => p[i]))), Q = P.map(p => sub(p, c)), g = Math.atan2(2 * avg(Q.map(q => q[0] * q[1])), avg(Q.map(q => q[0] ** 2 - q[1] ** 2))) / 2, u = [Math.cos(g), Math.sin(g)], v = [-u[1], u[0]];
+  const T = Q.map(q => dot(q, u)), D = Q.map(q => dot(q, v)), t0 = Math.min(...T), t1 = Math.max(...T), l = t1 - t0, far = Math.max(...D) - Math.min(...D);
+  if (l < min * .75 || L > l * 1.25 + min * 1.1 || L > l * 1.9 || far > Math.max(l * .15, min * .2) || Math.abs(T.at(-1) - T[0]) < l * .55) return null;
+  const e = [t0, t1].map(t => [0, 1].map(i => c[i] + u[i] * t)); if (T[0] > T.at(-1)) e.reverse();
+  return { f: 'l', C: [e[0], straight(...e)] };
+}
 // raw = [x, y, presión, …]; min = tamaño más pequeño que cuenta. Devuelve { f, C } o null si no se parece a nada.
 export function recognise(raw, min) {
   if (raw.length < 6) return null;
   const { P, L } = even(raw, 96, min * .14), a = P[0], b = P.at(-1), c = sub(b, a), l = len(c);
-  if (l > min && L < l * 1.2 && P.every(p => Math.abs(c[0] * (p[1] - a[1]) - c[1] * (p[0] - a[0])) / l < l * .08)) return { f: 'l', C: [a, straight(a, b)] };
+const line = asLine(P, L, min); if (line) return line;
   // La caja más pequeña que lo rodea, probando giros.
   let best = null;
   for (let g = -45; g < 45; g += 1.5) {

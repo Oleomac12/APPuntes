@@ -72,6 +72,7 @@ export const GUIDE = [
 ];
 // [número, fecha, novedades, título del capítulo, nombre que se ve]. Hasta la 22 fueron versiones de prueba.
 export const VERSIONS = [
+  [28, '2 de enero de 2027', ['La línea recta sale aunque el trazo sea corto, se curve un poco o rebote al frenar'], 'Atrapa una línea', '1.3.2'],
   [27, '2 de enero de 2027', ['Las formas perfectas salen aunque la mano tiemble un poco o el trazo sea rápido, y antes'], 'Misión: pulso imposible', '1.3.1'],
   [26, '2 de enero de 2027', ['Formas perfectas: deja el lápiz quieto al acabar una línea, un rectángulo o un círculo, y luego cambia su tamaño y su sitio', '«Añadir PDF» a la vista también en el iPhone y en el ordenador: el PDF se abre ya convertido en cuaderno', 'Los dibujos salen sin fondo, también las pegatinas que ya tenías puestas'], 'La forma del agua y del rectángulo', '1.3'],
   [25, '2 de enero de 2027', ['APPuntes también en el ordenador, para ver los cuadernos en grande y con «Añadir nota»', 'Enviar una asignatura entera o un solo cuaderno, desde cualquier dispositivo', 'Los cambios del iPad, el iPhone y el ordenador se juntan en cualquier orden'], 'El bueno, el feo y el ordenador', '1.2'],
