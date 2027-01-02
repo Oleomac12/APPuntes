@@ -7,6 +7,7 @@ import { GUIDE, VERSIONS } from './info.js';
 import { FILMS, filmOf, filmUrl, filmSrc, sceneSrc } from './carteles.js';
 import { PINS, TOPICS, pinOf, pinSrc, mosaic } from './dibujos.js';
 import * as G from './guinos.js';
+import { marksPanel, soFar } from './notas.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -15,7 +16,7 @@ const ico = id => el('template', { innerHTML: `<svg class="i"><use href="#i-${id
 const lab = (id, ...text) => [ico(id), ...text], put = (b, id, text) => b.replaceChildren(...lab(id, text));
 // Por la clave de cada opción de `menu`, por el texto del botón de aceptar y por «grupo:valor» en las casillas de `choice`.
 const ICON = { edit: 'pen', cover: 'color', star: 'star', dup: 'dup', copy: 'copy', pdf: 'share', old: 'clock', del: 'trash', arch: 'box', qs: 'help', ask: 'help', draft: 'note', scan: 'scan', split: 'split', two: 'two', audio: 'play',
-  copies: 'clock', fold: 'folder', many: 'check', fit: 'fit', paper: 'p-rayado', clear: 'er', all: 'grid', page: 'page', fingers: 'hand', add: 'plus', new: 'plus', move: 'move', png: 'img', tpl: 'tpl', back: 'undo', ok: 'check', in: 'lasso', out: 'paste', pin: 'pin', prefs: 'gear', send: 'send', get: 'save', nb: 'plus', addpdf: 'pdf', sub: 'folder', shelf: 'box', trash: 'trash' };
+  copies: 'clock', fold: 'folder', many: 'check', fit: 'fit', paper: 'p-rayado', clear: 'er', all: 'grid', page: 'page', fingers: 'hand', add: 'plus', new: 'plus', move: 'move', png: 'img', tpl: 'tpl', back: 'undo', ok: 'check', in: 'lasso', out: 'paste', pin: 'pin', prefs: 'gear', send: 'send', get: 'save', nb: 'plus', addpdf: 'pdf', sub: 'folder', shelf: 'box', trash: 'trash', marks: 'calc' };
 const OKS = { Eliminar: 'trash', 'Eliminar todo': 'trash', Vaciar: 'trash', Crear: 'plus', 'Añadir': 'plus', 'Añadir hoja': 'plus', 'Guardar o compartir': 'share', 'Guardar archivo': 'save', Recuperar: 'undo', Restablecer: 'undo', Seguir: 'next', Mover: 'move', Enviar: 'send' };
 const CHIP = { 'icon:': 'x', 'pat:': 'p-liso', 'pat:rayas': 'p-rayado', 'pat:diagonal': 'p-diagonal', 'pat:puntos': 'p-puntos', 'pat:cuadros': 'p-cuadricula', 'pat:ondas': 'p-ondas', 'pat:degradado': 'p-degradado', 'label:claro': 'tag', 'label:oscuro': 'tag-o', 'label:texto': 'text', 'band:si': 'book', 'band:no': 'vert',
   'turn:v': 'vert', 'turn:h': 'land', 'turn:inf': 'inf', 'as:pdf': 'pdf', 'as:img': 'img', 'back:liso': 'p-liso', 'back:app': 'p-puntos', 'which:all': 'grid', 'which:now': 'page', 'which:star': 'star', 'which:some': 'check', 'to:one': 'page', 'to:all': 'book', 'look:limpia': 'page', 'look:foto': 'img',
@@ -555,12 +556,20 @@ async function doubtSheet(f) {
   await openBook(d.nb, d.n); const v = views.find(v => v.page.id === d.page), i = v?.page.items[d.at], s = sc.getBoundingClientRect();
   if (i) zoom(S, s.left + s.width / 2, s.top + s.height * .25, [v, i.x + i.w / 2, i.y]); return true;
 }
+// Lo que puntúa en una asignatura. Se guarda solo, en orden, sobre lo último que haya guardado de ella.
+async function marksSheet(f) {
+  let busy = Promise.resolve();
+  const save = marks => { busy = busy.then(async () => { const { marks: _, ...o } = await db.get('folders', f.id) || f; await db.put('folders', marks ? { ...o, marks } : o); }).catch(fail); };
+  await sheet({ title: `Nota de ${f.name}`, ok: null, cancel: 'Cerrar', body: [marksPanel(f.marks, { el, lab, ico, uid: db.uid }, save)] });
+  await busy;
+}
 async function folderMenu(f) {
   const qs = doubts.filter(d => books.some(b => b.id === d.nb && b.folderId === f.id)).length;
-  const m = await menu(f.name, [...(qs ? [['qs', `Ver tus dudas (${qs})`]] : []), ['edit', 'Cambiar nombre, color o dibujo'], ['arch', f.arch ? 'Sacar del archivo' : 'Archivar'], ...(books.some(b => b.folderId === f.id) ? [['send', 'Enviar a otro dispositivo'], ['many', 'Seleccionar cuadernos']] : []), ['del', 'Eliminar asignatura']]);
+  const m = await menu(f.name, [...(qs ? [['qs', `Ver tus dudas (${qs})`]] : []), ['marks', soFar(f) ? `Calcular la nota (llevas un ${soFar(f)})` : 'Calcular la nota'], ['edit', 'Cambiar nombre, color o dibujo'], ['arch', f.arch ? 'Sacar del archivo' : 'Archivar'], ...(books.some(b => b.folderId === f.id) ? [['send', 'Enviar a otro dispositivo'], ['many', 'Seleccionar cuadernos']] : []), ['del', 'Eliminar asignatura']]);
   if (m === 'send') return sendBooks(books.filter(b => b.folderId === f.id), f.name);
   if (m === 'many') { here = f.id; setPref('folder', here); $('search').value = ''; return choose(); }
   if (m === 'qs' && await doubtSheet(f)) return;
+  if (m === 'marks') await marksSheet(f);
   if (m === 'arch') { await db.put('folders', { ...f, arch: f.arch ? 0 : 1 }); if (!f.arch && here === f.id) here = null; hey(f.arch ? `${f.name} vuelve a estar a la vista.` : `${f.name} está archivada. La tienes abajo a la izquierda, en «Archivadas».`, f.arch ? 'unarch' : 'arch', 6000); }
   if (m === 'edit') {
     const r = await sheet({ title: 'Asignatura', body: [field('Nombre', 'name', f.name), colors(f.color), artPick(f.art)], ok: 'Guardar' });
@@ -571,7 +580,7 @@ async function folderMenu(f) {
     if (n > 6) names.push(el('li', { textContent: `y ${n - 6} más` }));
     const r = await sheet({
       art: true, wink: 'bin', title: n ? `¡Atención! ${f.name} no está vacía` : `¿Eliminar ${f.name}?`,
-      text: n ? `Si la eliminas, ${n === 1 ? 'irá también a la papelera este cuaderno' : `irán también a la papelera estos ${n} cuadernos`}. Podrás recuperarlos durante 30 días.` : 'No tiene ningún cuaderno dentro.',
+      text: n ? `Si la eliminas, ${n === 1 ? 'irá también a la papelera este cuaderno' : `irán también a la papelera estos ${n} cuadernos`}. Podrás recuperarlos durante 30 días.` : `No tiene ningún cuaderno dentro.${f.marks ? ' Se borrarán también las notas que has puesto para calcular la media.' : ''}`,
       body: n ? [el('ul', {}, ...names)] : [], ok: n ? 'Eliminar todo' : 'Eliminar', danger: true
     });
     if (r) await db.write([n ? ['put', 'folders', { ...f, trash: Date.now() }] : ['del', 'folders', f.id], ...bin(inside)]);

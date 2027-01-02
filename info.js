@@ -23,6 +23,7 @@ export const GUIDE = [
     ['Lazo', 'Rodea lo que quieras, o tócalo. Luego puedes moverlo, agrandarlo, cambiarle el color, copiarlo, duplicarlo o eliminarlo.'],
     ['Copiar y pegar', 'Lo que copias con el lazo se puede pegar en otra página o en otro cuaderno.']]],
   ['Estudiar', [
+    ['Calcular la nota', 'En los tres puntos de una asignatura. Añade lo que puntúa (exámenes, entregas, prácticas…), cuánto vale cada cosa y las notas que ya tengas: te dice qué necesitas en lo que queda. Con el + pones una casilla por cada examen o entrega, y todas las de esa parte valen lo mismo. Si dos exámenes valen distinto, ponlos como dos partes. En los tres puntos de cada parte está la nota mínima para hacer media.'],
     ['Dudas', 'En los tres puntos, «Marcar una duda» y rodea lo que no entiendas. En los tres puntos de la asignatura las ves todas juntas. Toca la interrogación con el dedo para quitarla.']]],
   ['Añadir', [
     ['Tablas', 'Arrastra sobre la cuadrícula para elegir filas y columnas. Las líneas salen con el color y el grosor del bolígrafo. El punto azul cambia el ancho y el alto.'],
